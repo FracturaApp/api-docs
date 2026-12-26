@@ -5,67 +5,67 @@ keywords: [application, integration, portal, general information, delete, privat
 order: 10
 ---
 
-Every bot and OAuth2 client starts as an **application** (called an **integration** in the [developer portal](https://frta.dev)). Sign in with your Fractura account to view and manage your integrations.
+Every bot and OAuth2 client starts as an application (called an **integration** in the [developer portal](https://frta.dev)). Sign in with your Fractura account to view and edit your integrations.
 
 ## Create an integration
 
 <Steps>
   <Step title="Open the developer portal">
-    Sign in at [frta.dev](https://frta.dev). The **Integrations** page lists all applications you own.
+    Sign in at [frta.dev](https://frta.dev). The **Integrations** page lists every application you own.
   </Step>
   <Step title="Create the integration">
     Select **New integration**, enter a **Name**, and select **Create**.
   </Step>
   <Step title="Configure your tabs">
-    Use the sidebar tabs to set up your bot profile, OAuth2 redirects, scopes, and default permissions. Whenever you modify a setting, use the save bar at the bottom to **Save Changes** or **Reset**.
+    Use the sidebar tabs to set up the bot profile, OAuth2 redirects, scopes, and default permissions. Use the bottom bar to **Save Changes** or **Reset** after edits.
   </Step>
 </Steps>
 
 ## Portal tabs
 
-| Tab | What you manage |
+| Tab | Contents |
 | --- | --- |
-| **General information** | Integration name, description, Application ID, and permanent deletion. |
-| **Bot** | Add a bot identity, upload its avatar, edit its display name and bio, and reset its bot token. Read [Bot user](/docs/bot-user). |
-| **OAuth2** | Client ID, client secret, authorization URL builder, redirect URIs, and the **Private** visibility toggle. Read [OAuth2](/docs/oauth2). |
-| **Permissions** | Default permissions requested by your bot install link and a one-click install link generator. Read [Install a bot](/docs/install-a-bot). |
-| **Scopes** | Server, user, and workspace scopes that your integration can request. Read [Scopes](/docs/scopes). |
+| **General information** | Integration name, description, Application ID, and deletion. |
+| **Bot** | Add a bot user, upload its avatar, edit its display name and bio, and reset its token. See [Bot user](/docs/bot-user). |
+| **OAuth2** | Client ID, client secret, authorization URL builder, redirect URIs, and the **Private** switch. See [OAuth2](/docs/oauth2). |
+| **Permissions** | Default permissions for bot installs and a copyable install link. See [Install a bot](/docs/install-a-bot). |
+| **Scopes** | Server, user, and workspace scopes the integration can request. See [Scopes](/docs/scopes). |
 
 ## General information
 
 <Fields title="Application settings">
-  <Field name="Name" type="string" required constraint="1–80 characters">
-    Shown on authorization screens and in server integration lists. When you add a bot identity, the bot's initial display name defaults to this name and must fit within 20 characters.
+  <Field name="Name" type="string" required constraint="1-80 characters">
+    Shown on consent screens and in server integration lists. When you add a bot user, its initial display name defaults to this name and must fit within 20 characters.
   </Field>
-  <Field name="Description" type="string" optional constraint="≤240 characters">
-    Short summary of what your integration does.
+  <Field name="Description" type="string" optional constraint="<=240 characters">
+    Short summary of the integration.
   </Field>
   <Field name="Application ID" type="snowflake" readOnly>
-    Unique ID for your integration. Also serves as your OAuth2 `client_id` and your bot's user ID.
+    Unique ID for the integration. Also used as your OAuth2 `client_id` and your bot's user ID.
   </Field>
 </Fields>
 
-## Private vs. public integrations
+## Private and public integrations
 
-On the **OAuth2** tab, the **Private** switch controls who can authorize your integration or install its bot:
+The **Private** switch on the **OAuth2** tab controls who can authorize your integration or add its bot:
 
-- **Private on:** only you (the application owner) can authorize it or install its bot in servers. Other users receive `403` (`90013` `ApplicationIsPrivate`).
-- **Private off:** any Fractura user can authorize it, and anyone with **Manage Server** can install its bot.
+- With **Private** enabled, only you (the owner) can authorize the integration or install its bot. Other users receive `403` (`90013` `ApplicationIsPrivate`).
+- With **Private** disabled, any Fractura user can authorize it, and anyone with **Manage Server** can install its bot.
 
 ## Limits
 
-- You can own up to **150 integrations** with a bot identity.
-- Integrations without a bot identity have no hard count limit.
-- Each integration supports up to **10 OAuth2 redirect URIs** (each at most 2,048 characters).
+- Up to **150 integrations** with a bot user per owner.
+- No hard limit for integrations without a bot user.
+- Up to **10 OAuth2 redirect URIs** per integration (each up to 2,048 characters).
 
 ## Delete an integration
 
 1. Open **General information**.
-2. In the **Delete integration** card, select **Delete**.
+2. In the **Delete integration** section, select **Delete**.
 3. Type the exact integration name to confirm, then select **Delete**.
 
-<Danger title="Permanent action">
+<Danger title="Permanent deletion">
 
-Deleting an integration permanently removes the application, revokes its bot token and OAuth2 secrets, deletes its bot user, and removes the bot from every server. This cannot be undone.
+Deleting an integration removes the application, revokes its bot token and OAuth2 secrets, deletes the bot user, and removes the bot from every server. This cannot be undone.
 
 </Danger>

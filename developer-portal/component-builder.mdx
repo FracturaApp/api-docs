@@ -1,43 +1,43 @@
 ---
 title: Component builder
-description: Visually design bot messages and modals, validate them against the live schema, and export clean JSON.
+description: Build message components and modals visually, validate them against the API schema, and copy the JSON.
 keywords: [component builder, visual editor, preview, json, validate, modal builder]
 order: 15
 ---
 
-The [Component builder](/component-builder) is a visual editor for [message components](/docs/components) and [modals](/docs/modals). No sign-in is required, and your draft is stored locally in your browser.
+The [Component builder](/component-builder) is a visual editor for [message components](/docs/components) and [modals](/docs/modals). No account is required, and drafts stay in your browser's local storage.
 
-## Workspace areas
+## Layout
 
 | Area | Purpose |
 | --- | --- |
-| **Tabs** | **Message** edits a message component tree. Each additional tab edits one modal page. Select **+** to add a modal page (and **Delete page** in modal settings to remove one). |
-| **Structure** | Interactive tree of every component. Select **Add component** to insert valid children, or drag rows to reorder. Components with validation errors are highlighted. |
-| **Editor** | Toggle between **Preview** (rendered with the real Fractura component engine) and **JSON** (live payload with **Edit JSON** and **Copy JSON**). |
-| **Inspector** | Properties for the selected component, or **Modal settings** (title, custom ID, size, and **Add/Remove steps**) when nothing is selected on a modal tab. |
+| **Tabs** | **Message** edits a message tree. Each additional tab edits one modal page. Select **+** to add a modal page, or **Delete page** in modal settings to remove one. |
+| **Structure** | Tree of components in the active tab. Select **Add component** to add valid children, or drag rows to reorder. Components with validation errors are highlighted. |
+| **Editor** | Switches between **Preview** (using Fractura's component renderer) and **JSON** (with **Edit JSON** and **Copy JSON**). |
+| **Inspector** | Fields for the selected component, or **Modal settings** (title, custom ID, size, and **Add/Remove steps**) when nothing is selected on a modal tab. |
 
-The header displays live counters for **Components** (limit `40`) and **Bytes** (limit `30,720`). A chip turns red when you exceed the budget.
+The header tracks total **Components** (limit `40`) and payload **Bytes** (limit `30,720`), turning red when over budget.
 
 <Note>
 
-The builder's byte counter measures the full exported object (`{ "components": [...] }` or the full modal object), whereas the API enforces the 30,720-byte limit on the `components` array itself — so the builder counter reads slightly conservative.
+The byte counter measures the full exported object (`{ "components": [...] }` or the full modal object), while the API checks only the `components` array, so the builder reads slightly higher than the API.
 
 </Note>
 
-## Exporting & importing JSON
+## Export and import JSON
 
-- **Message export** produces `{ "components": [...] }` (with internal builder `id` values stripped). Pass the `components` array to [Create a message](/docs/messages#create-a-message), [Edit a message](/docs/messages#edit-a-message), [Respond to interactions](/docs/responding), or a [webhook](/docs/webhooks#post-a-message).
-- **Modal export** produces `{ "customId", "title", "size", "steps?", "components" }`. Pass it as `data` in a [callback of type `6`](/docs/modals#open-a-modal).
-- **Import JSON:** switch to the **JSON** tab, select **Edit JSON**, paste a components array, `{ "components": [...] }`, or a modal object, and select **Apply**. Invalid payloads display exact path errors without overwriting your draft.
+- Message export produces `{ "components": [...] }` with internal builder `id` values stripped. Pass the `components` array to [Create a message](/docs/messages#create-a-message), [Edit a message](/docs/messages#edit-a-message), [Respond to interactions](/docs/responding), or a [webhook](/docs/webhooks#post-a-message).
+- Modal export produces `{ "customId", "title", "size", "steps?", "components" }`. Pass it as `data` in a [callback of type `6`](/docs/modals#open-a-modal).
+- To import JSON, open the **JSON** tab, select **Edit JSON**, paste a components array, `{ "components": [...] }`, or a modal object, and select **Apply**. Invalid payloads show exact path errors without replacing your current tab.
 
-## Validation & advanced fields
+## Validation and JSON-only fields
 
-The builder validates your tree against the exact same schemas used by the Fractura API (except runtime checks like attachment ownership and server emoji access).
+The builder validates against the same schemas as the API (except runtime checks like attachment ownership and server emoji access).
 
-A few advanced API fields do not have dedicated Inspector controls yet — you can set and preserve all of them through **Edit JSON**:
+A few API fields do not have Inspector inputs yet. You can add and edit them through **Edit JSON**:
 
-- Conditional visibility (`visibleWhen` on `Label`)
-- Preselected `defaultValues` and `allowedUsers` / `allowedRoles` / `allowedChannels` on entity selects
+- `visibleWhen` on `Label`
+- `defaultValues` and `allowedUsers` / `allowedRoles` / `allowedChannels` on entity selects
 - `userId` on `Author`
-- `MediaGallery` nested inside a `Collapsible`
-- Default `value` / `values` on `NumberInput`, `Slider`, `Rating`, `StringListInput`, and `TimePicker` (plus `minTime`, `maxTime`, `minuteStep`, `minLength`, `maxLength`)
+- `MediaGallery` inside a `Collapsible`
+- Default `value` or `values` on `NumberInput`, `Slider`, `Rating`, `StringListInput`, and `TimePicker` (as well as `minTime`, `maxTime`, `minuteStep`, `minLength`, and `maxLength`)

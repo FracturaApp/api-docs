@@ -1,25 +1,25 @@
 ---
 title: Authentication
-description: Authenticate bot HTTP requests, gateway connections, OAuth2 calls, and webhooks.
+description: Header formats for bot tokens, OAuth2 Bearer tokens, and incoming webhook URLs.
 keywords: [auth, token, authorization, bearer, bot token, security]
 order: 3
 ---
 
-Fractura uses three distinct authentication mechanisms depending on what you are calling: **bot tokens**, **OAuth2 access tokens**, and **webhook URL tokens**. Sending the wrong header format is one of the most common causes of `401` errors.
+Fractura uses three authentication methods depending on the endpoint.
 
-| Caller | Header format | Prefix | Used for |
+| Caller | Header | Prefix | Used for |
 | --- | --- | --- | --- |
-| Bot | `Authorization: fra_...` | **None** | Bot HTTP routes and gateway `Identify` |
-| OAuth2 app | `Authorization: Bearer fra_...` | `Bearer ` | User and workspace [OAuth2 routes](/docs/oauth2) |
-| Incoming webhook | *(omit header)* | — | Executing a [webhook URL](/docs/webhooks#post-a-message) |
+| Bot | `Authorization: fra_...` | None | Bot HTTP routes and gateway `Identify` |
+| OAuth2 client | `Authorization: Bearer fra_...` | `Bearer ` | User and workspace [OAuth2 routes](/docs/oauth2) |
+| Incoming webhook | Omit `Authorization` | None | Executing a [webhook URL](/docs/webhooks#post-a-message) |
 
 ## Bot tokens
 
-Get your bot token from the **Bot** tab of your integration in the [developer portal](https://frta.dev). Read [Bot user](/docs/bot-user#bot-token).
+Generate a bot token on the **Bot** tab of your integration in the [developer portal](https://frta.dev). See [Bot user](/docs/bot-user#bot-token).
 
 ### HTTP requests
 
-Pass the raw bot token directly in the `Authorization` header. **Do not** add `Bot ` or `Bearer ` in front of it — doing so returns `401` with code `20001` (`InvalidToken`).
+Put the token directly in the `Authorization` header. Do not add `Bot` or `Bearer` in front of it; adding a prefix returns `401` (`20001` `InvalidToken`).
 
 ```http
 GET /api/users/@me HTTP/1.1
@@ -65,7 +65,7 @@ curl https://app.fractura.org/api/users/@me \
 
 ### Gateway connections
 
-Send the raw token in the `Identify` frame after opening the WebSocket. Read [Connect to the gateway](/docs/connecting).
+Send the raw token in the `Identify` frame after opening the WebSocket. See [Connect to the gateway](/docs/connecting).
 
 ```json
 { "event": "Identify", "data": { "token": "fra_..." } }
@@ -73,7 +73,7 @@ Send the raw token in the `Identify` frame after opening the WebSocket. Read [Co
 
 ## OAuth2 access tokens
 
-An OAuth2 access token represents a user who authorized your integration. Send it with the `Bearer ` prefix:
+An OAuth2 access token acts on behalf of a user who authorized your integration. Send it with the `Bearer` prefix:
 
 ```http
 GET /api/oauth2/userinfo HTTP/1.1
@@ -81,33 +81,31 @@ Host: app.fractura.org
 Authorization: Bearer fra_...
 ```
 
-OAuth2 tokens work only on OAuth2-enabled routes and expire after 1 hour. Sending a bot token to an OAuth2-only route returns `401` (`10007`), and sending an OAuth2 token without a required scope returns `403` (`50004`). Read [OAuth2](/docs/oauth2) for the complete flow and list of OAuth2 routes.
+OAuth2 tokens work only on OAuth2-enabled routes and expire after 1 hour. Sending a bot token to an OAuth2-only route returns `401` (`10007`), and missing an OAuth2 scope returns `403` (`50004`). See [OAuth2](/docs/oauth2).
 
 ## Webhook URLs
 
-An incoming webhook authenticates through the secret token embedded in its URL (`/webhooks/:webhookId/:token`). **Do not** send an `Authorization` header when posting to a webhook — requests carrying an `Authorization` header are rejected with `401` (`10007`).
+Incoming webhooks authenticate through the secret token in the URL (`/webhooks/:webhookId/:token`). Do not include an `Authorization` header; sending one returns `401` (`10007`).
 
-## Route access rules
-
-Not every Fractura HTTP route accepts bot tokens:
+## Route access
 
 - Calling a user-only route with a bot token returns `403` (`10025` `BotsNotAllowed`).
 - Calling a bot-only route (such as `GET /gateway/bot` or `POST /interactions/:interactionId/callback`) with a user token returns `403` (`10027` `UsersNotAllowed`).
-- Every route documented under **Resources**, **Interactions**, and **Gateway** in these docs accepts bot tokens unless explicitly marked otherwise (such as OAuth2 or webhook execution routes).
+- Every route under **Resources**, **Interactions**, and **Gateway** accepts bot tokens unless noted otherwise.
 
-## Authentication errors
+## Errors
 
 | Code | Status | Name | Cause |
 | --- | --- | --- | --- |
-| `10007` | 401 | `Unauthorized` | Missing `Authorization` header, revoked/expired OAuth2 token, bot token sent to an OAuth2-only route, or an `Authorization` header sent to a no-auth route (such as webhook execute). |
-| `20001` | 401 | `InvalidToken` | Bot token is malformed, prefixed with `Bot`/`Bearer`, wrong, or reset. |
-| `10025` | 403 | `BotsNotAllowed` | The route does not accept bot tokens. |
-| `10027` | 403 | `UsersNotAllowed` | The route accepts only bot tokens. |
-| `20005` | 403 | `AccountDisabled` | The account is disabled. |
-| `20030` | 403 | `AccountSuspended` | The account is suspended. |
+| `10007` | 401 | `Unauthorized` | Missing `Authorization` header, expired or revoked OAuth2 token, bot token on an OAuth2-only route, or an `Authorization` header on a no-auth route. |
+| `20001` | 401 | `InvalidToken` | Bot token is wrong, prefixed, or reset. |
+| `10025` | 403 | `BotsNotAllowed` | Route does not accept bot tokens. |
+| `10027` | 403 | `UsersNotAllowed` | Route accepts only bot tokens. |
+| `20005` | 403 | `AccountDisabled` | Account is disabled. |
+| `20030` | 403 | `AccountSuspended` | Account is suspended. |
 
-<Danger title="Protecting tokens">
+<Danger title="Token handling">
 
-A bot token grants full control over the bot user across every server where it is installed. Never embed tokens in client-side code, commit them to version control, or log them. If a token is exposed, reset it immediately on the **Bot** tab of the [developer portal](https://frta.dev).
+Anyone with your bot token has full control of the bot in every server where it is installed. Keep tokens out of source control and client bundles. If a token leaks, reset it immediately on the **Bot** tab of the [developer portal](https://frta.dev).
 
 </Danger>

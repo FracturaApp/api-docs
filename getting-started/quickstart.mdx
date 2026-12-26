@@ -1,66 +1,60 @@
 ---
 title: Quickstart
-description: Learn Fractura's bot architecture step by step by building an interactive /status workflow bot from scratch.
-keywords: [quickstart, tutorial, guide, slash command, gateway, button, first bot, walkthrough]
+description: Build a Fractura bot step by step: authenticate, register a slash command, connect to the gateway, and handle a button click.
+keywords: [quickstart, tutorial, guide, slash command, gateway, button, first bot]
 order: 2
 ---
 
-This walkthrough teaches the core building blocks of a Fractura bot by building one piece at a time. By the end, you will have a running bot that authenticates against the HTTP API, registers a `/status` slash command, maintains a live WebSocket gateway connection, replies with an interactive button, and updates its own message when a teammate clicks it.
+This guide walks through building a small bot one piece at a time. You will verify authentication against the HTTP API, register a `/deploy` command, connect to the gateway, reply with a button, and update the message when someone clicks it.
 
-**Prerequisites:**
+You need:
 
-- A Fractura account and a test server where you hold the **Manage Server** permission.
-- **Node.js 22+**, **Bun**, or **Python 3.10+** (with `aiohttp`).
+- A Fractura account and a test server where you have **Manage Server**.
+- **Node.js 22+**, **Bun**, or **Python 3.10+** with `aiohttp`.
 
----
+## 1. How a bot talks to Fractura
 
-## 1. Understand the two halves of a bot
+A bot uses two separate connections:
 
-Every Fractura bot separates **receiving events** from **taking actions**:
-
-| Channel | Direction | Role |
+| Transport | Direction | Used for |
 | --- | --- | --- |
-| **WebSocket Gateway** (`GET /gateway/bot`) | Fractura → Bot | Streams real-time events (`Ready`, `InteractionCreate`, `MessageCreate`, member/channel changes). |
-| **HTTP API** (`https://app.fractura.org/api`) | Bot → Fractura | Performs every action: registering commands, answering interactions, posting messages, managing channels and roles. |
+| **Gateway** (`GET /gateway/bot`) | Fractura to bot | Receiving events (`Ready`, `InteractionCreate`, `MessageCreate`, server updates). |
+| **HTTP API** (`https://app.fractura.org/api`) | Bot to Fractura | Every write and lookup: registering commands, answering interactions, posting messages, managing channels. |
 
-Access in a server is governed by two independent layers:
+What a bot can do in a server depends on two separate settings:
 
-- **[Scopes](/docs/scopes)** control *what features and data* the integration can access (for example, `commands` enables slash commands; `messages.read` exposes other users' message content).
-- **[Permissions](/docs/permissions)** control *what actions* the bot's managed role can perform in a server or channel (for example, **View Channels** and **Send Messages**).
+- **[Scopes](/docs/scopes)** control feature access and data visibility (for example, `commands` enables slash commands and `messages.read` exposes other users' message content).
+- **[Permissions](/docs/permissions)** control channel and server actions on the bot's managed role (for example, **View Channels** and **Send Messages**).
 
----
-
-## 2. Create and install the integration
+## 2. Create and install the bot
 
 <Steps>
-  <Step title="Create the integration">
-    Sign in to the [developer portal](https://frta.dev), select **New integration**, enter a name (20 characters or fewer so it can serve as your bot's display name), and select **Create**. Copy the **Application ID** from **General information**.
+  <Step title="Create an integration">
+    Open the [developer portal](https://frta.dev), select **New integration**, enter a name (20 characters or fewer if you want the same bot display name), and select **Create**. Copy the **Application ID** from **General information**.
   </Step>
-  <Step title="Declare scopes">
-    Open **Scopes**, turn on `commands` (which automatically enables `bot`), and select **Save Changes**. We do not need `messages.read` for this guide because slash commands and component clicks work without reading general channel traffic.
+  <Step title="Enable scopes">
+    Open **Scopes**, turn on `commands` (this also turns on `bot`), and select **Save Changes**. You do not need `messages.read` for slash commands or component clicks.
   </Step>
   <Step title="Generate a bot token">
-    Open **Bot**, select **Reset token**, confirm the prompt, and copy the token. It is shown only once.
+    Open **Bot**, select **Reset token**, confirm, and copy the token. The portal shows it once.
   </Step>
   <Step title="Set permissions and install">
     Open **Permissions**, check **View Channels** and **Send Messages**, select **Save Changes**, and select **Copy install link**. Open the link, pick your test server, and select **Authorize**.
   </Step>
 </Steps>
 
-Export your credentials in your terminal so your code never embeds secrets:
+Set your token and application ID as environment variables:
 
 ```bash
 export BOT_TOKEN="fra_..."
 export APPLICATION_ID="1280000000000000000"
 ```
 
----
+## 3. Write an HTTP helper and test auth
 
-## 3. Build an HTTP client and verify authentication
+Put the token directly in the `Authorization` header. Do not add `Bot` or `Bearer` in front of it; adding a prefix returns `401` (`20001`).
 
-Fractura bot requests pass the **raw token** in the `Authorization` header — **without** a `Bot ` or `Bearer ` prefix. Prefixing the token returns `401` (`20001` `InvalidToken`).
-
-When a route is rate-limited (`429`), the JSON body contains only `{ "message", "code": 10013 }`, and the wait time in seconds is in the **`Retry-After`** HTTP header. Build a small helper that handles authentication, `204 No Content`, errors, and `429` retries, then verify it by calling `GET /users/@me`:
+When you hit a rate limit (`429`), the wait time in seconds is in the `Retry-After` HTTP header, not the JSON body. Write a small helper that handles headers, `204` responses, and `429` retries:
 
 <CodeGroup>
 
@@ -83,7 +77,7 @@ export async function api(method, path, body, maxAttempts = 3) {
 
     if (response.status === 429 && attempt < maxAttempts) {
       const waitSec = Number(response.headers.get("retry-after") ?? 1);
-      await new Promise((r) => setTimeout(r, Math.ceil(waitSec * 1000)));
+      await new Promise((resolve) => setTimeout(resolve, Math.ceil(waitSec * 1000)));
       continue;
     }
 
@@ -129,22 +123,20 @@ async def api(session, method, path, body=None, max_attempts=3):
 
 </CodeGroup>
 
-Verify your credentials immediately with `curl` (or by calling `api("GET", "/users/@me")`):
+Check that the token works before going further:
 
 ```curl
 curl https://app.fractura.org/api/users/@me \
   -H "Authorization: $BOT_TOKEN"
 ```
 
-You should receive your bot's user object containing `id` (matching your `APPLICATION_ID`), `displayName`, and `flags: "8"`.
-
----
+The response contains your bot user with `id` (equal to `APPLICATION_ID`), `displayName`, and `flags: "8"`.
 
 ## 4. Register a slash command
 
-Slash commands are **global** to your integration — registering them once makes them available in every server that granted the `commands` scope. Use `PUT /applications/:appId/commands` on deploy to declare the full command list atomically.
+Commands are global across every server where your bot has the `commands` scope. `PUT /applications/:appId/commands` replaces the full command list atomically.
 
-Here we define `/status` with one optional `String` option (`type: 3`) named `service`:
+Register `/deploy` with one optional `String` option (`type: 3`) named `service`:
 
 <CodeGroup>
 
@@ -154,13 +146,13 @@ import { APPLICATION_ID, api } from "./client.mjs";
 
 const commands = await api("PUT", `/applications/${APPLICATION_ID}/commands`, [
   {
-    name: "status",
-    description: "Post a service status check with an acknowledge button.",
+    name: "deploy",
+    description: "Post a deploy approval card.",
     options: [
       {
-        type: 3, // String
+        type: 3,
         name: "service",
-        description: "Service name (defaults to API).",
+        description: "Service name.",
         required: false,
         maxLength: 64,
       },
@@ -168,7 +160,7 @@ const commands = await api("PUT", `/applications/${APPLICATION_ID}/commands`, [
   },
 ]);
 
-console.log(`Registered ${commands.length} command(s):`, commands.map((c) => `/${c.name}`).join(", "));
+console.log("Registered:", commands.map((cmd) => `/${cmd.name}`).join(", "));
 ```
 
 ```python
@@ -182,20 +174,20 @@ async def main():
     async with aiohttp.ClientSession(headers={"Authorization": TOKEN}) as session:
         commands = await api(session, "PUT", f"/applications/{APPLICATION_ID}/commands", [
             {
-                "name": "status",
-                "description": "Post a service status check with an acknowledge button.",
+                "name": "deploy",
+                "description": "Post a deploy approval card.",
                 "options": [
                     {
-                        "type": 3,  # String
+                        "type": 3,
                         "name": "service",
-                        "description": "Service name (defaults to API).",
+                        "description": "Service name.",
                         "required": False,
                         "maxLength": 64,
                     },
                 ],
             },
         ])
-        print("Registered:", ", ".join(f"/{c['name']}" for c in commands))
+        print("Registered:", ", ".join(f"/{cmd['name']}" for cmd in commands))
 
 
 asyncio.run(main())
@@ -203,22 +195,19 @@ asyncio.run(main())
 
 </CodeGroup>
 
-Run the registration script once (`node register.mjs` or `python register.py`). Avoid calling `PUT` on every reconnect loop, as command registration is rate-limited to 30 requests per 5 minutes.
+Run it once with `node register.mjs` (or `python register.py`). Keep registration out of your reconnect loop because command routes are limited to 30 requests per 5 minutes.
 
----
+## 5. Connect to the gateway
 
-## 5. Connect to the gateway and send heartbeats
+Call [`GET /gateway/bot`](/docs/connecting#discover-the-gateway) to fetch the WebSocket URL instead of hardcoding it. Three rules keep the connection alive:
 
-Before opening a WebSocket, call [`GET /gateway/bot`](/docs/connecting#discover-the-gateway) to get the live WebSocket URL. Three protocol details are essential:
-
-1. **No `Hello` frame:** send `Identify` as soon as the socket opens (within 10 seconds).
-2. **Keep the connection alive:** `Ready` returns a random `heartbeatInterval` between `30000` and `55000` ms. Send `{"event":"Heartbeat","data":null}` on that interval (the `data: null` field is required).
-3. **Track `seq` and `sessionId`:** dispatched events carry an incrementing `seq` number used to [resume](/docs/connecting#resuming-a-session) without losing events after transient disconnects.
+1. Send `Identify` as soon as the socket opens. Fractura does not send a `Hello` frame first, and closes the socket if `Identify` does not arrive within 10 seconds.
+2. When `Ready` arrives, start sending `{"event":"Heartbeat","data":null}` every `heartbeatInterval` milliseconds. The `data: null` field is required.
+3. Track the `seq` field on dispatched events so you can [resume](/docs/connecting#resuming-a-session) after disconnects.
 
 <CodeGroup>
 
 ```javascript
-// Connect and maintain heartbeats
 const { url: gatewayUrl } = await api("GET", "/gateway/bot");
 const socket = new WebSocket(gatewayUrl);
 let heartbeatTimer;
@@ -231,7 +220,7 @@ socket.addEventListener("message", (event) => {
   const payload = JSON.parse(event.data);
 
   if (payload.event === "Ready") {
-    console.log(`Connected as ${payload.data.user.displayName} (${payload.data.servers.length} server(s)).`);
+    console.log(`Connected as ${payload.data.user.displayName} (${payload.data.servers.length} servers)`);
     heartbeatTimer = setInterval(() => {
       socket.send(JSON.stringify({ event: "Heartbeat", data: null }));
     }, payload.data.heartbeatInterval);
@@ -244,12 +233,11 @@ socket.addEventListener("message", (event) => {
 
 socket.addEventListener("close", ({ code }) => {
   clearInterval(heartbeatTimer);
-  console.log(`Gateway closed (code ${code}).`);
+  console.log(`Gateway closed (${code})`);
 });
 ```
 
 ```python
-# Connect and maintain heartbeats
 async def heartbeat(socket, interval_ms):
     while True:
         await asyncio.sleep(interval_ms / 1000)
@@ -268,7 +256,7 @@ async with session.ws_connect(gateway["url"]) as socket:
         event, data = payload["event"], payload["data"]
 
         if event == "Ready":
-            print(f"Connected as {data['user']['displayName']} ({len(data['servers'])} server(s)).")
+            print(f"Connected as {data['user']['displayName']} ({len(data['servers'])} servers)")
             heartbeat_task = asyncio.create_task(heartbeat(socket, data["heartbeatInterval"]))
 
         if event == "InteractionCreate":
@@ -280,29 +268,27 @@ async with session.ws_connect(gateway["url"]) as socket:
 
 </CodeGroup>
 
----
+## 6. Handle the command and button click
 
-## 6. Respond to the command and handle button clicks
+When someone runs `/deploy` or clicks a button, Fractura sends an `InteractionCreate` event with `data.interaction`. Answer it via `POST /interactions/:interactionId/callback` within **8 seconds**:
 
-When a teammate runs `/status` or clicks a button, Fractura delivers an `InteractionCreate` event (`data.interaction`). Your bot must answer via `POST /interactions/:interactionId/callback` within **8 seconds**:
+- For a slash command (`interaction.type === 2`), read `service` from `interaction.commandData.options` and reply with callback type `1` (`Message`) containing a `Container` and an **Approve** button.
+- For a button click (`interaction.type === 3`), check `interaction.componentData.customId` and reply with callback type `3` (`UpdateMessage`) to edit the card in place and disable the button.
 
-- **Slash command (`interaction.type === 2`):** read the optional `service` option from `interaction.commandData.options` and reply with **callback type `1`** (`Message`) containing a `Container` card and an **Acknowledge** button (`customId: "ack:<service>"`).
-- **Button click (`interaction.type === 3`):** inspect `interaction.componentData.customId` and reply with **callback type `3`** (`UpdateMessage`) to edit the original message in place, replacing the button with a disabled confirmation state.
-
-Here is how the card looks in Fractura — try clicking **Acknowledge** right in the preview:
+Click **Approve** in the preview below to inspect the `InteractionCreate` frame your bot receives:
 
 <ComponentPreview
-  caption="What your /status bot renders in chat"
+  caption="Deploy approval card"
   components={[
     {
       type: 17,
       accentColor: 6143310,
       components: [
-        { type: 10, content: "### Service check: `payments-api`\nAll health checks are passing." },
+        { type: 10, content: "### Deploy `billing-api`\nWaiting for approval." },
         {
           type: 1,
           components: [
-            { type: 2, style: 1, label: "Acknowledge", customId: "ack:payments-api" },
+            { type: 2, style: 1, label: "Approve", customId: "approve:billing-api" },
           ],
         },
       ],
@@ -310,16 +296,14 @@ Here is how the card looks in Fractura — try clicking **Acknowledge** right in
   ]}
 />
 
-Implement `handleInteraction` to handle both interaction types:
+Write `handleInteraction`:
 
 <CodeGroup>
 
 ```javascript
 async function handleInteraction(interaction) {
-  // 1. Slash command: /status [service]
-  if (interaction.type === 2 && interaction.commandData?.name === "status") {
-    const serviceOption = interaction.commandData.options.find((o) => o.name === "service");
-    const service = serviceOption?.value ?? "api";
+  if (interaction.type === 2 && interaction.commandData?.name === "deploy") {
+    const service = interaction.commandData.options.find((opt) => opt.name === "service")?.value ?? "api";
 
     await api("POST", `/interactions/${interaction.id}/callback`, {
       type: 1,
@@ -329,11 +313,11 @@ async function handleInteraction(interaction) {
             type: 17,
             accentColor: 0x5dbd4e,
             components: [
-              { type: 10, content: `### Service check: \`${service}\`\nAll health checks are passing.` },
+              { type: 10, content: `### Deploy \`${service}\`\nWaiting for approval.` },
               {
                 type: 1,
                 components: [
-                  { type: 2, style: 1, label: "Acknowledge", customId: `ack:${service}` },
+                  { type: 2, style: 1, label: "Approve", customId: `approve:${service}` },
                 ],
               },
             ],
@@ -344,10 +328,8 @@ async function handleInteraction(interaction) {
     return;
   }
 
-  // 2. Button click: ack:<service>
-  if (interaction.type === 3 && interaction.componentData?.customId.startsWith("ack:")) {
-    const service = interaction.componentData.customId.slice("ack:".length);
-    const actor = interaction.user.displayName;
+  if (interaction.type === 3 && interaction.componentData?.customId.startsWith("approve:")) {
+    const service = interaction.componentData.customId.slice("approve:".length);
 
     await api("POST", `/interactions/${interaction.id}/callback`, {
       type: 3,
@@ -357,11 +339,11 @@ async function handleInteraction(interaction) {
             type: 17,
             accentColor: 0x5dbd4e,
             components: [
-              { type: 10, content: `### Service check: \`${service}\`\nAcknowledged by **${actor}**.` },
+              { type: 10, content: `### Deploy \`${service}\`\nApproved by **${interaction.user.displayName}**.` },
               {
                 type: 1,
                 components: [
-                  { type: 2, style: 1, label: "Acknowledged", customId: `ack:${service}`, disabled: true },
+                  { type: 2, style: 1, label: "Approved", customId: `approve:${service}`, disabled: true },
                 ],
               },
             ],
@@ -375,9 +357,8 @@ async function handleInteraction(interaction) {
 
 ```python
 async def handle_interaction(session, interaction):
-    # 1. Slash command: /status [service]
-    if interaction["type"] == 2 and interaction["commandData"]["name"] == "status":
-        options = {o["name"]: o.get("value") for o in interaction["commandData"]["options"]}
+    if interaction["type"] == 2 and interaction["commandData"]["name"] == "deploy":
+        options = {opt["name"]: opt.get("value") for opt in interaction["commandData"]["options"]}
         service = options.get("service") or "api"
 
         await api(session, "POST", f"/interactions/{interaction['id']}/callback", {
@@ -388,11 +369,11 @@ async def handle_interaction(session, interaction):
                         "type": 17,
                         "accentColor": 0x5DBD4E,
                         "components": [
-                            {"type": 10, "content": f"### Service check: `{service}`\nAll health checks are passing."},
+                            {"type": 10, "content": f"### Deploy `{service}`\nWaiting for approval."},
                             {
                                 "type": 1,
                                 "components": [
-                                    {"type": 2, "style": 1, "label": "Acknowledge", "customId": f"ack:{service}"},
+                                    {"type": 2, "style": 1, "label": "Approve", "customId": f"approve:{service}"},
                                 ],
                             },
                         ],
@@ -402,11 +383,9 @@ async def handle_interaction(session, interaction):
         })
         return
 
-    # 2. Button click: ack:<service>
     custom_id = interaction.get("componentData", {}).get("customId", "")
-    if interaction["type"] == 3 and custom_id.startswith("ack:"):
-        service = custom_id[len("ack:"):]
-        actor = interaction["user"]["displayName"]
+    if interaction["type"] == 3 and custom_id.startswith("approve:"):
+        service = custom_id[len("approve:"):]
 
         await api(session, "POST", f"/interactions/{interaction['id']}/callback", {
             "type": 3,
@@ -416,11 +395,11 @@ async def handle_interaction(session, interaction):
                         "type": 17,
                         "accentColor": 0x5DBD4E,
                         "components": [
-                            {"type": 10, "content": f"### Service check: `{service}`\nAcknowledged by **{actor}**."},
+                            {"type": 10, "content": f"### Deploy `{service}`\nApproved by **{interaction['user']['displayName']}**."},
                             {
                                 "type": 1,
                                 "components": [
-                                    {"type": 2, "style": 1, "label": "Acknowledged", "customId": custom_id, "disabled": True},
+                                    {"type": 2, "style": 1, "label": "Approved", "customId": custom_id, "disabled": True},
                                 ],
                             },
                         ],
@@ -432,9 +411,7 @@ async def handle_interaction(session, interaction):
 
 </CodeGroup>
 
-<Accordion title="Complete runnable script (bot.mjs / bot.py)" badge="Copy-paste">
-
-Combine steps 3–6 into a single file to run immediately (`node bot.mjs` or `python bot.py` after running `register.mjs` / `register.py`):
+<Accordion title="Full runnable bot (bot.mjs / bot.py)">
 
 <CodeGroup>
 
@@ -443,8 +420,8 @@ Combine steps 3–6 into a single file to run immediately (`node bot.mjs` or `py
 import { TOKEN, api } from "./client.mjs";
 
 async function handleInteraction(interaction) {
-  if (interaction.type === 2 && interaction.commandData?.name === "status") {
-    const service = interaction.commandData.options.find((o) => o.name === "service")?.value ?? "api";
+  if (interaction.type === 2 && interaction.commandData?.name === "deploy") {
+    const service = interaction.commandData.options.find((opt) => opt.name === "service")?.value ?? "api";
     await api("POST", `/interactions/${interaction.id}/callback`, {
       type: 1,
       data: {
@@ -453,10 +430,10 @@ async function handleInteraction(interaction) {
             type: 17,
             accentColor: 0x5dbd4e,
             components: [
-              { type: 10, content: `### Service check: \`${service}\`\nAll health checks are passing.` },
+              { type: 10, content: `### Deploy \`${service}\`\nWaiting for approval.` },
               {
                 type: 1,
-                components: [{ type: 2, style: 1, label: "Acknowledge", customId: `ack:${service}` }],
+                components: [{ type: 2, style: 1, label: "Approve", customId: `approve:${service}` }],
               },
             ],
           },
@@ -466,8 +443,8 @@ async function handleInteraction(interaction) {
     return;
   }
 
-  if (interaction.type === 3 && interaction.componentData?.customId.startsWith("ack:")) {
-    const service = interaction.componentData.customId.slice("ack:".length);
+  if (interaction.type === 3 && interaction.componentData?.customId.startsWith("approve:")) {
+    const service = interaction.componentData.customId.slice("approve:".length);
     await api("POST", `/interactions/${interaction.id}/callback`, {
       type: 3,
       data: {
@@ -476,10 +453,10 @@ async function handleInteraction(interaction) {
             type: 17,
             accentColor: 0x5dbd4e,
             components: [
-              { type: 10, content: `### Service check: \`${service}\`\nAcknowledged by **${interaction.user.displayName}**.` },
+              { type: 10, content: `### Deploy \`${service}\`\nApproved by **${interaction.user.displayName}**.` },
               {
                 type: 1,
-                components: [{ type: 2, style: 1, label: "Acknowledged", customId: `ack:${service}`, disabled: true }],
+                components: [{ type: 2, style: 1, label: "Approved", customId: `approve:${service}`, disabled: true }],
               },
             ],
           },
@@ -500,7 +477,7 @@ socket.addEventListener("open", () => {
 socket.addEventListener("message", (event) => {
   const { event: name, data } = JSON.parse(event.data);
   if (name === "Ready") {
-    console.log(`Connected as ${data.user.displayName} (${data.servers.length} server(s)).`);
+    console.log(`Connected as ${data.user.displayName} (${data.servers.length} servers)`);
     heartbeatTimer = setInterval(() => {
       socket.send(JSON.stringify({ event: "Heartbeat", data: null }));
     }, data.heartbeatInterval);
@@ -512,7 +489,7 @@ socket.addEventListener("message", (event) => {
 
 socket.addEventListener("close", ({ code }) => {
   clearInterval(heartbeatTimer);
-  console.log(`Gateway closed (code ${code}).`);
+  console.log(`Gateway closed (${code})`);
 });
 ```
 
@@ -531,8 +508,8 @@ async def heartbeat(socket, interval_ms):
 
 
 async def handle_interaction(session, interaction):
-    if interaction["type"] == 2 and interaction["commandData"]["name"] == "status":
-        options = {o["name"]: o.get("value") for o in interaction["commandData"]["options"]}
+    if interaction["type"] == 2 and interaction["commandData"]["name"] == "deploy":
+        options = {opt["name"]: opt.get("value") for opt in interaction["commandData"]["options"]}
         service = options.get("service") or "api"
         await api(session, "POST", f"/interactions/{interaction['id']}/callback", {
             "type": 1,
@@ -542,11 +519,11 @@ async def handle_interaction(session, interaction):
                         "type": 17,
                         "accentColor": 0x5DBD4E,
                         "components": [
-                            {"type": 10, "content": f"### Service check: `{service}`\nAll health checks are passing."},
+                            {"type": 10, "content": f"### Deploy `{service}`\nWaiting for approval."},
                             {
                                 "type": 1,
                                 "components": [
-                                    {"type": 2, "style": 1, "label": "Acknowledge", "customId": f"ack:{service}"},
+                                    {"type": 2, "style": 1, "label": "Approve", "customId": f"approve:{service}"},
                                 ],
                             },
                         ],
@@ -557,8 +534,8 @@ async def handle_interaction(session, interaction):
         return
 
     custom_id = interaction.get("componentData", {}).get("customId", "")
-    if interaction["type"] == 3 and custom_id.startswith("ack:"):
-        service = custom_id[len("ack:"):]
+    if interaction["type"] == 3 and custom_id.startswith("approve:"):
+        service = custom_id[len("approve:"):]
         await api(session, "POST", f"/interactions/{interaction['id']}/callback", {
             "type": 3,
             "data": {
@@ -567,11 +544,11 @@ async def handle_interaction(session, interaction):
                         "type": 17,
                         "accentColor": 0x5DBD4E,
                         "components": [
-                            {"type": 10, "content": f"### Service check: `{service}`\nAcknowledged by **{interaction['user']['displayName']}**."},
+                            {"type": 10, "content": f"### Deploy `{service}`\nApproved by **{interaction['user']['displayName']}**."},
                             {
                                 "type": 1,
                                 "components": [
-                                    {"type": 2, "style": 1, "label": "Acknowledged", "customId": custom_id, "disabled": True},
+                                    {"type": 2, "style": 1, "label": "Approved", "customId": custom_id, "disabled": True},
                                 ],
                             },
                         ],
@@ -595,7 +572,7 @@ async def main():
                 event, data = payload["event"], payload["data"]
 
                 if event == "Ready":
-                    print(f"Connected as {data['user']['displayName']} ({len(data['servers'])} server(s)).")
+                    print(f"Connected as {data['user']['displayName']} ({len(data['servers'])} servers)")
                     heartbeat_task = asyncio.create_task(heartbeat(socket, data["heartbeatInterval"]))
                 if event == "InteractionCreate":
                     asyncio.create_task(handle_interaction(session, data["interaction"]))
@@ -611,41 +588,39 @@ asyncio.run(main())
 
 </Accordion>
 
----
+## 7. Run and troubleshoot
 
-## 7. Test and troubleshoot
+Run `node bot.mjs` (or `python bot.py`). In a text channel where the bot can view and send messages, run `/deploy service:billing-api` and click **Approve**.
 
-Run `node bot.mjs` (or `python bot.py`), open a text channel where your bot has **View Channels** and **Send Messages**, run `/status service:payments-api`, and click **Acknowledge**.
-
-| Symptom | Likely cause & fix |
+| Symptom | Cause |
 | --- | --- |
-| `401` (`20001` `InvalidToken`) | Token was prefixed with `Bot ` or `Bearer `, or was reset in the portal. Pass the raw `fra_...` token. |
-| `403` (`90001` `MissingScope`) | `commands` scope is not enabled on your integration or was not granted during install. |
-| `403` (`80001` `CannotSendMessages`) | Bot lacks **View Channels** or **Send Messages** in that channel. Check channel overrides. |
-| `/status` doesn't appear in composer | Reload the Fractura client after running `PUT /applications/:appId/commands`, and verify the install granted `commands`. |
-| Interaction times out | Bot process is not running, or callback took longer than 8 seconds (use callback type `2` `DeferredMessage` for slow work). |
+| `401` (`20001` `InvalidToken`) | Token had a `Bot` or `Bearer` prefix, or was reset in the portal. |
+| `403` (`90001` `MissingScope`) | `commands` is not enabled on the integration or was not granted on install. |
+| `403` (`80001` `CannotSendMessages`) | Bot lacks **View Channels** or **Send Messages** in that channel. |
+| `/deploy` does not appear | Reload the Fractura client after running `PUT /applications/:appId/commands`. |
+| Interaction fails with timeout | Bot is offline, or the callback took more than 8 seconds (use type `2` `DeferredMessage` for slow work). |
 
 ## Next steps
 
 <CardGrid cols={2}>
   <Card
-    title="Production gateway client"
+    title="Reconnect and resume"
     description="Add automatic reconnect, 5-minute session resume, and sharding."
     href="/docs/connecting"
   />
   <Card
-    title="Modals & multi-step workflows"
-    description="Collect structured input with rich dialogs, validation errors, and conditional fields."
+    title="Modals"
+    description="Open input dialogs with validation errors and multi-step flows."
     href="/docs/modals"
   />
   <Card
-    title="Scopes & data visibility"
-    description="Request messages.read, members.read, presence.read, or voice.read when needed."
+    title="Scopes"
+    description="Request messages.read, members.read, presence.read, or voice.read."
     href="/docs/scopes"
   />
   <Card
     title="Component builder"
-    description="Design and validate complex message cards and modals visually."
+    description="Build and validate message layouts and modals visually."
     href="/component-builder"
   />
 </CardGrid>

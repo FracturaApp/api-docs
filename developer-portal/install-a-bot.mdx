@@ -1,23 +1,23 @@
 ---
 title: Install a bot
-description: Configure default permissions, build an install link, and understand what happens when a bot joins a server.
+description: Set default permissions, construct an install URL, and see what installing a bot creates.
 keywords: [install, invite bot, authorize, permissions, managed role, server_id]
 order: 13
 ---
 
-Server administrators add your bot to their server through an OAuth2 authorization link. The link opens a consent screen where the administrator picks a server, reviews the requested scopes, and approves the bot's permissions.
+Server admins add your bot through an OAuth2 authorization link. Opening the link shows a consent screen where the admin picks a server, reviews the requested scopes, and approves permissions.
 
-## Configure default permissions & scopes
+## Configure default scopes and permissions
 
 <Steps>
-  <Step title="Enable your bot's scopes">
-    Open your integration in the [developer portal](https://frta.dev) and go to **Scopes**. Enable `bot`, plus any server scopes your bot needs (such as `commands`, `messages.read`, `members.read`, `presence.read`, or `voice.read`). Select **Save Changes**.
+  <Step title="Enable scopes">
+    Open your integration in the [developer portal](https://frta.dev), open **Scopes**, enable `bot` plus any additional server scopes (`commands`, `messages.read`, `members.read`, `presence.read`, `voice.read`), and select **Save Changes**.
   </Step>
-  <Step title="Pick default permissions">
-    Open **Permissions**, check the permissions your bot needs, and select **Save Changes**. The right-hand panel shows the exact JSON permission array and a one-click **Copy install link** button.
+  <Step title="Choose default permissions">
+    Open **Permissions**, check the permissions your bot needs, and select **Save Changes**. The sidebar shows the resulting JSON permission array and a **Copy install link** button.
   </Step>
-  <Step title="Share the install link">
-    Send the install link to server administrators, or link to it from your website.
+  <Step title="Share the link">
+    Send the install link to server admins or link to it from your site.
   </Step>
 </Steps>
 
@@ -34,24 +34,24 @@ https://app.fractura.org/oauth2/authorize?response_type=code&client_id=APPLICATI
   <Field name="client_id" type="snowflake" required>
     Your Application ID.
   </Field>
-  <Field name="scope" type="string" required constraint="≤512 chars">
-    Space-separated scopes to request (for example `bot commands`). Every requested scope must be enabled on the integration's **Scopes** tab.
+  <Field name="scope" type="string" required constraint="<=512 chars">
+    Space-separated scopes (for example `bot commands`). Every requested scope must be enabled on the **Scopes** tab.
   </Field>
-  <Field name="permissions" type="string" optional constraint="≤4096 chars">
-    URL-encoded JSON [permission array](/docs/permissions#format) (or `"0"` for no permissions). Only valid when `bot` is in `scope`. If omitted, Fractura uses the default permissions saved on your **Permissions** tab.
+  <Field name="permissions" type="string" optional constraint="<=4096 chars">
+    URL-encoded JSON [permission array](/docs/permissions#wire-format), or `"0"` for no permissions. Valid only when `bot` is in `scope`. Defaults to the permissions saved on the **Permissions** tab.
   </Field>
   <Field name="server_id" type="snowflake" optional>
-    Preselects a specific server in the **Add to server** dropdown.
+    Preselects a server in the **Add to server** dropdown.
   </Field>
   <Field name="redirect_uri" type="string" optional>
-    Optional for pure bot installs (`bot` plus server scopes, without `webhook.incoming` or user scopes). **Required** if `scope` includes `webhook.incoming` or any user scope (`identify`, `servers`, etc.), and must exactly match a URI saved on **OAuth2 → Redirects**.
+    Optional for pure bot installs (`bot` plus server scopes, without `webhook.incoming` or user scopes). Required when `scope` includes `webhook.incoming` or any user scope, and must exactly match a URI saved under **OAuth2 > Redirects**.
   </Field>
-  <Field name="state" type="string" optional constraint="≤512 chars">
-    **Required** whenever `redirect_uri` is used. Generate a unique per-session value and verify it on callback.
+  <Field name="state" type="string" optional constraint="<=512 chars">
+    Required whenever `redirect_uri` is used. Generate a per-session random value and verify it on callback.
   </Field>
 </Fields>
 
-For example, this link installs a bot with `bot` and `commands`, requesting **View Channels** (`[["1","2"]]`) and **Send Messages** (`[["2","1"]]`):
+This example installs a bot with `bot` and `commands`, requesting **View Channels** (`[["1","2"]]`) and **Send Messages** (`[["2","1"]]`):
 
 ```text
 https://app.fractura.org/oauth2/authorize?response_type=code&client_id=1280000000000000000&scope=bot%20commands&permissions=%5B%5B%221%22%2C%222%22%5D%2C%5B%222%22%2C%221%22%5D%5D
@@ -59,45 +59,45 @@ https://app.fractura.org/oauth2/authorize?response_type=code&client_id=128000000
 
 <Tip>
 
-Use the [Permissions calculator](/docs/permissions#permission-calculator) to generate the exact `permissions=...` query parameter without encoding bitfields by hand.
+Use the [Permissions calculator](/docs/permissions#permission-calculator) to build the `permissions=...` query parameter without hand-encoding bitfields.
 
 </Tip>
 
-## The consent screen
+## Consent screen
 
-When a user opens the install link, Fractura shows:
+Opening the install link displays three sections:
 
-1. **Add to server** — Servers where the user holds the **Manage Server** permission.
-2. **Wants to access** — Each requested scope. Forced scopes (`messages.read` and `members.read`) cannot be unticked; optional scopes can be toggled off.
-3. **With these permissions** — Each requested permission, grouped by risk. The user can only grant permissions they hold themselves, and **Administrator** always starts unticked so it must be opted into explicitly.
+1. **Add to server**: servers where the user has **Manage Server**.
+2. **Wants to access**: each requested scope. Forced scopes (`messages.read` and `members.read`) cannot be unchecked; optional scopes can be toggled off.
+3. **With these permissions**: each requested permission, grouped by risk. Users can only grant permissions they already hold, and **Administrator** starts unchecked.
 
-When a bot-only install completes without a `redirect_uri`, Fractura shows a confirmation screen (`<App> added`) and stops there — no code exchange is needed. If `redirect_uri` is present, Fractura redirects back with `code` and `state` so you can [exchange the code](/docs/oauth2#exchange-the-code-for-tokens) (and receive `server_id` and any `webhook` details in the token response).
+For a bot-only install without `redirect_uri`, authorization finishes on a confirmation page (`<App> added`) and no code exchange is needed. When `redirect_uri` is included, Fractura redirects with `code` and `state` so your backend can [exchange the code](/docs/oauth2#3-exchange-the-code-for-tokens) and read `server_id` (and `webhook`, if requested).
 
-## What installing does
+## What installing creates
 
 - Adds the bot user to the server.
-- Creates a **managed role** named after the application at position `1` (immediately above `@everyone`) with the approved permissions. This managed role cannot be deleted directly and does not count toward the server's 250-role limit.
-- Stores the approved scopes for that server install.
+- Creates a managed role named after the integration at position `1` (just above `@everyone`) with the approved permissions. Managed roles cannot be deleted directly and do not count toward the 250-role limit.
+- Saves the granted scopes for that server.
 - Dispatches `ServerCreate` and `ServerMembersSync` to the bot's gateway shard.
 
-### Reinstalling an existing bot
+### Reinstalling
 
-If the bot is already in the server and an administrator authorizes the install link again:
+If an admin authorizes the link again for a server where the bot is already installed:
 
-- **Permissions are additive:** newly approved permission bits are merged onto the managed role; previously granted permission bits are kept.
-- **Scopes reflect the new consent:** newly approved scopes are added, and optional scopes that the administrator unticks on the consent screen **are removed** from the install. The bot receives a `MemberUpdate` event with its updated `applicationScopes`.
+- Permissions are additive. Newly approved bits are added to the managed role and existing bits stay.
+- Scopes match the new consent. Newly approved scopes are added, and optional scopes the admin unchecks are removed. The bot receives `MemberUpdate` with its updated `applicationScopes`.
 
 <Note>
 
-Because the managed role starts at position `1`, a server administrator must drag it above target roles if your bot needs to moderate members or assign roles. Read [Role hierarchy](/docs/permissions#role-hierarchy).
+Because the managed role starts at position `1`, a server admin has to drag it higher in Server Settings if the bot needs to moderate members or assign roles. See [Role hierarchy](/docs/permissions#role-hierarchy-and-grant-rule).
 
 </Note>
 
 ## Removing a bot
 
-- **Kick or ban the bot:** removes the bot from the server, deletes the install record, and deletes its managed role. A banned bot cannot be reinstalled (`403` `50024` `UserBanned`).
-- **Bot calls [`POST /servers/:serverId/leave`](/docs/servers#leave-a-server):** the bot leaves the server, but the install record and managed role are not deleted automatically.
+- Kicking or banning the bot removes it from the server, deletes the install record, and deletes its managed role. A banned bot cannot be reinstalled (`403` `50024` `UserBanned`).
+- Calling [`POST /servers/:serverId/leave`](/docs/servers#leave-a-server) removes the bot from the server, but leaves the install record and managed role in place.
 
 ## Private integrations
 
-If **Private** is enabled on the **OAuth2** tab, only you (the integration owner) can authorize or install the bot. Anyone else who opens the link receives `403` (`90013` `ApplicationIsPrivate`).
+When **Private** is enabled on the **OAuth2** tab, only the integration owner can open and complete the install flow. Other users get `403` (`90013` `ApplicationIsPrivate`).

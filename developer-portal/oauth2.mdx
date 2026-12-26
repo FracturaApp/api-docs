@@ -1,41 +1,41 @@
 ---
 title: OAuth2
-description: Authenticate users, access user and workspace resources, and create incoming webhooks via OAuth2.
+description: Authorize users, access user and workspace endpoints, and provision incoming webhooks with OAuth 2.0.
 keywords: [oauth2, authorize, token, refresh, revoke, pkce, userinfo, activities, workspaces, webhook.incoming]
 order: 14
 ---
 
-Fractura implements the **OAuth 2.0 Authorization Code Flow** (with optional PKCE `S256`) so your backend can let users sign in with Fractura, list their servers, publish user activities, create incoming webhooks, or manage authorized workspaces.
+Fractura implements the OAuth 2.0 Authorization Code Flow (with optional `S256` PKCE). Use it to sign users in with Fractura, list their servers, publish presence activities, create incoming webhooks, or manage authorized workspaces.
 
 <Note>
 
-OAuth2 access tokens act on behalf of a **user** and use the `Bearer ` prefix (`Authorization: Bearer fra_...`). They are separate from **bot tokens**, which act as your bot and use no prefix. Read [Authentication](/docs/authentication).
+OAuth2 access tokens act on behalf of a user and use `Authorization: Bearer fra_...`. Bot tokens act as your bot and use no prefix. See [Authentication](/docs/authentication).
 
 </Note>
 
-## Configure your integration
+## Portal setup
 
 <Steps>
   <Step title="Enable OAuth2 scopes">
-    Open your integration in the [developer portal](https://frta.dev), go to **Scopes**, turn on the user, server, or workspace scopes you need, and select **Save Changes**. Read [Scopes](/docs/scopes).
+    Open your integration in the [developer portal](https://frta.dev), open **Scopes**, enable the user, server, or workspace scopes you need, and select **Save Changes**. See [Scopes](/docs/scopes).
   </Step>
   <Step title="Add redirect URIs">
-    Open **OAuth2**, add up to 10 callback URLs under **Redirects**, and select **Save Changes**. Redirect URIs must use `https://` (or `http://` for loopback `localhost`, `127.0.0.1`, or `[::1]`), contain no `#` fragment, and be at most 2,048 characters.
+    Open **OAuth2**, add up to 10 callback URLs under **Redirects**, and select **Save Changes**. Redirect URIs must use `https://` (or `http://` on `localhost`, `127.0.0.1`, or `[::1]`), have no `#` fragment, and be at most 2,048 characters.
   </Step>
   <Step title="Generate a client secret">
-    Select **Reset secret**, confirm, and copy the secret immediately. Your **Client ID** is your Application ID.
+    Select **Reset secret**, confirm, and copy the secret. Your **Client ID** is your Application ID.
   </Step>
 </Steps>
 
-<Danger title="Keep your client secret server-side">
+<Danger title="Keep client_secret on the server">
 
-All developer portal integrations are confidential clients. Never embed `client_secret` in browser JavaScript, desktop apps, or mobile apps — perform token exchanges strictly on your backend server.
+Portal integrations are confidential clients. Never put `client_secret` in browser JavaScript, desktop binaries, or mobile apps. Run token exchanges on your backend only.
 
 </Danger>
 
 ## Authorization code flow
 
-### 1. Redirect the user to Fractura
+### 1. Redirect to Fractura
 
 Send the user to `https://app.fractura.org/oauth2/authorize`:
 
@@ -43,7 +43,7 @@ Send the user to `https://app.fractura.org/oauth2/authorize`:
 https://app.fractura.org/oauth2/authorize?response_type=code&client_id=APPLICATION_ID&redirect_uri=https%3A%2F%2Fexample.com%2Fcallback&scope=identify%20servers&state=RANDOM_STATE
 ```
 
-<Fields title="Authorization parameters">
+<Fields title="Authorization query parameters">
   <Field name="response_type" type="string" required>
     Must be `"code"`.
   </Field>
@@ -51,61 +51,61 @@ https://app.fractura.org/oauth2/authorize?response_type=code&client_id=APPLICATI
     Your Application ID.
   </Field>
   <Field name="redirect_uri" type="string" required>
-    Must exactly match one of your saved redirect URIs (optional only for bot-only installs without `webhook.incoming` or user scopes).
+    Must exactly match a saved redirect URI (optional only for bot-only installs without `webhook.incoming` or user scopes).
   </Field>
-  <Field name="scope" type="string" required constraint="≤512 chars">
-    Space-separated scopes. Server scopes and workspace scopes cannot be mixed in the same request.
+  <Field name="scope" type="string" required constraint="<=512 chars">
+    Space-separated scopes. Server scopes and workspace scopes cannot be combined in one request.
   </Field>
-  <Field name="state" type="string" required constraint="≤512 chars">
-    Required for every redirect flow. Generate a cryptographically random value bound to the user's session and verify it when Fractura redirects back to prevent CSRF attacks.
+  <Field name="state" type="string" required constraint="<=512 chars">
+    Required on every redirect flow. Generate a random per-session token and verify it when Fractura redirects back.
   </Field>
   <Field name="server_id" type="snowflake" optional>
     Preselects a server when requesting server scopes.
   </Field>
-  <Field name="permissions" type="string" optional constraint="≤4096 chars">
-    JSON [permission array](/docs/permissions#format) when `bot` is included in `scope`.
+  <Field name="permissions" type="string" optional constraint="<=4096 chars">
+    JSON [permission array](/docs/permissions#wire-format) when `bot` is in `scope`.
   </Field>
-  <Field name="code_challenge" type="string" optional constraint="43–128 chars">
-    Optional PKCE challenge (base64url SHA-256 of your `code_verifier`).
+  <Field name="code_challenge" type="string" optional constraint="43-128 chars">
+    Optional PKCE challenge (base64url SHA-256 of `code_verifier`).
   </Field>
   <Field name="code_challenge_method" type="string" optional>
-    Must be `"S256"` when `code_challenge` is provided.
+    Must be `"S256"` when `code_challenge` is set.
   </Field>
 </Fields>
 
 <Tip>
 
-The **Authorization URL** card on your integration's **OAuth2** tab builds ready-to-use URLs for each flow (**Install in a server**, **Access workspaces**, **Sign in with Fractura**) and inserts a random `state` placeholder. In production, replace `state` with your own per-session CSRF token.
+The **Authorization URL** card on the **OAuth2** tab generates URLs for each flow (**Install in a server**, **Access workspaces**, **Sign in with Fractura**) and inserts a sample `state`. Replace `state` with your own per-session value in production.
 
 </Tip>
 
-### 2. Handle the redirect
+### 2. Handle the callback
 
-After approval, Fractura redirects the browser to your `redirect_uri`:
+After approval, Fractura redirects to your `redirect_uri`:
 
 ```text
 https://example.com/callback?code=AUTH_CODE&state=RANDOM_STATE
 ```
 
-- If the user cancels, Fractura redirects with `error=access_denied` and your `state`.
-- Verify that `state` matches the value stored in the user's session before proceeding.
-- Authorization codes expire after **10 minutes** and are single-use. If PKCE was used, an invalid `code_verifier` immediately invalidates the code.
+- If the user declines, Fractura redirects with `error=access_denied` and your `state`.
+- Compare `state` against the session value before exchanging `code`.
+- Codes expire after **10 minutes** and work once. If PKCE was used, a wrong `code_verifier` burns the code immediately.
 
 ### 3. Exchange the code for tokens
 
 <Endpoint method="POST" path="/oauth2/token" auth="Client credentials in body" status={200} />
 
-Accepts either `application/json` or `application/x-www-form-urlencoded`. Send `client_id` and `client_secret` in the **request body** — HTTP Basic authentication is not supported.
+Accepts `application/json` or `application/x-www-form-urlencoded`. Pass `client_id` and `client_secret` in the body; HTTP Basic auth is not accepted.
 
-<Fields title="Authorization code exchange body">
+<Fields title="Token exchange body">
   <Field name="grant_type" type="string" required>
     `"authorization_code"`
   </Field>
   <Field name="code" type="string" required>
-    The authorization code from the callback query string.
+    Code from the callback URL.
   </Field>
   <Field name="redirect_uri" type="string" required>
-    Must exactly match the `redirect_uri` used in step 1.
+    Exact `redirect_uri` sent in step 1.
   </Field>
   <Field name="client_id" type="snowflake" required>
     Your Application ID.
@@ -187,10 +187,10 @@ curl -X POST "https://app.fractura.org/api/oauth2/token" \
 }
 ```
 
-- `access_token` is valid for **1 hour** (`3600` seconds).
-- `refresh_token` is valid for **30 days**.
-- `server_id` is included when a server scope was authorized.
-- `webhook` is included when `webhook.incoming` was authorized. **Store `webhook.token` / `webhook.url` immediately** — it is only returned in this token exchange response.
+- `access_token` expires in **1 hour** (`3600` seconds).
+- `refresh_token` expires in **30 days**.
+- `server_id` is included when a server scope was granted.
+- `webhook` is included when `webhook.incoming` was granted. Save `webhook.token` and `webhook.url` here; the token is not returned again.
 
 ## Refresh and revoke tokens
 
@@ -198,11 +198,11 @@ curl -X POST "https://app.fractura.org/api/oauth2/token" \
 
 <Endpoint method="POST" path="/oauth2/token" auth="Client credentials in body" status={200} />
 
-Send `grant_type: "refresh_token"` with `refresh_token`, `client_id`, `client_secret`, and an optional `scope` (must be a subset of the originally granted scopes; widening scopes returns `400` `10018`).
+Send `grant_type: "refresh_token"` with `refresh_token`, `client_id`, `client_secret`, and an optional `scope` (must be a subset of the original grant; widening returns `400` `10018`).
 
 <Caution title="Refresh token rotation">
 
-Every refresh returns a **new** `refresh_token` and invalidates the previous one. Persist the new refresh token immediately — replaying an already-used refresh token is treated as token theft and **revokes every refresh token for that grant**.
+Each refresh returns a new `refresh_token` and invalidates the old one. Save the new token before discarding the old one. Reusing a spent refresh token revokes every refresh token on that grant.
 
 </Caution>
 
@@ -210,18 +210,18 @@ Every refresh returns a **new** `refresh_token` and invalidates the previous one
 
 <Endpoint method="POST" path="/oauth2/revoke" auth="Client credentials in body" status={204} />
 
-Send `{ "client_id", "client_secret", "token" }` (either an access token or a refresh token). Revoking ends the entire user–application connection and invalidates all tokens belonging to that grant.
+Send `{ "client_id", "client_secret", "token" }` using either an access token or a refresh token. Revoking ends the user's connection to your integration and invalidates all tokens for that grant.
 
-### OAuth2 error codes
+### Error codes
 
-- Most credential/code/grant failures on `/oauth2/token` return `401` (`10007` `Unauthorized`).
-- Malformed request bodies return `400` (`10006` `InvalidBody`).
-- Requesting an unsupported scope or widening scopes on refresh returns `400` (`10018` `UnsupportedOAuthScope`).
+- Invalid secrets, expired or spent codes, and revoked grants return `401` (`10007` `Unauthorized`).
+- Malformed bodies return `400` (`10006` `InvalidBody`).
+- Unsupported scopes or scope widening on refresh return `400` (`10018` `UnsupportedOAuthScope`).
 - Calling an OAuth2 endpoint without the required scope returns `403` (`50004` `MissingPermissions`).
 
-## OAuth2 API endpoints
+## OAuth2 endpoints
 
-Send `Authorization: Bearer <access_token>` on every OAuth2 endpoint below.
+Send `Authorization: Bearer <access_token>` on all endpoints below.
 
 ### User endpoints
 
@@ -229,58 +229,58 @@ Send `Authorization: Bearer <access_token>` on every OAuth2 endpoint below.
 | --- | --- | --- | --- |
 | `GET` | `/oauth2/userinfo` | `identify` | `{ id, displayName, avatarHash, flags, email?, scopes }` (`email` requires `identify.email`) |
 | `GET` | `/users/@me` | `identify` | Same shape as `/oauth2/userinfo` |
-| `GET` | `/users/@me/servers` | `servers` | Array of `{ id, name, iconHash, owner }`. Supports `after` (server ID) and `limit` (1–200, default 200), ascending by ID. |
+| `GET` | `/users/@me/servers` | `servers` | Array of `{ id, name, iconHash, owner }`. Supports `after` (server ID) and `limit` (1-200, default 200), ascending by ID. |
 | `GET` | `/users/@me/activities` | `activities.read` | Array of the user's current activities, oldest first. |
 | `PUT` | `/users/@me/activities/@app` | `activities.write` | Sets your app's activity on the user's presence. Returns `204`. |
 | `DELETE` | `/users/@me/activities/@app` | `activities.write` | Clears your app's activity. Returns `204`. |
 
-#### Activity payload (`PUT /users/@me/activities/@app`)
+#### Activity body (`PUT /users/@me/activities/@app`)
 
-Unknown keys are rejected. Activities automatically expire after **5 minutes** unless refreshed with another `PUT` (average 1 update per 10 seconds per app+user, burst 3).
+Unknown keys are rejected. An activity lapses after **5 minutes** unless refreshed with another `PUT` (rate-limited to 1 per 10 seconds average per app+user, burst 3).
 
-<Fields title="Activity body">
+<Fields title="Activity fields">
   <Field name="type" type="integer" required>
     `1` Playing, `2` Listening, `3` Watching, `4` Working, or `5` Using.
   </Field>
-  <Field name="name" type="string" required constraint="1–64 chars">
-    Primary activity label (for example `"VS Code"` or `"Spotify"`).
+  <Field name="name" type="string" required constraint="1-64 chars">
+    Primary label (for example `"VS Code"` or `"Figma"`).
   </Field>
-  <Field name="title" type="string" optional constraint="≤128 chars">
+  <Field name="title" type="string" optional constraint="<=128 chars">
     First detail line.
   </Field>
-  <Field name="subtitle" type="string" optional constraint="≤128 chars">
+  <Field name="subtitle" type="string" optional constraint="<=128 chars">
     Second detail line.
   </Field>
-  <Field name="image" type="string" optional constraint="https:// · ≤512 chars">
-    Artwork image URL.
+  <Field name="image" type="string" optional constraint="https:// · <=512 chars">
+    Artwork URL.
   </Field>
-  <Field name="url" type="string" optional constraint="https:// · ≤512 chars">
-    Clickable link URL.
+  <Field name="url" type="string" optional constraint="https:// · <=512 chars">
+    Link URL.
   </Field>
   <Field name="startedAt" type="integer" optional>
-    Start timestamp in Unix **milliseconds**.
+    Start timestamp in Unix milliseconds.
   </Field>
   <Field name="endsAt" type="integer" optional>
-    End timestamp in Unix **milliseconds**.
+    End timestamp in Unix milliseconds.
   </Field>
 </Fields>
 
 ### Workspace endpoints
 
-All workspace scopes are restricted to workspaces the app owner belongs to unless approved by Fractura support.
+Workspace scopes work only in workspaces the app owner belongs to unless approved by Fractura support.
 
 | Method | Path | Scope | Notes |
 | --- | --- | --- | --- |
-| `GET` | `/oauth2/workspaces` | `workspaces.read` | Lists workspaces approved during consent: `{ id, name, iconHash, status, tier, role }`. |
+| `GET` | `/oauth2/workspaces` | `workspaces.read` | Workspaces approved on consent: `{ id, name, iconHash, status, tier, role }`. |
 | `GET` | `/workspaces/:workspaceId` | `workspaces.read` | Workspace details. |
 | `GET` | `/workspaces/:workspaceId/audit-log` | `workspaces.audit` | Workspace audit log entries. |
-| `GET` | `/workspaces/:workspaceId/members` | `workspaces.members` | Supports `query` (≤100 chars) and `limit` (1–100, default 25). |
+| `GET` | `/workspaces/:workspaceId/members` | `workspaces.members` | Supports `query` (<=100 chars) and `limit` (1-100, default 25). |
 | `POST` | `/workspaces/:workspaceId/members` | `workspaces.members.manage` | Body `{ email, role }` (`"admin"`, `"teams"`, or `"member"`). |
 | `PATCH` | `/workspaces/:workspaceId/members/:userId` | `workspaces.members.manage` | Body `{ role }`. |
 | `DELETE` | `/workspaces/:workspaceId/members/:userId` | `workspaces.members.manage` | Removes a workspace member. |
 | `PATCH` | `/workspaces/:workspaceId` | `workspaces.administration` | Body `{ name, customDeletionGraceDays? }`. |
 | `GET` / `POST` | `/workspaces/:workspaceId/servers` | `workspaces.administration` | List or create workspace servers. |
-| `PATCH` / `DELETE` | `/workspaces/:workspaceId/servers/:serverId` | `workspaces.administration` | Update `{ isRequired }` or delete a workspace server. |
+| `PATCH` / `DELETE` | `/workspaces/:workspaceId/servers/:serverId` | `workspaces.administration` | Update `{ isRequired }` or delete a server. |
 | `POST` | `/workspaces/:workspaceId/teams` | `workspaces.administration` | Create a team. |
 | `PATCH` / `DELETE` | `/workspaces/:workspaceId/teams/:teamId` | `workspaces.administration` | Update or delete a team. |
 | `GET` / `POST` | `/workspaces/:workspaceId/teams/:teamId/members` | `workspaces.administration` | List or add `{ userIds }` to a team. |

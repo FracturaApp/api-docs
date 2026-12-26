@@ -1,21 +1,21 @@
 ---
 title: Build on Fractura
 sidebarTitle: Overview
-description: Build bots, slash commands, interactive workflows, and OAuth2 integrations for Fractura.
+description: Reference for Fractura bots, slash commands, interactive components, and OAuth2 integrations.
 keywords: [overview, intro, bot, api, gateway, urls, cdn]
 order: 1
 ---
 
-Welcome to the Fractura developer documentation. Use this reference to build **bots** that live inside servers and **OAuth2 integrations** that connect external tools to Fractura accounts and workspaces.
+This documentation covers building bots and OAuth2 integrations for Fractura workspaces and servers.
 
-An **integration** (application) in the [developer portal](https://frta.dev) is the container for your credentials, scopes, and settings. It can have:
+An **integration** in the [developer portal](https://frta.dev) holds your credentials, scopes, and settings. It can include:
 
-- A **bot user** that joins servers, listens to real-time events over the WebSocket gateway, responds to slash commands and message components, and manages channels, roles, polls, meetings, and moderation via HTTP.
-- An **OAuth2 flow** that lets users sign in with Fractura, share their servers or activity, or authorize workspace management and incoming webhooks.
+- A **bot user** that joins servers, receives real-time events over the WebSocket gateway, responds to slash commands and components, and manages channels, roles, polls, meetings, and moderation over HTTP.
+- An **OAuth2 client** that lets users sign in with Fractura, share their server list or presence activity, create incoming webhooks, or manage authorized workspaces.
 
 <Note>
 
-The Fractura API is actively evolving. Join the [Fractura Developers](https://app.fractura.org/invite/fractura-developers) server for changelog announcements and breaking-change notices.
+The bot API is still evolving. Join the [Fractura Developers](https://app.fractura.org/invite/fractura-developers) server for API announcements and breaking-change notices.
 
 </Note>
 
@@ -23,16 +23,16 @@ The Fractura API is actively evolving. Join the [Fractura Developers](https://ap
 
 <Steps>
   <Step title="Create an integration and add a bot">
-    Register an integration in the [developer portal](https://frta.dev), enable the `bot` scope (and `commands` for slash commands), choose default permissions, and copy your bot token.
+    Create an integration in the [developer portal](https://frta.dev), enable the `bot` scope (plus `commands` for slash commands), pick default permissions, and generate a bot token.
   </Step>
-  <Step title="Install the bot into a server">
-    Share an install link with a server administrator who holds **Manage Server**. Fractura adds the bot user, creates its managed role, and records the approved scopes.
+  <Step title="Install the bot in a server">
+    Share the install link with someone who has **Manage Server**. Installing adds the bot user, creates its managed role, and saves the approved scopes.
   </Step>
   <Step title="Connect to the gateway">
-    Call `GET /gateway/bot` to fetch the WebSocket URL and recommended shard count, open a connection, send `Identify`, and keep it alive with `Heartbeat` frames.
+    Call `GET /gateway/bot` for the WebSocket URL and shard count, open a connection, send `Identify`, and keep it open with `Heartbeat` frames.
   </Step>
-  <Step title="Take actions over HTTP">
-    Receive events such as `InteractionCreate` and `MessageCreate` on the gateway, then call the HTTP API to reply, post rich components, open modals, or moderate members.
+  <Step title="Call the HTTP API">
+    Read events like `InteractionCreate` and `MessageCreate` from the gateway, then send HTTP requests to reply, post components, open modals, or update server resources.
   </Step>
 </Steps>
 
@@ -40,55 +40,55 @@ The Fractura API is actively evolving. Join the [Fractura Developers](https://ap
 
 | Service | Address | Notes |
 | --- | --- | --- |
-| HTTP API | `https://app.fractura.org/api` | No version prefix. JSON and form-encoded bodies. |
-| Gateway | `wss://app.fractura.org/gateway` | Always discover via [`GET /gateway/bot`](/docs/connecting#discover-the-gateway). |
-| Media CDN | `https://fracturacdn.org` | Avatars, server icons, banners, emojis, attachments. |
-| OAuth2 Authorize | `https://app.fractura.org/oauth2/authorize` | Bot installs and user/workspace OAuth2 consent. |
-| Developer Portal | [frta.dev](https://frta.dev) | Manage integrations, tokens, scopes, and permissions. |
-| Component Builder | [frta.dev/component-builder](/component-builder) | Visual editor and live validator for components and modals. |
+| HTTP API | `https://app.fractura.org/api` | No version prefix. Accepts JSON and form-encoded bodies. |
+| Gateway | `wss://app.fractura.org/gateway` | Fetch dynamically from [`GET /gateway/bot`](/docs/connecting#discover-the-gateway). |
+| Media CDN | `https://fracturacdn.org` | Avatars, server icons, banners, custom emojis, and attachments. |
+| OAuth2 Authorize | `https://app.fractura.org/oauth2/authorize` | Bot installs and OAuth2 consent screens. |
+| Developer Portal | [frta.dev](https://frta.dev) | Integrations, tokens, scopes, and permissions. |
+| Component Builder | [frta.dev/component-builder](/component-builder) | Visual editor and schema validator for message components and modals. |
 
 ## Start building
 
 <CardGrid cols={2}>
   <Card
     title="Quickstart"
-    description="Create a bot, register /ping, and respond to your first slash command in 5 minutes."
+    description="Set up a bot, register a slash command, connect to the gateway, and handle button clicks."
     href="/docs/quickstart"
     badge="Start here"
   />
   <Card
     title="Authentication"
-    description="Learn how bot tokens, OAuth2 Bearer tokens, and webhook URLs authenticate."
+    description="Header formats for bot tokens, OAuth2 Bearer tokens, and webhook URLs."
     href="/docs/authentication"
   />
   <Card
     title="Scopes"
-    description="Understand how bot, user, and workspace scopes gate events and endpoints."
+    description="How server, user, and workspace scopes control API and gateway access."
     href="/docs/scopes"
   />
   <Card
     title="Connect to the gateway"
-    description="Discover the gateway, identify, heartbeat, resume dropped sessions, and shard."
+    description="Gateway discovery, Identify, heartbeats, session resume, and sharding."
     href="/docs/connecting"
   />
   <Card
-    title="Slash commands & interactions"
-    description="Register global commands, handle autocomplete, and reply with ephemeral messages."
+    title="Slash commands"
+    description="Register global commands, typed options, subcommands, and autocomplete."
     href="/docs/slash-commands"
   />
   <Card
-    title="Message components & modals"
-    description="Build interactive buttons, selects, inline forms, rich layouts, and multi-step modals."
+    title="Message components"
+    description="Buttons, selects, layout containers, inline forms, and modals."
     href="/docs/components"
   />
   <Card
-    title="HTTP API & rate limits"
-    description="Request conventions, pagination, error codes, CDN URLs, and Retry-After handling."
+    title="HTTP API"
+    description="Base URL, snowflakes, pagination, CDN paths, and error codes."
     href="/docs/http"
   />
   <Card
     title="Permissions"
-    description="Encode permission bitfields, compute channel overrides, and use the interactive calculator."
+    description="Permission bitfields, channel overrides, role hierarchy, and an interactive calculator."
     href="/docs/permissions"
   />
 </CardGrid>
