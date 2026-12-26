@@ -34,4 +34,9 @@ The developer portal registers these components globally (do not import them):
 - Short examples use the `api` helper from [HTTP API](/docs/http).
 - Define each enum once in its own table and link to it by name elsewhere instead of repeating numeric codes in prose.
 - Use `<Fields kind="response">` for response objects (never mark response fields `required`) and `<Fields nested>` for sub-objects instead of inline `{ a, b, c }` strings.
+- Leave table cells empty instead of writing `None` or a dash.
+- Error tables use `| Code | Status | What happened |`. Query tables use `| Query | Description |`.
+- Write limits in words: "up to 100 characters", not `<=100`.
+- In code, name enum values in a comment: `type: 1, // Message`.
+- Document only the fields a bot receives or can send.
 - Never document internal-only fields, operational implementation details, anti-abuse thresholds, or hardcoded rate-limit numbers.

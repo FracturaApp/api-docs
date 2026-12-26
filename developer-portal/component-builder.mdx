@@ -38,14 +38,15 @@ Start from scratch or load a starter template from the builder toolbar:
 
 ## Preview and interaction payloads
 
-The **Preview** view renders the active message or modal with Fractura's component renderer. Clicking buttons, picking select values, submitting inline forms, or submitting modals enforces required fields, respects `visibleWhen` rules, steps through multi-step modals, and displays the `InteractionCreate` frame your bot would receive.
+The **Preview** view renders the active message or modal with Fractura's component renderer. Click buttons, pick options, and submit forms to see exactly what your bot would receive.
 
 ## Export and import JSON
 
-- **Message export** produces `{ "components": [...] }`. Pass `components` to [Create a message](/docs/messages#create-a-message), [Edit a message](/docs/messages#edit-a-message), [Respond to interactions](/docs/responding), or a [webhook](/docs/webhooks#post-a-message).
-- **Modal export** produces `{ "customId", "title", "size", "steps?", "components" }`. Send it as `data` in a [Modal callback](/docs/modals#open-a-modal).
-- **JSON import** works both ways: paste a components array, `{ "components": [...] }`, or a modal object in the **JSON** view and apply. Valid edits apply as a single undo step; invalid payloads display exact schema errors without replacing your current tab.
+- **Messages** export as an object with a `components` array. Use it to [create](/docs/messages#create-a-message) or [edit](/docs/messages#edit-a-message) a message, [reply to an interaction](/docs/responding), or [post to a webhook](/docs/webhooks#post-a-message).
+- **Modals** export as a [modal object](/docs/modals#modal-object). Send it as the `data` of a [`Modal` callback](/docs/modals#open-a-modal).
 
-## Schema validation
+To import, paste either one into the **JSON** view and apply it. If something is wrong, the builder shows the error and keeps your current work.
 
-The builder validates every component, slot, nesting rule, field limit, and byte count live against the API schemas (aside from runtime checks like attachment ownership and server emoji access).
+## Validation
+
+The builder checks your work against the same rules as the API while you edit. A few things can only be checked when you send it, such as whether your bot can use a custom emoji.

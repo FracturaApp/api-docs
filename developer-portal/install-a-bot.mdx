@@ -5,7 +5,7 @@ keywords: [install, invite bot, authorize, permissions, managed role, server_id]
 order: 13
 ---
 
-Server admins add your bot through an OAuth2 authorization link. Opening the link shows a consent screen where the admin picks a server, reviews the requested [scopes](/docs/scopes), and approves [permissions](/docs/permissions).
+Server admins add your bot through an OAuth2 authorization link. They pick a server, then approve the [scopes](/docs/scopes) and [permissions](/docs/permissions) your bot asks for.
 
 ## Configure default scopes and permissions
 
@@ -59,7 +59,7 @@ https://app.fractura.org/oauth2/authorize?response_type=code&client_id=128000000
 
 <Tip>
 
-Use the [Permissions calculator](/docs/permissions#permission-calculator) to build the `permissions` parameter without hand-encoding bitfields.
+Use the [Permissions calculator](/docs/permissions#permission-calculator) to build the `permissions` value.
 
 </Tip>
 
@@ -68,7 +68,7 @@ Use the [Permissions calculator](/docs/permissions#permission-calculator) to bui
 Opening the install link displays three sections:
 
 1. **Add to server:** servers where the user has **Manage Server**.
-2. **Wants to access:** each requested scope. Forced scopes (`messages.read` and `members.read`) cannot be unchecked; optional scopes can be toggled off.
+2. **Wants to access:** each requested scope. The admin can turn off any of them except `messages.read` and `members.read`.
 3. **With these permissions:** each requested permission, grouped by risk. Users can only grant permissions they already hold, and **Administrator** starts unchecked.
 
 For a bot-only install without `redirect_uri`, authorization finishes on a confirmation page and no code exchange is needed. When `redirect_uri` is included, Fractura redirects with `code` and `state` so your backend can [exchange the code](/docs/oauth2#3-exchange-the-code-for-tokens) and read `server_id` (and `webhook`, if requested).
@@ -78,14 +78,14 @@ For a bot-only install without `redirect_uri`, authorization finishes on a confi
 - Adds the bot user to the server.
 - Creates a managed role named after the integration at position `1` (just above `@everyone`) with the approved permissions. Managed roles cannot be deleted directly and do not count toward the 250-role limit.
 - Saves the granted scopes for that server.
-- Dispatches `ServerCreate` and `ServerMembersSync` to the bot's gateway shard.
+- Sends your bot `ServerCreate` and `ServerMembersSync` events.
 
 ### Reinstalling
 
 If an admin authorizes the link again for a server where the bot is already installed:
 
-- **Permissions are additive:** newly approved bits are added to the managed role and existing bits stay.
-- **Scopes match the new consent:** newly approved scopes are added, and optional scopes the admin unchecks are removed. The bot receives `MemberUpdate` with its updated `applicationScopes`.
+- **Permissions are added.** Your bot keeps the ones it has and gains any new ones.
+- **Scopes are replaced.** Your bot gains new scopes and loses any the admin turned off. It receives a `MemberUpdate` event with its new `applicationScopes`.
 
 <Note>
 
@@ -96,6 +96,6 @@ Because the managed role starts at position `1`, a server admin has to drag it h
 ## Removing a bot
 
 - Kicking or banning the bot removes it from the server and deletes its managed role. A banned bot cannot be reinstalled until it is unbanned.
-- Calling [`POST /servers/:serverId/leave`](/docs/servers#leave-a-server) removes the bot from the server, while leaving its managed role until an admin removes it.
+- Calling [`POST /servers/:serverId/leave`](/docs/servers#leave-a-server) removes the bot from the server. Its managed role stays until an admin deletes it.
 
 To restrict installs to yourself while testing, turn on **Private** under **OAuth2**; see [Private and public integrations](/docs/applications#private-and-public-integrations).

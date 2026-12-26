@@ -5,7 +5,7 @@ keywords: [application, integration, portal, bot, avatar, bio, token, reset, del
 order: 10
 ---
 
-Every bot and OAuth2 client starts as an application (called an **integration** in the [developer portal](https://frta.dev)). Every application includes a bot user whose user ID equals the Application ID.
+Every bot starts as an application, which the [developer portal](https://frta.dev) calls an **integration**. Each one comes with a bot user. The bot's user ID is the same as the Application ID.
 
 ## Create an integration
 
@@ -88,7 +88,7 @@ Keep bot tokens out of source files, browser bundles, and mobile apps. If a toke
 
 The **Private** switch on the **OAuth2** tab controls who can authorize or install your application:
 
-- **Private enabled:** only you (the owner) can authorize or install the application; other users are prevented from authorizing it.
+- **Private enabled:** only you can authorize or install it. Other users are prevented from authorizing the application.
 - **Private disabled:** any Fractura user can authorize it, and anyone with **Manage Server** can install its bot.
 
 ## Limits

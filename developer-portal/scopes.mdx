@@ -5,116 +5,108 @@ keywords: [scopes, oauth2, messages.read, members.read, presence.read, voice.rea
 order: 12
 ---
 
-Scopes declare what data and features your integration can request. Configure them on the **Scopes** tab in the [developer portal](https://frta.dev).
+Scopes decide which data and features your integration can use. Turn them on under **Scopes** in the [developer portal](https://frta.dev).
 
-For a bot to use a server scope in a server, both of the following must hold:
+A server admin also has to approve each scope when they install your bot. If you turn on a scope later, it does nothing in existing servers until an admin installs the bot again. If you turn one off, it stops working everywhere straight away.
 
-1. The integration enables the scope on its **Scopes** tab.
-2. The server install approved that scope during authorization.
+<Note title="Scopes and permissions">
 
-Removing a scope from your integration disables it immediately in every server. Adding a new server scope later leaves existing installs unchanged until a server admin re-authorizes the integration.
-
-<Note>
-
-Scopes control data visibility and feature access, such as reading other people's messages or registering slash commands. They do not alter [server permissions](/docs/permissions). Channel and server actions are checked against the bot's roles and channel overrides like any other member.
+Scopes cover what your bot can see and use, such as messages from other people. [Permissions](/docs/permissions) cover what it can do, such as sending a message or kicking a member.
 
 </Note>
 
 ## Server scopes
 
-Server scopes apply when installing an integration in a server. Every bot data scope requires `bot`: turning one on enables `bot`, and turning `bot` off disables all of them.
+Users approve these when they add your integration to a server.
 
-| Scope | Requires | Forced on install | Grants |
-| --- | --- | --- | --- |
-| `bot` | — | No | Installs the bot in the server and creates its managed role. |
-| `commands` | `bot` | No | Global slash command registration and slash command / autocomplete interactions. |
-| `webhook.incoming` | — | No | Creates an incoming webhook in a channel picked on the consent screen (requires a redirect URI). |
-| `messages.read` | `bot` | Yes | Other users' message content, message history, `/messages/at`, message search, and voting/exporting on others' polls. |
-| `members.read` | `bot` | Yes | Server member listing and member, ban, thread-member, and user gateway events. |
-| `presence.read` | `bot` | No | `PresenceUpdate` events and other members' out-of-office status. |
-| `voice.read` | `bot` | No | `VoiceStateUpdate` and `StageStateUpdate` events for other members. |
+| Scope | What it allows |
+| --- | --- |
+| `bot` | Adds your bot to the server. Every scope below except `webhook.incoming` needs it. |
+| `commands` | [Slash commands](/docs/slash-commands) and [autocomplete](/docs/autocomplete). |
+| `messages.read` | Read other people's messages, search, and polls. |
+| `members.read` | List members, and receive events when they join, leave, or change. |
+| `presence.read` | See when people are online, what they are doing, and when they are out of office. |
+| `voice.read` | See who is in voice and stage channels. |
+| `webhook.incoming` | Creates a [webhook](/docs/webhooks) in a channel the user picks. Needs a redirect URI. |
 
-<Tip title="Forced scopes">
+Admins can turn off most scopes while installing. They cannot turn off `messages.read` or `members.read`, so they either accept those or do not install the bot.
 
-`messages.read` and `members.read` cannot be unchecked individually on the install screen. An admin either accepts the install with those scopes or declines it.
+## When a scope is missing
 
-</Tip>
-
-## Behavior when a scope is missing
-
-A missing scope either returns `403` with code `90001` (including a top-level `scope` field) or redacts fields from responses and events.
+A request that needs a missing scope returns `403` with code `90001`, and the `scope` field names the scope. Other responses and events arrive with some fields left empty.
 
 ### `commands`
 
-- **HTTP API:** Command routes (`/applications/:appId/commands`) return `403` (`90001`). Users cannot run your commands in that server.
-- **Gateway:** No `InteractionCreate` events arrive for [`ApplicationCommand`](/docs/receiving#interaction-types) or [`Autocomplete`](/docs/receiving#interaction-types). Component, form, and modal interactions still work with an active install.
+- **HTTP API:** You cannot register commands.
+- **Gateway:** You receive no command or autocomplete interactions. Buttons, menus, forms, and modals still work.
 
 ### `messages.read`
 
-- **HTTP API:** `GET /channels/:id/messages`, `/messages/at`, `/search`, `/servers/:id/messages/search`, and voting/voters/export on others' polls return `403` (`90001`). `GET /channels/:id/messages/:messageId` and `GET /channels/:id/pins` still succeed, but redact other people's messages.
-- **Gateway:** `MessageCreate` and `MessageUpdate` arrive with `content: ""`, no `poll`, empty `attachments`, `components`, `linkPreviews`, `emojis`, and `invites`, and `mentions` trimmed to the bot. Poll results and updates that only add link previews are not sent when the bot cannot read the message (except `MessagePollUpdate` on the bot's own polls).
+- **HTTP API:** You cannot list or search messages, find a message by time, or vote on and export other people's polls. You can still get a single message or list pins, but other people's messages arrive empty.
+- **Gateway:** `MessageCreate` and `MessageUpdate` arrive with empty `content`, `attachments`, `components`, `linkPreviews`, `emojis`, and `invites`, and with no `poll`. `mentions` lists only your bot. Poll results arrive only for your bot's own polls.
 
-Without `messages.read`, a bot still receives full unredacted content for:
+Your bot can always read:
 
 - Its own messages.
-- Messages that mention the bot or its managed role.
-- Replies to the bot's messages.
+- Messages that mention it or its managed role.
+- Replies to its messages.
 
 ### `members.read`
 
-- **HTTP API:** `GET /servers/:id/members` returns `403` (`90001`). `GET /servers/:id/members/:userId` still works.
-- **Gateway:** `ServerMembersSync` includes only the bot. `MemberJoin`, `MemberLeave`, `MemberUpdate`, `MemberBan`, `MemberUnban`, `SharedMembersUpdate`, `ThreadMemberAdd`, `ThreadMemberRemove`, and `UserUpdate` events are omitted for other users.
+- **HTTP API:** You cannot list members. You can still [get one member](/docs/members#get-a-member).
+- **Gateway:** `ServerMembersSync` includes only your bot. You do not receive `MemberJoin`, `MemberLeave`, `MemberUpdate`, `MemberBan`, `MemberUnban`, `SharedMembersUpdate`, `ThreadMemberAdd`, `ThreadMemberRemove`, or `UserUpdate` for other people.
 
 ### `presence.read`
 
-- **HTTP API:** Other members' `outOfOffice` is `null` on `GET /users/:userId/profile` and `GET /servers/:id/members/:userId`.
-- **Gateway:** No `PresenceUpdate` events arrive for other users. `ServerMembersSync` omits `presences` and other members' `outOfOffice`.
+- **HTTP API:** `outOfOffice` is `null` for other people when you get a member or a profile.
+- **Gateway:** You do not receive `PresenceUpdate` for other people. `ServerMembersSync` leaves out `presences` and `outOfOffice`.
 
 ### `voice.read`
 
-- **HTTP API:** [Voice moderation](/docs/voice#voice-moderation) routes still work if the bot has the permissions.
-- **Gateway:** `ReadySupplemental`, `ServerCreate`, `VoiceStateUpdate`, and `StageStateUpdate` omit other users' states.
+- **HTTP API:** Nothing changes. [Voice moderation](/docs/voice#voice-moderation) depends on permissions, not this scope.
+- **Gateway:** You see only your bot's own voice and stage state.
 
-Events about the bot itself always pass `members.read`, `presence.read`, and `voice.read`.
+You always receive events about your own bot, whichever scopes you have.
 
 <Caution title="Direct messages">
 
-Opening a [direct message](/docs/direct-messages) does not require a server scope, only a shared server with an active install. Bots can never list DM history, and other users' DM message content is always redacted to empty. Use [slash commands](/docs/slash-commands) or [ephemeral replies](/docs/responding#ephemeral-messages) in server channels when you need user input.
+You can [message a user](/docs/direct-messages) if you share a server with them, and no scope is needed. You cannot read what they write back. To get input from a user, use [slash commands](/docs/slash-commands) or [modals](/docs/modals) in a server.
 
 </Caution>
 
 ## User scopes
 
-User scopes authorize an OAuth2 access token to act for a Fractura user. See [OAuth2](/docs/oauth2) for the full route list.
+These let your app act for a user who signs in with [OAuth2](/docs/oauth2).
 
-| Scope | Requires | Grants |
-| --- | --- | --- |
-| `identify` | — | User ID, display name, avatar hash, and flags (`GET /oauth2/userinfo`, `GET /users/@me`). |
-| `identify.email` | `identify` | Adds the user's `email` to userinfo. |
-| `servers` | — | List the user's servers (`GET /users/@me/servers`). |
-| `activities.read` | — | Read the user's presence activities (`GET /users/@me/activities`). |
-| `activities.write` | — | Set or clear your app's activity on the user's presence (`PUT` / `DELETE /users/@me/activities/@app`). |
+| Scope | What it allows |
+| --- | --- |
+| `identify` | Read the user's ID, display name, and avatar. |
+| `identify.email` | Read the user's email address. Needs `identify`. |
+| `servers` | List the user's servers. |
+| `activities.read` | Read what the user is doing now. |
+| `activities.write` | Show your app's activity on the user's profile. |
 
 ## Workspace scopes
 
-Workspace scopes authorize OAuth2 access to workspaces the user selects during consent.
+These let your app work with the workspaces a user picks when they sign in.
 
-| Scope | Grants |
+| Scope | What it allows |
 | --- | --- |
-| `workspaces.read` | Read selected workspaces' name, icon, status, tier, and user role (`GET /oauth2/workspaces`, `GET /workspaces/:workspaceId`). |
-| `workspaces.members` | List and search workspace members. |
-| `workspaces.members.manage` | Invite, update roles of, and remove workspace members. |
-| `workspaces.audit` | Read the workspace audit log. |
-| `workspaces.administration` | Manage workspace settings, servers, and teams. |
+| `workspaces.read` | Read the name, icon, and plan of a workspace, and the user's role in it. |
+| `workspaces.members` | List and search members. |
+| `workspaces.members.manage` | Invite and remove members, and change their roles. |
+| `workspaces.audit` | Read the audit log. |
+| `workspaces.administration` | Manage settings, servers, and teams. |
 
 <Note title="Restricted scopes">
 
-All `workspaces.*` scopes work only in workspaces the application owner belongs to unless Fractura support approves the integration. Authorizing an unapproved workspace scope for another workspace will be rejected.
+These scopes work only in workspaces you belong to, unless Fractura support has approved your app.
 
 </Note>
 
 ## Combining scopes
 
-- Server scopes and workspace scopes cannot be requested in the same authorization URL. Use separate flows.
-- User scopes (`identify`, `servers`, and so on) can be combined with either server scopes or workspace scopes. Doing so makes `redirect_uri` and `state` required.
-- When a bot's effective scopes change in a server, Fractura sends a `MemberUpdate` gateway event to the bot with the updated `applicationScopes`.
+- You cannot ask for server scopes and workspace scopes in the same link.
+- You can add user scopes to either kind. The link then needs a `redirect_uri` and a `state`.
+
+When your bot's scopes change in a server, it receives a `MemberUpdate` event with its new `applicationScopes`.

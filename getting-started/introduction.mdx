@@ -6,16 +6,16 @@ keywords: [overview, intro, bot, api, gateway, urls, cdn]
 order: 1
 ---
 
-This documentation covers building bots and OAuth2 integrations for Fractura workspaces and servers.
+Build bots and apps for Fractura. Bots can reply to commands, post interactive messages, react to what happens in a server, and help run it.
 
-An **integration** in the [developer portal](https://frta.dev) holds your credentials, scopes, and settings. Every integration includes:
+To start, create an **integration** in the [developer portal](https://frta.dev). Each one comes with:
 
-- A **bot user** that joins servers, receives real-time events over the [gateway](/docs/connecting), responds to [slash commands](/docs/slash-commands) and [components](/docs/components), and manages channels, roles, polls, meetings, and moderation over the [HTTP API](/docs/http).
-- An **OAuth2 client** that lets users sign in with Fractura, share their server list or presence activity, create incoming webhooks, or manage authorized workspaces.
+- **A bot user** that joins servers. It receives events over the [gateway](/docs/connecting) and takes actions through the [HTTP API](/docs/http).
+- **An OAuth2 client** that lets people [sign in with Fractura](/docs/oauth2) and share data with your app.
 
 <Note>
 
-The bot API is still evolving. Join the [Fractura Developers](https://app.fractura.org/invite/fractura-developers) server for API announcements and breaking-change notices.
+The bot API is still evolving. Join the [Fractura Developers](https://app.fractura.org/invite/fractura-developers) server for announcements and notice of breaking changes.
 
 </Note>
 
@@ -23,12 +23,12 @@ The bot API is still evolving. Join the [Fractura Developers](https://app.fractu
 
 | Service | Address | Used for |
 | --- | --- | --- |
-| HTTP API | `https://app.fractura.org/api` | All REST requests (no version prefix). |
-| Gateway | [`GET /gateway/bot`](/docs/connecting#discover-the-gateway) | Real-time WebSocket event stream. |
+| HTTP API | `https://app.fractura.org/api` | All requests. |
+| Gateway | [`GET /gateway/bot`](/docs/connecting#discover-the-gateway) | Real-time events. |
 | Media CDN | `https://fracturacdn.org` | Avatars, icons, banners, custom emojis, and attachments. |
-| OAuth2 Authorize | `https://app.fractura.org/oauth2/authorize` | Bot install links and OAuth2 consent screens. |
+| OAuth2 Authorize | `https://app.fractura.org/oauth2/authorize` | Install links and sign-in. |
 | Developer Portal | [frta.dev](https://frta.dev) | Integrations, tokens, scopes, and permissions. |
-| Component Builder | [Component builder](/docs/component-builder) | Visual editor and validator for message components and modals. |
+| Component builder | [frta.dev/component-builder](/component-builder) | Designing messages and modals. |
 
 ## Start building
 
@@ -40,18 +40,18 @@ The bot API is still evolving. Join the [Fractura Developers](https://app.fractu
     badge="Start here"
   />
   <Card
-    title="Authentication & Scopes"
-    description="Token headers, OAuth2 access tokens, and how scopes control API and gateway visibility."
+    title="Authentication"
+    description="How to send your token, and what each kind of token can do."
     href="/docs/authentication"
   />
   <Card
-    title="Gateway & Interactions"
-    description="WebSocket lifecycle, slash commands, message components, forms, and modals."
+    title="Gateway"
+    description="Connect, receive events, and stay online."
     href="/docs/connecting"
   />
   <Card
-    title="HTTP API & Permissions"
-    description="Request conventions, rate-limit headers, permission bitfields, and resource routes."
+    title="HTTP API"
+    description="Make requests, page through lists, and handle errors."
     href="/docs/http"
   />
 </CardGrid>
