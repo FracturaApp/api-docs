@@ -57,7 +57,7 @@ interface CommandOption {
   options?: CommandOption[];
 }
 
-function findFocusedOption(options: CommandOption[] = []): CommandOption | null {
+const findFocusedOption = (options: CommandOption[] = []): CommandOption | null => {
   for (const option of options) {
     if (option.focused) return option;
     if (option.options) {
@@ -66,9 +66,9 @@ function findFocusedOption(options: CommandOption[] = []): CommandOption | null 
     }
   }
   return null;
-}
+};
 
-async function handleAutocomplete(interaction: { id: string; commandData: { options: CommandOption[] } }) {
+const handleAutocomplete = async (interaction: { id: string; commandData: { options: CommandOption[] } }) => {
   const focused = findFocusedOption(interaction.commandData.options);
   if (!focused || focused.name !== "service") return;
 
@@ -77,10 +77,11 @@ async function handleAutocomplete(interaction: { id: string; commandData: { opti
     .slice(0, 25)
     .map((name) => ({ name, value: name }));
 
-  await api.post(`interactions/${interaction.id}/callback`, {
-    json: { type: 5, data: { choices } },
+  await api("POST", `/interactions/${interaction.id}/callback`, {
+    type: 5,
+    data: { choices },
   });
-}
+};
 ```
 
 ```python

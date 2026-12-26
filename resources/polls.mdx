@@ -61,23 +61,19 @@ Send a `poll` object in the message body. `poll` cannot be combined with `conten
 <CodeGroup>
 
 ```typescript
-const message = await api
-  .post(`channels/${channelId}/messages`, {
-    json: {
-      poll: {
-        title: "Release cut day for v2.5?",
-        options: [
-          { text: "Tuesday 10:00 UTC" },
-          { text: "Wednesday 10:00 UTC" },
-          { text: "Thursday 10:00 UTC" },
-        ],
-        maxSelections: 1,
-        durationHours: 24,
-        visibility: 0,
-      },
-    },
-  })
-  .json<{ id: string }>();
+const message = await api("POST", `/channels/${channelId}/messages`, {
+  poll: {
+    title: "Release cut day for v2.5?",
+    options: [
+      { text: "Tuesday 10:00 UTC" },
+      { text: "Wednesday 10:00 UTC" },
+      { text: "Thursday 10:00 UTC" },
+    ],
+    maxSelections: 1,
+    durationHours: 24,
+    visibility: 0,
+  },
+});
 ```
 
 ```python

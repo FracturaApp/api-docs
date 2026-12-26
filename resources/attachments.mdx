@@ -62,33 +62,31 @@ A message accepts up to **10 attachments**, and each attachment ID can be attach
 ```typescript
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
-import ky from "ky";
 
-async function sendFile(channelId: string, filePath: string, mimeType: string, content: string) {
+const sendFile = async (channelId: string, filePath: string, mimeType: string, content: string) => {
   const bytes = await readFile(filePath);
 
-  const upload = await api
-    .post("attachments", {
-      json: {
-        name: basename(filePath),
-        size: bytes.length,
-        mimeType,
-        type: 1,
-        contextType: 2,
-        contextId: channelId,
-      },
-    })
-    .json<{ id: string; uploadUrl: string }>();
+  const upload = await api<{ id: string; uploadUrl: string }>("POST", "/attachments", {
+    name: basename(filePath),
+    size: bytes.length,
+    mimeType,
+    type: 1,
+    contextType: 2,
+    contextId: channelId,
+  });
 
-  await ky.put(upload.uploadUrl, {
+  const putRes = await fetch(upload.uploadUrl, {
+    method: "PUT",
     headers: { "Content-Type": mimeType },
     body: bytes,
   });
+  if (!putRes.ok) throw new Error(`Upload failed: ${putRes.status}`);
 
-  return api.post(`channels/${channelId}/messages`, {
-    json: { content, attachmentIds: [upload.id] },
-  }).json();
-}
+  return api("POST", `/channels/${channelId}/messages`, {
+    content,
+    attachmentIds: [upload.id],
+  });
+};
 
 await sendFile(channelId, "./report.pdf", "application/pdf", "Report attached.");
 ```

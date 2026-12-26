@@ -60,11 +60,9 @@ Callbacks do not accept `attachmentIds` or `allowedMentions` (unknown fields are
 <CodeGroup>
 
 ```typescript
-await api.post(`interactions/${interaction.id}/callback`, {
-  json: {
-    type: 1,
-    data: { content: `Hello, ${interaction.user.displayName}.` },
-  },
+await api("POST", `/interactions/${interaction.id}/callback`, {
+  type: 1,
+  data: { content: `Hello, ${interaction.user.displayName}.` },
 });
 ```
 
@@ -103,16 +101,15 @@ If your handler takes more than a few seconds, send callback type `2` first. Fra
 <CodeGroup>
 
 ```typescript
-const { messageId } = await api
-  .post(`interactions/${interaction.id}/callback`, {
-    json: { type: 2, data: { flags: 128 } },
-  })
-  .json<{ messageId: string }>();
+const { messageId } = await api<{ messageId: string }>("POST", `/interactions/${interaction.id}/callback`, {
+  type: 2,
+  data: { flags: 128 },
+});
 
 const summary = await buildSummary();
 
-await api.patch(`channels/${interaction.channelId}/messages/${messageId}`, {
-  json: { content: summary },
+await api("PATCH", `/channels/${interaction.channelId}/messages/${messageId}`, {
+  content: summary,
 });
 ```
 
@@ -147,20 +144,18 @@ On `MessageComponent` (`3`) or `FormSubmit` (`7`), send callback type `3` to edi
 <CodeGroup>
 
 ```typescript
-await api.post(`interactions/${interaction.id}/callback`, {
-  json: {
-    type: 3,
-    data: {
-      content: "Deployment approved.",
-      components: [
-        {
-          type: 1,
-          components: [
-            { type: 2, style: 1, label: "Approved", customId: "deploy_approved", disabled: true },
-          ],
-        },
-      ],
-    },
+await api("POST", `/interactions/${interaction.id}/callback`, {
+  type: 3,
+  data: {
+    content: "Deployment approved.",
+    components: [
+      {
+        type: 1,
+        components: [
+          { type: 2, style: 1, label: "Approved", customId: "deploy_approved", disabled: true },
+        ],
+      },
+    ],
   },
 });
 ```

@@ -22,11 +22,9 @@ Set `flags: 16` when [creating a message](/docs/messages#create-a-message), [edi
 <CodeGroup>
 
 ```typescript
-await api.post(`channels/${channelId}/messages`, {
-  json: {
-    content: "Release notes: https://example.com/changelog",
-    flags: 16,
-  },
+await api("POST", `/channels/${channelId}/messages`, {
+  content: "Release notes: https://example.com/changelog",
+  flags: 16,
 });
 ```
 

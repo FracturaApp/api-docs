@@ -5,7 +5,7 @@ keywords: [markdown, formatting, tables, mentions, timestamps, code blocks, spoi
 order: 43
 ---
 
-Fractura parses Markdown in message `content` (up to 4,000 characters), [`TextDisplay`](/docs/component-reference#textdisplay) components, and [`FieldsGrid`](/docs/component-reference#fieldsgrid) values.
+Fractura parses Markdown in message `content` (up to 4,000 characters), [`TextDisplay`](/docs/component-reference#textdisplay) components, and [`FieldsGrid`](/docs/component-reference#fieldsgrid) values using [`@fractura/markdown`](https://github.com/FracturaApp/markdown), our open-source Rust/WebAssembly Markdown parser.
 
 ## Inline formatting
 
@@ -78,7 +78,7 @@ console.log("Hello");
 ```
 ````
 
-Syntax highlighting covers `bash`, `c`, `cpp`, `csharp`, `css`, `diff`, `dockerfile`, `go`, `graphql`, `html`, `ini`, `java`, `javascript` (`js`), `json`, `jsx`, `kotlin`, `lua`, `markdown`, `php`, `python` (`py`), `ruby`, `rust`, `scala`, `shell`, `sql`, `swift`, `toml`, `tsx`, `typescript` (`ts`), `xml`, and `yaml`.
+Code blocks are highlighted with [`colorfulcode`](https://github.com/FracturaApp/colorfulcode), our open-source Rust/WebAssembly syntax highlighter. Supported languages include `bash`, `c`, `cpp`, `csharp`, `css`, `diff`, `dockerfile`, `go`, `graphql`, `html`, `ini`, `java`, `javascript` (`js`), `json`, `jsx`, `kotlin`, `lua`, `markdown`, `php`, `python` (`py`), `ruby`, `rust`, `scala`, `shell`, `sql`, `swift`, `toml`, `tsx`, `typescript` (`ts`), `xml`, and `yaml`.
 
 ## Links
 

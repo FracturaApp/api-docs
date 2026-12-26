@@ -80,17 +80,13 @@ Returns one meeting.
 ```typescript
 const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
 
-const meeting = await api
-  .post(`servers/${serverId}/meetings`, {
-    json: {
-      title: "Weekly Triage",
-      description: "Open bugs and release blockers.",
-      scheduledAt: tomorrow,
-      type: 1,
-      invitees: { roleIds: [engineeringRoleId] },
-    },
-  })
-  .json<{ id: string }>();
+const meeting = await api("POST", `/servers/${serverId}/meetings`, {
+  title: "Weekly Triage",
+  description: "Open bugs and release blockers.",
+  scheduledAt: tomorrow,
+  type: 1,
+  invitees: { roleIds: [engineeringRoleId] },
+});
 ```
 
 ```python

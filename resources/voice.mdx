@@ -7,9 +7,9 @@ order: 66
 
 Bots can read who is connected to voice and stage channels (with the `voice.read` scope) and run voice moderation actions (mute, deafen, move, and disconnect).
 
-<Note title="No bot audio streaming">
+<Note title="Voice and video media">
 
-Bots cannot join voice channels or send or receive audio/video media. Voice endpoints available to bots cover reading voice state and moderating connected members.
+For now, bots do not have access to voice or video media; in the future they may be granted access. Voice endpoints available to bots today cover reading voice state and moderating connected members.
 
 </Note>
 
@@ -33,8 +33,8 @@ Send `serverMute` (needs **Mute Members**) and/or `serverDeaf` (needs **Deafen M
 <CodeGroup>
 
 ```typescript
-await api.patch(`channels/${voiceChannelId}/voice/moderate/${userId}`, {
-  json: { serverMute: true },
+await api("PATCH", `/channels/${voiceChannelId}/voice/moderate/${userId}`, {
+  serverMute: true,
 });
 ```
 

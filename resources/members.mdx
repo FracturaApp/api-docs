@@ -64,21 +64,16 @@ interface Member {
   roleIds: string[];
 }
 
-async function* allMembers(serverId: string): AsyncGenerator<Member> {
-  let after: string | undefined;
+const getMembers = async (serverId: string, after?: string): Promise<Member[]> => {
+  const query = after ? `?limit=1000&after=${after}` : "?limit=1000";
+  const page = await api<Member[]>("GET", `/servers/${serverId}/members${query}`);
+  if (page.length < 1000) return page;
 
-  while (true) {
-    const page = await api
-      .get(`servers/${serverId}/members`, {
-        searchParams: after ? { limit: 1000, after } : { limit: 1000 },
-      })
-      .json<Member[]>();
+  const next = await getMembers(serverId, page[page.length - 1].id);
+  return [...page, ...next];
+};
 
-    yield* page;
-    if (page.length < 1000) return;
-    after = page[page.length - 1].id;
-  }
-}
+const members = await getMembers(serverId);
 ```
 
 ```python
@@ -114,8 +109,8 @@ Send at least one field. Returns `{ serverId, userId, nickname?, timeoutUntil? }
 <CodeGroup>
 
 ```typescript
-await api.patch(`servers/${serverId}/members/${APPLICATION_ID}`, {
-  json: { nickname: "Deploy Bot" },
+await api("PATCH", `/servers/${serverId}/members/${APPLICATION_ID}`, {
+  nickname: "Deploy Bot",
 });
 ```
 
@@ -151,9 +146,11 @@ Replaces the member's assignable roles while keeping `@everyone` and managed rol
 <CodeGroup>
 
 ```typescript
-const { roleIds } = await api
-  .post(`servers/${serverId}/members/${userId}/roles`, { json: [onCallRoleId] })
-  .json<{ roleIds: string[] }>();
+const { roleIds } = await api<{ roleIds: string[] }>(
+  "POST",
+  `/servers/${serverId}/members/${userId}/roles`,
+  [onCallRoleId],
+);
 ```
 
 ```python

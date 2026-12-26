@@ -101,14 +101,10 @@ Include at least one of `content`, `components`, `attachmentIds`, or `poll`. Lea
 <CodeGroup>
 
 ```typescript
-const message = await api
-  .post(`channels/${channelId}/messages`, {
-    json: {
-      content: "Build #812 finished: https://ci.example.com/runs/812",
-      flags: 16,
-    },
-  })
-  .json<{ id: string }>();
+const message = await api("POST", `/channels/${channelId}/messages`, {
+  content: "Build #812 finished: https://ci.example.com/runs/812",
+  flags: 16,
+});
 ```
 
 ```python
@@ -188,28 +184,16 @@ interface Message {
   author: { id: string; displayName: string };
 }
 
-async function* readHistory(channelId: string): AsyncGenerator<Message> {
-  let before: string | undefined;
+const getHistory = async (channelId: string, before?: string): Promise<Message[]> => {
+  const query = before ? `?limit=100&before=${before}` : "?limit=100";
+  const page = await api<Message[]>("GET", `/channels/${channelId}/messages${query}`);
+  if (page.length < 100) return page;
 
-  while (true) {
-    const page = await api
-      .get(`channels/${channelId}/messages`, {
-        searchParams: before ? { limit: 100, before } : { limit: 100 },
-      })
-      .json<Message[]>();
+  const older = await getHistory(channelId, page[0].id);
+  return [...older, ...page];
+};
 
-    if (page.length === 0) return;
-
-    for (const message of [...page].reverse()) {
-      yield message;
-    }
-    before = page[0].id;
-  }
-}
-
-for await (const message of readHistory(channelId)) {
-  console.log(message.author.displayName, message.content);
-}
+const messages = await getHistory(channelId);
 ```
 
 ```python
@@ -279,7 +263,7 @@ Returns an array of users who reacted (`limit`: `1`-`100`, default `100`).
 
 ```typescript
 const emoji = encodeURIComponent("✅");
-await api.put(`channels/${channelId}/messages/${messageId}/reactions/${emoji}/@me`);
+await api("PUT", `/channels/${channelId}/messages/${messageId}/reactions/${emoji}/@me`);
 ```
 
 ```python

@@ -52,16 +52,12 @@ New roles start at `position: 1` (just above `@everyone`). Per the [grant rule](
 <CodeGroup>
 
 ```typescript
-const role = await api
-  .post(`servers/${serverId}/roles`, {
-    json: {
-      name: "On-Call",
-      color: 0x5dbd4e,
-      mentionable: true,
-      permissions: [["1", "2"], ["2", "129"]],
-    },
-  })
-  .json<{ id: string }>();
+const role = await api("POST", `/servers/${serverId}/roles`, {
+  name: "On-Call",
+  color: 0x5dbd4e,
+  mentionable: true,
+  permissions: [["1", "2"], ["2", "129"]],
+});
 ```
 
 ```python

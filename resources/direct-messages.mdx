@@ -32,10 +32,10 @@ Returns `{ "id": "1290000000000000000" }`, reusing the existing DM channel if on
 <CodeGroup>
 
 ```typescript
-async function sendDirectMessage(userId: string, content: string) {
-  const { id } = await api.post("users/@me/channels", { json: { recipientId: userId } }).json<{ id: string }>();
-  return api.post(`channels/${id}/messages`, { json: { content } }).json();
-}
+const sendDirectMessage = async (userId: string, content: string) => {
+  const { id } = await api<{ id: string }>("POST", "/users/@me/channels", { recipientId: userId });
+  return api("POST", `/channels/${id}/messages`, { content });
+};
 
 await sendDirectMessage(userId, "Your export is ready.");
 ```

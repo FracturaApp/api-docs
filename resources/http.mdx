@@ -24,18 +24,29 @@ There is no version prefix (`/v1/...` returns `404`). Sending an unsupported HTT
 
 ## Make a request
 
-Examples in these docs use a shared `api` client configured with `ky` (TypeScript) or `httpx` (Python):
+Examples in these docs use a small `api` helper built on `fetch` (TypeScript) or `httpx` (Python):
 
 <CodeGroup>
 
 ```typescript
-import ky from "ky";
+const API_URL = "https://app.fractura.org/api";
+const TOKEN = process.env.BOT_TOKEN!;
 
-export const api = ky.create({
-  prefixUrl: "https://app.fractura.org/api",
-  headers: { Authorization: process.env.BOT_TOKEN! },
-  retry: { limit: 3, statusCodes: [429, 502, 503, 504] },
-});
+export const api = async <T = any>(method: string, path: string, body?: unknown): Promise<T> => {
+  const res = await fetch(API_URL + path, {
+    method,
+    headers: {
+      Authorization: TOKEN,
+      ...(body !== undefined && { "Content-Type": "application/json" }),
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+
+  if (res.status === 204) return null as T;
+  const data = await res.json();
+  if (!res.ok) throw new Error(`${res.status} (${data.code}): ${data.message}`);
+  return data;
+};
 ```
 
 ```python
@@ -56,7 +67,7 @@ Example call:
 <CodeGroup>
 
 ```typescript
-const bot = await api.get("users/@me").json<{ id: string; displayName: string }>();
+const bot = await api<{ id: string; displayName: string }>("GET", "/users/@me");
 console.log(bot.id, bot.displayName);
 ```
 

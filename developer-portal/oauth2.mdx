@@ -121,28 +121,20 @@ Accepts `application/json` or `application/x-www-form-urlencoded`. Pass `client_
 <CodeGroup>
 
 ```typescript
-import ky from "ky";
+const res = await fetch("https://app.fractura.org/api/oauth2/token", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+    grant_type: "authorization_code",
+    code,
+    redirect_uri: "https://example.com/callback",
+    client_id: process.env.CLIENT_ID!,
+    client_secret: process.env.CLIENT_SECRET!,
+  }),
+});
 
-interface TokenResponse {
-  access_token: string;
-  token_type: "Bearer";
-  expires_in: number;
-  refresh_token: string;
-  scope: string;
-  server_id?: string;
-}
-
-const token = await ky
-  .post("https://app.fractura.org/api/oauth2/token", {
-    json: {
-      grant_type: "authorization_code",
-      code,
-      redirect_uri: "https://example.com/callback",
-      client_id: process.env.CLIENT_ID!,
-      client_secret: process.env.CLIENT_SECRET!,
-    },
-  })
-  .json<TokenResponse>();
+if (!res.ok) throw new Error(`Token exchange failed: ${res.status}`);
+const token = await res.json();
 ```
 
 ```python

@@ -39,19 +39,18 @@ enum PermissionCategory {
 
 type PermissionPair = [category: string, bits: string];
 
-function hasPermission(permissions: PermissionPair[], category: PermissionCategory, bit: number): boolean {
+const hasPermission = (permissions: PermissionPair[], category: PermissionCategory, bit: number): boolean => {
   const pair = permissions.find(([key]) => Number(key) === category);
   return pair !== undefined && (BigInt(pair[1]) & BigInt(bit)) !== 0n;
-}
+};
 
-function toPermissions(grants: Partial<Record<PermissionCategory, number[]>>): PermissionPair[] {
-  return Object.entries(grants)
+const toPermissions = (grants: Partial<Record<PermissionCategory, number[]>>): PermissionPair[] =>
+  Object.entries(grants)
     .map(([category, bits]): PermissionPair => [
       category,
       String(bits.reduce((acc, bit) => acc | BigInt(bit), 0n)),
     ])
     .filter(([, bits]) => bits !== "0");
-}
 
 const perms = toPermissions({
   [PermissionCategory.General]: [2],

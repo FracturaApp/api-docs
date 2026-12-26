@@ -53,14 +53,13 @@ Starts a thread from a message in a text channel. Each message can have at most 
 <CodeGroup>
 
 ```typescript
-const thread = await api
-  .post(`channels/${channelId}/messages/${messageId}/threads`, {
-    json: { name: `Incident #${incidentId}`, archiveDuration: 4320 },
-  })
-  .json<{ id: string }>();
+const thread = await api<{ id: string }>("POST", `/channels/${channelId}/messages/${messageId}/threads`, {
+  name: `Incident #${incidentId}`,
+  archiveDuration: 4320,
+});
 
-await api.post(`channels/${thread.id}/messages`, {
-  json: { content: "Post status updates in this thread." },
+await api("POST", `/channels/${thread.id}/messages`, {
+  content: "Post status updates in this thread.",
 });
 ```
 

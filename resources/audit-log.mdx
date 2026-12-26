@@ -85,11 +85,10 @@ interface AuditEntry {
   reason: string | null;
 }
 
-const entries = await api
-  .get(`servers/${serverId}/audit-log`, {
-    searchParams: { category: "moderation", limit: 25 },
-  })
-  .json<AuditEntry[]>();
+const entries = await api<AuditEntry[]>(
+  "GET",
+  `/servers/${serverId}/audit-log?category=moderation&limit=25`,
+);
 
 for (const entry of entries) {
   console.log(entry.occurredAt, entry.action, entry.actor.name, entry.reason);

@@ -154,43 +154,41 @@ This example registers `/echo` and `/tag add` using the `api` helper from [HTTP 
 <CodeGroup>
 
 ```typescript
-await api.put(`applications/${APPLICATION_ID}/commands`, {
-  json: [
-    {
-      name: "echo",
-      description: "Repeat a message.",
-      options: [
-        {
-          type: 3,
-          name: "text",
-          description: "Text to repeat.",
-          required: true,
-          maxLength: 200,
-        },
-      ],
-    },
-    {
-      name: "tag",
-      description: "Manage issue tags.",
-      options: [
-        {
-          type: 1,
-          name: "add",
-          description: "Add tags.",
-          options: [
-            {
-              type: 3,
-              name: "labels",
-              description: "Tags to add.",
-              required: true,
-              variadic: true,
-            },
-          ],
-        },
-      ],
-    },
-  ],
-});
+await api("PUT", `/applications/${APPLICATION_ID}/commands`, [
+  {
+    name: "echo",
+    description: "Repeat a message.",
+    options: [
+      {
+        type: 3,
+        name: "text",
+        description: "Text to repeat.",
+        required: true,
+        maxLength: 200,
+      },
+    ],
+  },
+  {
+    name: "tag",
+    description: "Manage issue tags.",
+    options: [
+      {
+        type: 1,
+        name: "add",
+        description: "Add tags.",
+        options: [
+          {
+            type: 3,
+            name: "labels",
+            description: "Tags to add.",
+            required: true,
+            variadic: true,
+          },
+        ],
+      },
+    ],
+  },
+]);
 ```
 
 ```python

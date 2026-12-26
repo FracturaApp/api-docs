@@ -95,13 +95,11 @@ Returns `{ status, statusUntil, customStatus, notificationsPaused }`.
 <CodeGroup>
 
 ```typescript
-await api.patch("users/@me/presence", {
-  json: {
-    status: 1,
-    customStatus: {
-      text: "Run /deploy for builds",
-      emoji: { name: "🟢" },
-    },
+await api("PATCH", "/users/@me/presence", {
+  status: 1,
+  customStatus: {
+    text: "Run /deploy for builds",
+    emoji: { name: "🟢" },
   },
 });
 ```

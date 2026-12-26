@@ -10,7 +10,7 @@ This guide walks through building a small bot one piece at a time. You will veri
 You need:
 
 - A Fractura account and a test server where you have **Manage Server**.
-- **Node.js 22+** (or **Bun**) with `ky` and `ws`, or **Python 3.10+** with `httpx` and `aiohttp`.
+- **Node.js 22+** (or **Bun**) with `ws`, or **Python 3.10+** with `httpx` and `aiohttp`.
 
 ## 1. How a bot talks to Fractura
 
@@ -43,36 +43,53 @@ What a bot can do in a server depends on two separate settings:
   </Step>
 </Steps>
 
-Install dependencies and set your token and application ID as environment variables:
+Install `ws` and set your token and application ID as environment variables:
 
 ```bash
-npm install ky ws
+npm install ws
 npm install -D @types/ws tsx
 
 export BOT_TOKEN="fra_..."
 export APPLICATION_ID="1280000000000000000"
 ```
 
-## 3. Configure the HTTP client and test auth
+## 3. Write an HTTP helper and test auth
 
 Put the token directly in the `Authorization` header. Do not add `Bot` or `Bearer` in front of it; adding a prefix returns `401` (`20001`).
 
-When you hit a rate limit (`429`), the wait time in seconds is in the `Retry-After` HTTP header, not the JSON body. `ky` handles JSON bodies, non-2xx errors, and `429` `Retry-After` retries automatically:
+When you hit a rate limit (`429`), the wait time in seconds is in the `Retry-After` HTTP header, not the JSON body. Write a small helper around `fetch`:
 
 <CodeGroup>
 
 ```typescript
 // client.ts
-import ky from "ky";
-
+const API_URL = "https://app.fractura.org/api";
 export const TOKEN = process.env.BOT_TOKEN!;
 export const APPLICATION_ID = process.env.APPLICATION_ID!;
 
-export const api = ky.create({
-  prefixUrl: "https://app.fractura.org/api",
-  headers: { Authorization: TOKEN },
-  retry: { limit: 3, statusCodes: [429, 502, 503, 504] },
-});
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export const api = async <T = any>(method: string, path: string, body?: unknown, attempt = 1): Promise<T> => {
+  const res = await fetch(API_URL + path, {
+    method,
+    headers: {
+      Authorization: TOKEN,
+      ...(body !== undefined && { "Content-Type": "application/json" }),
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+
+  if (res.status === 429 && attempt < 3) {
+    const waitSec = Number(res.headers.get("retry-after") ?? 1);
+    await sleep(Math.ceil(waitSec * 1000));
+    return api(method, path, body, attempt + 1);
+  }
+
+  if (res.status === 204) return null as T;
+  const data = await res.json();
+  if (!res.ok) throw new Error(`${res.status} (${data.code}): ${data.message}`);
+  return data;
+};
 ```
 
 ```python
@@ -113,30 +130,21 @@ Register `/deploy` with one optional `String` option (`type: 3`) named `service`
 // register.ts
 import { APPLICATION_ID, api } from "./client";
 
-interface Command {
-  id: string;
-  name: string;
-}
-
-const commands = await api
-  .put(`applications/${APPLICATION_ID}/commands`, {
-    json: [
+const commands = await api<Array<{ name: string }>>("PUT", `/applications/${APPLICATION_ID}/commands`, [
+  {
+    name: "deploy",
+    description: "Post a deploy approval card.",
+    options: [
       {
-        name: "deploy",
-        description: "Post a deploy approval card.",
-        options: [
-          {
-            type: 3,
-            name: "service",
-            description: "Service name.",
-            required: false,
-            maxLength: 64,
-          },
-        ],
+        type: 3,
+        name: "service",
+        description: "Service name.",
+        required: false,
+        maxLength: 64,
       },
     ],
-  })
-  .json<Command[]>();
+  },
+]);
 
 console.log("Registered:", commands.map((cmd) => `/${cmd.name}`).join(", "));
 ```
@@ -192,7 +200,7 @@ Call [`GET /gateway/bot`](/docs/connecting#discover-the-gateway) to fetch the We
 import WebSocket from "ws";
 import { TOKEN, api } from "./client";
 
-const { url } = await api.get("gateway/bot").json<{ url: string }>();
+const { url } = await api<{ url: string }>("GET", "/gateway/bot");
 const ws = new WebSocket(url);
 let heartbeat: ReturnType<typeof setInterval>;
 
@@ -294,36 +302,35 @@ interface Interaction {
   componentData?: { customId: string };
 }
 
-function deployCard(service: string, status: string, approved: boolean) {
-  return [
-    {
-      type: 17,
-      accentColor: 0x5dbd4e,
-      components: [
-        { type: 10, content: `### Deploy \`${service}\`\n${status}` },
-        {
-          type: 1,
-          components: [
-            {
-              type: 2,
-              style: 1,
-              label: approved ? "Approved" : "Approve",
-              customId: `approve:${service}`,
-              disabled: approved,
-            },
-          ],
-        },
-      ],
-    },
-  ];
-}
+const deployCard = (service: string, status: string, approved: boolean) => [
+  {
+    type: 17,
+    accentColor: 0x5dbd4e,
+    components: [
+      { type: 10, content: `### Deploy \`${service}\`\n${status}` },
+      {
+        type: 1,
+        components: [
+          {
+            type: 2,
+            style: 1,
+            label: approved ? "Approved" : "Approve",
+            customId: `approve:${service}`,
+            disabled: approved,
+          },
+        ],
+      },
+    ],
+  },
+];
 
-async function handleInteraction(interaction: Interaction) {
+const handleInteraction = async (interaction: Interaction) => {
   if (interaction.type === 2 && interaction.commandData?.name === "deploy") {
     const service = interaction.commandData.options.find((opt) => opt.name === "service")?.value ?? "api";
 
-    await api.post(`interactions/${interaction.id}/callback`, {
-      json: { type: 1, data: { components: deployCard(service, "Waiting for approval.", false) } },
+    await api("POST", `/interactions/${interaction.id}/callback`, {
+      type: 1,
+      data: { components: deployCard(service, "Waiting for approval.", false) },
     });
     return;
   }
@@ -331,14 +338,12 @@ async function handleInteraction(interaction: Interaction) {
   if (interaction.type === 3 && interaction.componentData?.customId.startsWith("approve:")) {
     const service = interaction.componentData.customId.slice("approve:".length);
 
-    await api.post(`interactions/${interaction.id}/callback`, {
-      json: {
-        type: 3,
-        data: { components: deployCard(service, `Approved by **${interaction.user.displayName}**.`, true) },
-      },
+    await api("POST", `/interactions/${interaction.id}/callback`, {
+      type: 3,
+      data: { components: deployCard(service, `Approved by **${interaction.user.displayName}**.`, true) },
     });
   }
-}
+};
 ```
 
 ```python
@@ -405,51 +410,48 @@ interface Interaction {
   componentData?: { customId: string };
 }
 
-function deployCard(service: string, status: string, approved: boolean) {
-  return [
-    {
-      type: 17,
-      accentColor: 0x5dbd4e,
-      components: [
-        { type: 10, content: `### Deploy \`${service}\`\n${status}` },
-        {
-          type: 1,
-          components: [
-            {
-              type: 2,
-              style: 1,
-              label: approved ? "Approved" : "Approve",
-              customId: `approve:${service}`,
-              disabled: approved,
-            },
-          ],
-        },
-      ],
-    },
-  ];
-}
+const deployCard = (service: string, status: string, approved: boolean) => [
+  {
+    type: 17,
+    accentColor: 0x5dbd4e,
+    components: [
+      { type: 10, content: `### Deploy \`${service}\`\n${status}` },
+      {
+        type: 1,
+        components: [
+          {
+            type: 2,
+            style: 1,
+            label: approved ? "Approved" : "Approve",
+            customId: `approve:${service}`,
+            disabled: approved,
+          },
+        ],
+      },
+    ],
+  },
+];
 
-async function handleInteraction(interaction: Interaction) {
+const handleInteraction = async (interaction: Interaction) => {
   if (interaction.type === 2 && interaction.commandData?.name === "deploy") {
     const service = interaction.commandData.options.find((opt) => opt.name === "service")?.value ?? "api";
-    await api.post(`interactions/${interaction.id}/callback`, {
-      json: { type: 1, data: { components: deployCard(service, "Waiting for approval.", false) } },
+    await api("POST", `/interactions/${interaction.id}/callback`, {
+      type: 1,
+      data: { components: deployCard(service, "Waiting for approval.", false) },
     });
     return;
   }
 
   if (interaction.type === 3 && interaction.componentData?.customId.startsWith("approve:")) {
     const service = interaction.componentData.customId.slice("approve:".length);
-    await api.post(`interactions/${interaction.id}/callback`, {
-      json: {
-        type: 3,
-        data: { components: deployCard(service, `Approved by **${interaction.user.displayName}**.`, true) },
-      },
+    await api("POST", `/interactions/${interaction.id}/callback`, {
+      type: 3,
+      data: { components: deployCard(service, `Approved by **${interaction.user.displayName}**.`, true) },
     });
   }
-}
+};
 
-const { url } = await api.get("gateway/bot").json<{ url: string }>();
+const { url } = await api<{ url: string }>("GET", "/gateway/bot");
 const ws = new WebSocket(url);
 let heartbeat: ReturnType<typeof setInterval>;
 

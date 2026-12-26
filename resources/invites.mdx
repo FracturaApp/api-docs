@@ -39,11 +39,10 @@ If `channelId` is passed, the bot must also have **Create Invites** in that chan
 ```typescript
 const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
 
-const invite = await api
-  .post(`servers/${serverId}/invites`, {
-    json: { maxUses: 1, expiresAt: tomorrow },
-  })
-  .json<{ code: string }>();
+const invite = await api<{ code: string }>("POST", `/servers/${serverId}/invites`, {
+  maxUses: 1,
+  expiresAt: tomorrow,
+});
 
 console.log(`https://app.fractura.org/invite/${invite.code}`);
 ```

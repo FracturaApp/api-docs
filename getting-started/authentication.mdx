@@ -30,19 +30,11 @@ Authorization: fra_...
 <CodeGroup>
 
 ```typescript
-import ky from "ky";
-
-interface BotUser {
-  id: string;
-  displayName: string;
-}
-
-const api = ky.create({
-  prefixUrl: "https://app.fractura.org/api",
+const res = await fetch("https://app.fractura.org/api/users/@me", {
   headers: { Authorization: process.env.BOT_TOKEN! },
 });
 
-const bot = await api.get("users/@me").json<BotUser>();
+const bot = await res.json();
 console.log(bot.id, bot.displayName);
 ```
 

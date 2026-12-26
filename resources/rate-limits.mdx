@@ -72,31 +72,39 @@ Base per-bot limits for common route groups (subject to change; always follow he
 
 ## Handling `429` retries
 
-`ky` retries `429` responses automatically using the `Retry-After` header. Add an `afterResponse` hook if you also want to monitor remaining bucket budget:
+Read `Retry-After` (falling back to `X-RateLimit-Reset-After` or `1` second) and retry on `429`:
 
 <CodeGroup>
 
 ```typescript
-import ky from "ky";
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export const api = ky.create({
-  prefixUrl: "https://app.fractura.org/api",
-  headers: { Authorization: process.env.BOT_TOKEN! },
-  retry: {
-    limit: 4,
-    statusCodes: [429, 502, 503, 504],
-  },
-  hooks: {
-    afterResponse: [
-      (_req, _opts, res) => {
-        if (res.headers.get("x-ratelimit-remaining") === "0") {
-          const resetAfter = res.headers.get("x-ratelimit-reset-after");
-          console.debug(`Bucket ${res.headers.get("x-ratelimit-bucket")} resets in ${resetAfter}s`);
-        }
-      },
-    ],
-  },
-});
+export const apiWithRetry = async <T = any>(
+  method: string,
+  path: string,
+  body?: unknown,
+  attempt = 1,
+): Promise<T> => {
+  const res = await fetch(`https://app.fractura.org/api${path}`, {
+    method,
+    headers: {
+      Authorization: process.env.BOT_TOKEN!,
+      ...(body !== undefined && { "Content-Type": "application/json" }),
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+
+  if (res.status === 429 && attempt < 4) {
+    const waitSec = Number(res.headers.get("retry-after") ?? res.headers.get("x-ratelimit-reset-after") ?? 1);
+    await sleep(Math.ceil(waitSec * 1000));
+    return apiWithRetry(method, path, body, attempt + 1);
+  }
+
+  if (res.status === 204) return null as T;
+  const data = await res.json();
+  if (!res.ok) throw new Error(`${res.status} (${data.code}): ${data.message}`);
+  return data;
+};
 ```
 
 ```python

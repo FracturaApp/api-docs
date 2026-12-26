@@ -29,7 +29,7 @@ The developer portal registers these components globally (do not import them):
 ## Writing conventions
 
 - Base URL: `https://app.fractura.org/api`. Gateway URL: call `GET /gateway/bot` (stable `wss://app.fractura.org/gateway`). CDN: `https://fracturacdn.org`.
-- TypeScript examples target Node.js 22+ or Bun using `ky` and `ws`.
+- TypeScript examples target Node.js 22+ or Bun using `fetch` and `ws`.
 - Python examples target Python 3.10+ using `httpx` (and `aiohttp` for the gateway).
-- Short examples use the `api` client from [HTTP API](/docs/http).
+- Short examples use the `api` helper from [HTTP API](/docs/http).
 - Only document public bot and OAuth2 endpoints, payloads, and events.

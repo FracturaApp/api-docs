@@ -172,7 +172,7 @@ interface Interaction {
   formData?: { customId: string; fields: Array<Record<string, unknown>> };
 }
 
-async function handleInteraction(interaction: Interaction) {
+const handleInteraction = async (interaction: Interaction) => {
   switch (interaction.type) {
     case 2:
       return handleCommand(interaction);
@@ -187,7 +187,7 @@ async function handleInteraction(interaction: Interaction) {
     case 8:
       return handleModalComponent(interaction);
   }
-}
+};
 
 if (payload.event === "InteractionCreate") {
   handleInteraction(payload.data.interaction).catch(console.error);

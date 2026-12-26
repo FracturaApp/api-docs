@@ -251,82 +251,70 @@ Fatal errors like `InvalidToken`, `AccountSuspended`, and `VerificationRequired`
 <CodeGroup>
 
 ```typescript
-import ky from "ky";
 import WebSocket from "ws";
 
 const TOKEN = process.env.BOT_TOKEN!;
-const api = ky.create({
-  prefixUrl: "https://app.fractura.org/api",
-  headers: { Authorization: TOKEN },
-});
-
 const FATAL_ERRORS = new Set(["InvalidToken", "AccountSuspended", "VerificationRequired"]);
 const FATAL_CLOSES = new Set([4001, 4004, 4006, 4007]);
 
-interface GatewayFrame {
-  event: string;
-  data: Record<string, any>;
-  seq?: number;
-}
+let sessionId: string | null = null;
+let lastSeq = 0;
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const connect = async (
+  onEvent: (event: string, data: Record<string, any>) => void,
+  shard: [number, number] = [0, 1],
+) => {
+  const { url } = await api<{ url: string }>("GET", "/gateway/bot");
+  const ws = new WebSocket(url);
+  let heartbeat: ReturnType<typeof setInterval>;
+  let lastError: { code?: string; retryAfterMs?: number } | null = null;
 
-async function runGateway(onEvent: (event: string, data: Record<string, any>) => void, shard: [number, number] = [0, 1]) {
-  let sessionId: string | null = null;
-  let lastSeq = 0;
+  const send = (event: string, data: unknown) => ws.send(JSON.stringify({ event, data }));
 
-  while (true) {
-    const { url } = await api.get("gateway/bot").json<{ url: string }>();
-    let lastError: { code?: string; retryAfterMs?: number } | null = null;
+  ws.on("open", () => {
+    send(
+      "Identify",
+      sessionId
+        ? { token: TOKEN, sessionId, seq: lastSeq }
+        : { token: TOKEN, shard, platform: "web" },
+    );
+  });
 
-    const closeCode = await new Promise<number>((resolve) => {
-      const ws = new WebSocket(url);
-      let heartbeat: ReturnType<typeof setInterval>;
+  ws.on("message", (raw) => {
+    const { event, data, seq } = JSON.parse(raw.toString());
+    if (seq !== undefined) lastSeq = seq;
 
-      const send = (event: string, data: unknown) => ws.send(JSON.stringify({ event, data }));
-
-      ws.on("open", () => {
-        send("Identify", sessionId
-          ? { token: TOKEN, sessionId, seq: lastSeq }
-          : { token: TOKEN, shard, platform: "web" });
-      });
-
-      ws.on("message", (raw) => {
-        const { event, data, seq } = JSON.parse(raw.toString()) as GatewayFrame;
-        if (seq !== undefined) lastSeq = seq;
-
-        if (event === "Ready" || event === "Resumed") {
-          if (event === "Ready") lastSeq = 0;
-          sessionId = data.sessionId;
-          clearInterval(heartbeat);
-          heartbeat = setInterval(() => send("Heartbeat", null), data.heartbeatInterval);
-        } else if (event === "Error") {
-          lastError = data;
-        }
-
-        onEvent(event, data);
-      });
-
-      ws.on("close", (code) => {
-        clearInterval(heartbeat);
-        resolve(code);
-      });
-    });
-
-    if (FATAL_CLOSES.has(closeCode) || (lastError?.code && FATAL_ERRORS.has(lastError.code))) {
-      throw new Error(`Gateway stopped (close=${closeCode}, error=${lastError?.code ?? "none"})`);
+    if (event === "Ready" || event === "Resumed") {
+      if (event === "Ready") lastSeq = 0;
+      sessionId = data.sessionId;
+      clearInterval(heartbeat);
+      heartbeat = setInterval(() => send("Heartbeat", null), data.heartbeatInterval);
+    } else if (event === "Error") {
+      lastError = data;
     }
 
-    if (closeCode === 4002 || closeCode === 4005) {
+    onEvent(event, data);
+  });
+
+  ws.on("close", (code) => {
+    clearInterval(heartbeat);
+
+    if (FATAL_CLOSES.has(code) || (lastError?.code && FATAL_ERRORS.has(lastError.code))) {
+      console.error(`Gateway stopped (close=${code}, error=${lastError?.code ?? "none"})`);
+      return;
+    }
+
+    if (code === 4002 || code === 4005) {
       sessionId = null;
       lastSeq = 0;
     }
 
-    await sleep(lastError?.retryAfterMs ?? (closeCode === 4003 ? 60_000 : 2_000));
-  }
-}
+    const delay = lastError?.retryAfterMs ?? (code === 4003 ? 60_000 : 2_000);
+    setTimeout(() => connect(onEvent, shard).catch(console.error), delay);
+  });
+};
 
-runGateway((event, data) => {
+connect((event, data) => {
   if (event === "Ready") {
     console.log(`Ready as ${data.user.displayName} (${data.servers.length} servers)`);
   }

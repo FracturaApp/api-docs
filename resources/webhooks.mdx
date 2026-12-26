@@ -67,10 +67,10 @@ Returns `201 Created` with the created [Message object](/docs/messages#message-o
 <CodeGroup>
 
 ```typescript
-import ky from "ky";
-
-await ky.post(process.env.WEBHOOK_URL!, {
-  json: { content: "Build #412 of `api` finished in 3m 12s." },
+await fetch(process.env.WEBHOOK_URL!, {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ content: "Build #412 of `api` finished in 3m 12s." }),
 });
 ```
 

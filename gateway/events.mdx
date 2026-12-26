@@ -74,19 +74,18 @@ Your bot receives `MessageCreate` for its own messages. Check `data.author.id !=
 ```typescript
 let botUserId: string | undefined;
 
-function onEvent(event: string, data: Record<string, any>) {
+const onEvent = (event: string, data: Record<string, any>) => {
   if (event === "Ready") {
     botUserId = data.user.id;
   }
 
   if (event === "MessageCreate" && data.author.id !== botUserId && data.content === "!ping") {
-    api
-      .post(`channels/${data.channelId}/messages`, {
-        json: { content: "Pong.", referenceMessageId: data.id },
-      })
-      .catch(console.error);
+    api("POST", `/channels/${data.channelId}/messages`, {
+      content: "Pong.",
+      referenceMessageId: data.id,
+    }).catch(console.error);
   }
-}
+};
 ```
 
 ```python

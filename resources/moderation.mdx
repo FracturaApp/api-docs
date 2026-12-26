@@ -26,8 +26,8 @@ Send an ISO 8601 `timeoutUntil` timestamp to start a timeout, or `null` to end i
 ```typescript
 const tenMinutes = new Date(Date.now() + 10 * 60 * 1000).toISOString();
 
-await api.patch(`servers/${serverId}/members/${userId}`, {
-  json: { timeoutUntil: tenMinutes },
+await api("PATCH", `/servers/${serverId}/members/${userId}`, {
+  timeoutUntil: tenMinutes,
 });
 ```
 
