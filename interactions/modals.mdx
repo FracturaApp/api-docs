@@ -1,46 +1,46 @@
 ---
 title: Modals
-description: Open rich interactive dialogs with inputs, conditional fields, inline validation errors, and multi-step flows.
+description: Open input dialogs with validation errors, conditional fields, and multi-step flows.
 keywords: [modals, dialog, ModalSubmit, ModalError, ModalComponent, ModalCancel, steps, multi-step]
 order: 24
 ---
 
-A **modal** is a dialog displayed exclusively to the user who triggered an interaction. Modals support rich inputs (including `RadioGroup`, `FileUpload`, `DatePicker`, `Slider`, and `ColorPicker`), conditional fields (`visibleWhen`), validation errors that preserve user input, and multi-step workflows.
+A modal is a dialog visible only to the user who triggered an interaction. Modals support inputs like `RadioGroup`, `FileUpload`, `DatePicker`, `Slider`, and `ColorPicker`, conditional fields (`visibleWhen`), inline validation errors, and multi-step flows.
 
 Open a modal by sending **callback type `6`** (`Modal`) in response to `ApplicationCommand` (`2`), `MessageComponent` (`3`), `ModalSubmit` (`5`), `FormSubmit` (`7`), or `ModalComponent` (`8`). Modals cannot be opened from `Autocomplete` (`4`).
 
 ## Modal object
 
 <Fields title="Modal fields (callback type 6 data)">
-  <Field name="customId" type="string" required constraint="1–100 chars">
-    Identifier returned in `modalData.customId` when the user submits or cancels.
+  <Field name="customId" type="string" required constraint="1-100 chars">
+    Returned in `modalData.customId` on submit or cancel.
   </Field>
-  <Field name="title" type="string" required constraint="1–45 chars">
+  <Field name="title" type="string" required constraint="1-45 chars">
     Dialog header title.
   </Field>
-  <Field name="components" type="Component[]" required constraint="1–10 top-level · ≤40 total · ≤30,720 bytes">
-    Allowed top-level types: `ActionRow` (buttons only), `TextDisplay`, `File`, `Label`, `FieldsGrid`, `Progress`, `Collapsible`, `FieldGroup`, and `FileGallery`. Maximum tree depth is **3**. Inputs are not strictly required — text-only modals are valid.
+  <Field name="components" type="Component[]" required constraint="1-10 top-level · <=40 total · <=30,720 bytes">
+    Allowed top-level types: `ActionRow` (buttons only), `TextDisplay`, `File`, `Label`, `FieldsGrid`, `Progress`, `Collapsible`, `FieldGroup`, and `FileGallery`. Maximum depth is **3**. Inputs are optional; text-only modals are valid.
   </Field>
   <Field name="size" type="integer" optional defaultValue="2">
     `1` Small, `2` Medium, `3` Large, or `4` ExtraLarge.
   </Field>
   <Field name="steps" type="object" optional>
-    Display-only step indicator: `{ labels: string[], current: integer }`. `labels` has 2–8 strings (1–40 chars each); `current` is 1-based.
+    Display-only step indicator: `{ labels: string[], current: integer }`. `labels` has 2-8 strings (1-40 chars each); `current` is 1-based.
   </Field>
 </Fields>
 
 <Note>
 
-Wrap every input in a `Label` (`type: 18`), optionally grouped side by side in a `FieldGroup` (`type: 36`). Inside a modal, `ActionRow` accepts `Standard` and `Link` buttons — buttons with `"submit": true` are rejected (modals already provide a Submit button).
+Wrap each input in a `Label` (`type: 18`), optionally grouped in a `FieldGroup` (`type: 36`). Inside a modal, `ActionRow` accepts `Standard` and `Link` buttons; buttons with `"submit": true` are rejected because modals already provide a Submit button.
 
 </Note>
 
 ## Open a modal
 
-Try filling out and submitting this live modal preview — it renders with the exact same engine as the Fractura client and shows the `ModalSubmit` payload your bot receives:
+Fill out and submit the preview below to inspect the `InteractionCreate` payload your bot receives:
 
 <ComponentPreview
-  caption="Interactive modal preview — try submitting with or without required fields"
+  caption="Issue report modal"
   modal={{
     customId: "bug_report",
     title: "Report an issue",
@@ -68,7 +68,7 @@ Try filling out and submitting this live modal preview — it renders with the e
       {
         type: 18,
         label: "Details",
-        description: "Describe what you expected to happen.",
+        description: "What happened vs. what you expected.",
         component: { type: 4, customId: "details", style: 2, maxLength: 2000 },
       },
     ],
@@ -107,7 +107,7 @@ await api("POST", `/interactions/${interaction.id}/callback`, {
       {
         type: 18,
         label: "Details",
-        description: "Describe what you expected to happen.",
+        description: "What happened vs. what you expected.",
         component: { type: 4, customId: "details", style: 2, maxLength: 2000 },
       },
     ],
@@ -145,7 +145,7 @@ await api("POST", f"/interactions/{interaction['id']}/callback", {
             {
                 "type": 18,
                 "label": "Details",
-                "description": "Describe what you expected to happen.",
+                "description": "What happened vs. what you expected.",
                 "component": {"type": 4, "customId": "details", "style": 2, "maxLength": 2000},
             },
         ],
@@ -157,7 +157,7 @@ await api("POST", f"/interactions/{interaction['id']}/callback", {
 
 ## Handle `ModalSubmit`
 
-When the user selects **Submit**, Fractura sends a `ModalSubmit` interaction (`type: 5`) with a flat `modalData.fields` array. Inputs hidden by `visibleWhen` are omitted.
+Submitting a modal sends `ModalSubmit` (`type: 5`) with a flat `modalData.fields` array. Inputs hidden by `visibleWhen` are omitted.
 
 <CodeGroup>
 
@@ -168,7 +168,6 @@ async function handleModalSubmit(interaction) {
   );
 
   if (values.summary.trim().length < 10) {
-    // Keep the modal open and highlight the field.
     return api("POST", `/interactions/${interaction.id}/callback`, {
       type: 7,
       data: {
@@ -181,7 +180,7 @@ async function handleModalSubmit(interaction) {
 
   await api("POST", `/interactions/${interaction.id}/callback`, {
     type: 1,
-    data: { content: "Thanks — your report has been filed.", flags: 128 },
+    data: { content: "Report filed.", flags: 128 },
   });
 }
 ```
@@ -205,7 +204,7 @@ async def handle_modal_submit(interaction):
 
     await api("POST", f"/interactions/{interaction['id']}/callback", {
         "type": 1,
-        "data": {"content": "Thanks — your report has been filed.", "flags": 128},
+        "data": {"content": "Report filed.", "flags": 128},
     })
 ```
 
@@ -213,9 +212,9 @@ async def handle_modal_submit(interaction):
 
 ### Submitted values
 
-Each entry in `modalData.fields` (and `formData.fields` for inline forms) carries `type`, `customId`, and either `value` or `values`:
+Each entry in `modalData.fields` (and `formData.fields` for inline forms) has `type`, `customId`, and `value` or `values`:
 
-| Input | Type | Submitted field & type |
+| Input | Type | Submitted field |
 | --- | --- | --- |
 | `TextInput` | `4` | `value`: `string` |
 | `RadioGroup` | `21` | `value`: `string` |
@@ -224,7 +223,7 @@ Each entry in `modalData.fields` (and `formData.fields` for inline forms) carrie
 | `Checkbox` | `23` | `value`: `boolean` |
 | `NumberInput` | `32` | `value`: `number \| null` |
 | `Rating` | `34` | `value`: `integer \| null` |
-| `ColorPicker` | `38` | `value`: `integer \| null` (RGB `0`–`16777215`) |
+| `ColorPicker` | `38` | `value`: `integer \| null` (RGB `0`-`16777215`) |
 | `Slider` | `33` | `value`: `number` |
 | `StringSelect` | `3` | `values`: `string[]` |
 | `CheckboxGroup` | `22` | `values`: `string[]` |
@@ -233,29 +232,29 @@ Each entry in `modalData.fields` (and `formData.fields` for inline forms) carrie
 | `MentionableSelect` | `7` | `values`: `snowflake[]` (user and role IDs mixed, no kind marker) |
 | `ChannelSelect` | `8` | `values`: `snowflake[]` (channel IDs) |
 | `StringListInput` | `37` | `values`: `string[]` |
-| `FileUpload` | `19` | `values`: `snowflake[]` (attachment IDs; file objects in `interaction.attachments`) |
+| `FileUpload` | `19` | `values`: `snowflake[]` (attachment IDs; files in `interaction.attachments`) |
 
 ## Show validation errors (`ModalError`)
 
-Reply to `ModalSubmit` (`5`) or `ModalComponent` (`8`) with **callback type `7`** (`ModalError`) to keep the modal open with all user-entered values intact while showing inline errors:
+Reply to `ModalSubmit` (`5`) or `ModalComponent` (`8`) with **callback type `7`** (`ModalError`) to keep the modal open with the user's current input while showing errors:
 
 <Fields title="ModalError data">
-  <Field name="message" type="string" optional constraint="1–200 chars">
-    Banner error shown for the whole modal.
+  <Field name="message" type="string" optional constraint="1-200 chars">
+    Banner error for the whole modal.
   </Field>
-  <Field name="fields" type="FieldError[]" optional constraint="≥1 item">
-    Per-field errors: `{ customId: string, message: string (1–200 chars) }`.
+  <Field name="fields" type="FieldError[]" optional constraint=">=1 item">
+    Per-field errors: `{ customId: string, message: string (1-200 chars) }`.
   </Field>
 </Fields>
 
-Send `message`, `fields`, or both. When the user corrects their input and submits again, Fractura dispatches a **new** `ModalSubmit` interaction with a fresh interaction ID.
+Send `message`, `fields`, or both. When the user submits again, Fractura dispatches a new `ModalSubmit` with a new interaction ID.
 
 ## Multi-step modals
 
-There is no single multi-page payload — instead, answer a `ModalSubmit` (`5`) or `ModalComponent` (`8`) with another **callback type `6`** (`Modal`). The new modal smoothly replaces the open dialog, and `steps` displays the user's progress:
+There is no single multi-page payload. Answer a `ModalSubmit` (`5`) or `ModalComponent` (`8`) with another **callback type `6`** (`Modal`) to replace the open dialog, and set `steps` to show progress:
 
 <ComponentPreview
-  caption="Multi-step modal preview (step 2 of 3)"
+  caption="Multi-step modal (step 2 of 3)"
   modal={{
     customId: "onboarding_step_2",
     title: "Project setup",
@@ -269,7 +268,7 @@ There is no single multi-page payload — instead, answer a `ModalSubmit` (`5`) 
       },
       {
         type: 18,
-        label: "Digest frequency",
+        label: "Digest interval",
         component: {
           type: 33,
           customId: "digest_hours",
@@ -284,16 +283,16 @@ There is no single multi-page payload — instead, answer a `ModalSubmit` (`5`) 
   }}
 />
 
-## Buttons inside a modal (`ModalComponent`)
+## Buttons in a modal (`ModalComponent`)
 
-Standard buttons placed inside a modal's `ActionRow` fire a `ModalComponent` interaction (`type: 8`) containing:
+Clicking a `Standard` button inside a modal's `ActionRow` sends `ModalComponent` (`type: 8`) containing:
 
-- `componentData`: the button that was clicked.
-- `modalData`: the user's current **draft** input values (checked only for shape and the 4,000-character text cap — `required` and min/max constraints are not enforced).
+- `componentData`: the clicked button.
+- `modalData`: the user's current draft field values (checked only for shape and the 4,000-character cap; `required` and min/max constraints are not enforced).
 
-Valid callbacks for `ModalComponent` are `4` (`DeferredUpdate`, returns `{}`), `6` (`Modal`, to swap the dialog — great for "Back" buttons or dynamic previews), and `7` (`ModalError`). You cannot send a channel message while the modal remains open.
+Valid callbacks for `ModalComponent` are `4` (`DeferredUpdate`, returns `{}`), `6` (`Modal`, to swap the dialog), and `7` (`ModalError`). You cannot post a channel message while the modal stays open.
 
-## Cancellation & lifetime
+## Cancellation and timeout
 
-- If the user closes or dismisses the modal, Fractura sends `ModalCancel` (`type: 6`) with empty `modalData.fields`. **Do not send a callback** for `ModalCancel`.
-- A modal stays submittable for **15 minutes** after it opens. Returning a `ModalError` does not extend the 15-minute window.
+- Closing the modal sends `ModalCancel` (`type: 6`) with empty `modalData.fields`. Do not send a callback.
+- A modal stays submittable for **15 minutes** after opening. Returning `ModalError` does not extend the deadline.

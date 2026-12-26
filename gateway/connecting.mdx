@@ -1,16 +1,16 @@
 ---
 title: Connect to the gateway
 sidebarTitle: Connect
-description: Discover the gateway, identify, heartbeat, resume dropped sessions, and scale with sharding.
+description: Discover the gateway, send Identify and Heartbeat frames, resume sessions, and scale with sharding.
 keywords: [gateway, websocket, identify, heartbeat, ready, resume, sharding, close codes, /gateway/bot]
 order: 30
 ---
 
-The **gateway** is a real-time WebSocket connection over which Fractura pushes events (messages, interactions, member changes, voice updates) to your bot. All actions — sending messages, answering interactions, updating presence — happen through the [HTTP API](/docs/http).
+The gateway is a WebSocket connection over which Fractura pushes events (messages, interactions, member changes, voice updates) to your bot. Actions like sending messages, answering interactions, and updating presence use the [HTTP API](/docs/http).
 
 ## Discover the gateway
 
-Always call `GET /gateway/bot` at startup instead of hardcoding a WebSocket URL or shard count:
+Call `GET /gateway/bot` on startup instead of hardcoding a WebSocket URL or shard count:
 
 <Endpoint method="GET" path="/gateway/bot" auth="Bot token only" status={200} />
 
@@ -31,25 +31,25 @@ Rate limit: **30 requests per minute** per bot.
 
 <Fields title="Gateway bot response">
   <Field name="url" type="string" required>
-    WebSocket URL to connect to (stable: `wss://app.fractura.org/gateway`). No query parameters, encoding flags, or compression options are used.
+    WebSocket URL (stable: `wss://app.fractura.org/gateway`). No query parameters, encoding options, or compression flags are used.
   </Field>
   <Field name="shards" type="integer" required>
     Recommended shard count: `max(1, ceil(servers / 250))`.
   </Field>
   <Field name="sessionStartLimit" type="object" required>
-    Fresh `Identify` budget for the current 24-hour window (`total`, `remaining`, `resetAfter` in **milliseconds**, and `maxConcurrency`). Resuming a session does not consume this budget.
+    Fresh `Identify` budget for the current 24-hour window (`total`, `remaining`, `resetAfter` in milliseconds, and `maxConcurrency`). Resuming a session does not consume this budget.
   </Field>
 </Fields>
 
-<Note title="Refused HTTP upgrades">
+<Note title="Refused upgrades">
 
-During rolling deployments, WebSocket upgrades may temporarily return **HTTP 503** while an instance drains. Opening 50 or more unidentified sockets concurrently from one IP returns **HTTP 429**. Back off and retry.
+WebSocket upgrades can return HTTP `503` while a gateway instance drains during a deploy, or HTTP `429` if 50 or more unidentified sockets are open from one IP. Back off and retry.
 
 </Note>
 
 ## Frame format
 
-Every WebSocket message in both directions is a JSON text frame. Fractura uses string event names rather than numeric opcodes:
+Every frame in both directions is JSON text. Fractura uses string event names rather than numeric opcodes:
 
 <Fields title="Gateway frame">
   <Field name="event" type="string" required>
@@ -59,29 +59,29 @@ Every WebSocket message in both directions is a JSON text frame. Fractura uses s
     Event payload (`null` for `Heartbeat` and `HeartbeatAck`).
   </Field>
   <Field name="seq" type="integer" optional>
-    Monotonically increasing sequence number per session. Present on every dispatched event except `Ready`, `Resumed`, `HeartbeatAck`, and `Error`. Store the latest `seq` to resume after disconnects.
+    Incrementing sequence number per session. Present on every event except `Ready`, `Resumed`, `HeartbeatAck`, and `Error`. Save the latest `seq` to resume after disconnects.
   </Field>
 </Fields>
 
-Frames may occasionally include a diagnostic `trace` field — ignore it. Frames sent by your bot cannot exceed **64 KiB**.
+Frames may include an optional diagnostic `trace` field; ignore it. Frames sent by your bot cannot exceed **64 KiB**.
 
 ### Frames a bot can send
 
-A bot can send only **two** events over the gateway:
+Bots can send two events over the gateway:
 
 | Event | Purpose |
 | --- | --- |
-| `Identify` | Authenticate a new session or resume an existing one. |
+| `Identify` | Start a new session or resume an existing one. |
 | `Heartbeat` | Keep the connection alive. |
 
-Sending any other event (including `PresenceUpdate`) returns an `Error` event with code `InvalidPayload` while keeping the socket open. To update the bot's online status or custom status, call [`PATCH /users/@me/presence`](/docs/users#set-presence).
+Any other event (including `PresenceUpdate`) returns an `Error` event with `InvalidPayload` while leaving the socket open. To update bot presence, call [`PATCH /users/@me/presence`](/docs/users#set-bot-presence).
 
 ## Connection lifecycle
 
-There is **no** `Hello` event. Send `Identify` immediately after the WebSocket opens.
+There is no `Hello` event. Send `Identify` as soon as the WebSocket opens.
 
 <Steps>
-  <Step title="Open the WebSocket & send Identify">
+  <Step title="Connect and send Identify">
     Connect to `url` from `GET /gateway/bot` and send `Identify` within **10 seconds**:
 
     ```json
@@ -97,41 +97,41 @@ There is **no** `Hello` event. Send `Identify` immediately after the WebSocket o
 
     <Fields title="Identify data">
       <Field name="token" type="string" required>
-        Raw bot token with **no prefix**.
+        Raw bot token with no prefix.
       </Field>
       <Field name="shard" type="[integer, integer]" optional defaultValue="[0, 1]">
         `[shardId, numShards]` where `0 <= shardId < numShards`.
       </Field>
       <Field name="platform" type="string" optional defaultValue='"web"'>
-        `"web"`, `"desktop"`, or `"mobile"`. Shown as the bot's presence platform.
+        `"web"`, `"desktop"`, or `"mobile"`. Shown on presence.
       </Field>
       <Field name="sessionId" type="string" optional>
         Previous session ID when [resuming](#resuming-a-session).
       </Field>
       <Field name="seq" type="integer" optional>
-        Last received `seq` (`≥0`) when resuming. Treated as `0` if omitted alongside `sessionId`.
+        Last received `seq` (`>=0`) when resuming. Treated as `0` if omitted with `sessionId`.
       </Field>
     </Fields>
   </Step>
 
-  <Step title="Receive Ready & start heartbeating">
-    Fractura replies with `Ready` (no `seq`):
+  <Step title="Receive Ready and start heartbeating">
+    Fractura responds with `Ready` (no `seq`):
 
     <Fields title="Ready data">
       <Field name="sessionId" type="string" required>
-        Session identifier to save for resuming.
+        Session ID to store for resuming.
       </Field>
       <Field name="heartbeatInterval" type="integer" required>
-        Interval in milliseconds (random value between `30000` and `55000`).
+        Heartbeat interval in milliseconds (random value between `30000` and `55000`).
       </Field>
       <Field name="user" type="User" required>
-        The bot's user object (`id`, `displayName`, `avatarHash`, `flags`, `presence`, etc.).
+        Bot user (`id`, `displayName`, `avatarHash`, `flags`, `presence`, and profile fields).
       </Field>
       <Field name="servers" type="object[]" required>
-        Stub list of servers assigned to this shard: `[{ "id": "...", "unavailable": true }]`. Full server payloads arrive immediately afterward as `ServerCreate` events.
+        Stub list of servers on this shard: `[{ "id": "...", "unavailable": true }]`. Full server payloads arrive right after as `ServerCreate` events.
       </Field>
       <Field name="privateChannels" type="Channel[]" required>
-        The bot's open DM channels (`recipients` holds user IDs; profiles are in `users`).
+        Open DM channels (`recipients` holds user IDs; profiles are in `users`).
       </Field>
       <Field name="users" type="User[]" required>
         User profiles referenced by `privateChannels`.
@@ -144,20 +144,20 @@ There is **no** `Hello` event. Send `Identify` immediately after the WebSocket o
     { "event": "Heartbeat", "data": null }
     ```
 
-    Fractura replies with `{ "event": "HeartbeatAck", "data": null }`. If the gateway receives no heartbeat for **110 seconds** (checked every 10 seconds), it closes the socket; the session remains resumable.
+    Fractura replies with `{ "event": "HeartbeatAck", "data": null }`. If 110 seconds pass without a heartbeat (checked every 10 seconds), the gateway closes the socket; the session can still resume.
   </Step>
 
   <Step title="Receive initial server state">
-    Immediately after `Ready`, Fractura streams the initial state for your shard in order:
+    Right after `Ready`, the gateway sends initial shard state in order:
 
-    1. `ReadySupplemental` (`seq: 1`) — `threads`, `voiceChannels`, and `voiceStates` (voice states for other users require `voice.read`).
-    2. For each server in `Ready.servers`, a `ServerCreate` event (server metadata, channels, roles, emojis, bot's own member, threads, voice) followed by `ServerMembersSync` (member list and presences gated by `members.read` and `presence.read`).
+    1. `ReadySupplemental` (`seq: 1`) with `threads`, `voiceChannels`, and `voiceStates` (voice states for other users need `voice.read`).
+    2. For each server in `Ready.servers`, `ServerCreate` (metadata, channels, roles, emojis, bot's own member, threads, voice) followed by `ServerMembersSync` (member list and presences gated by `members.read` and `presence.read`).
   </Step>
 </Steps>
 
 ## Resuming a session
 
-When a connection drops unexpectedly, reconnect and send `Identify` with your stored `sessionId` and last `seq`:
+After a disconnect, reconnect and send `Identify` with your stored `sessionId` and last `seq`:
 
 ```json
 {
@@ -170,54 +170,54 @@ When a connection drops unexpectedly, reconnect and send `Identify` with your st
 }
 ```
 
-When a resume succeeds, events arrive in this **exact order**:
+When resume succeeds, frames arrive in this order:
 
-1. **Missed events first**, continuing from `seq + 1`.
-2. **`Resumed`** (`{ "sessionId": "...", "heartbeatInterval": 42000 }`, no `seq`). Store the **new** `sessionId` — the previous one is retired.
-3. **Live events**, plus `ServerCreate` / `ServerMembersSync` for any servers joined or needing a resync while disconnected.
+1. Missed events first, continuing from `seq + 1`.
+2. `Resumed` (`{ "sessionId": "...", "heartbeatInterval": 42000 }`, no `seq`). Store the **new** `sessionId`, as the old one is retired.
+3. Live events, plus `ServerCreate` and `ServerMembersSync` for servers joined or needing a resync while disconnected.
 
-- **Resume window:** sessions stay resumable for **5 minutes** across any gateway instance and preserve their shard assignment. (Bot presence remains online for 60 seconds during disconnect.)
-- **Replay buffer:** the gateway retains the last **256 sequenced frames** per session. If more than 256 events occurred while disconnected, resume cannot replay them and Fractura sends either a fresh `Ready` (resetting `seq` to `0`) or closes with `4002`.
-- **Non-replayed events:** `TypingStart` and `InteractionCreate` are never replayed during resume.
+- Sessions stay resumable for **5 minutes** on any gateway instance and keep their shard assignment. Bot presence stays online for 60 seconds during a disconnect.
+- The gateway buffers the last **256 sequenced frames** per session. If more frames elapsed while disconnected, Fractura sends a fresh `Ready` (resetting `seq` to `0`) or closes with `4002`.
+- `TypingStart` and `InteractionCreate` are never replayed during resume.
 
 ## Sharding
 
-Once a bot approaches **500 servers**, it must split its connections across shards (`500` servers per shard is a hard cap — exceeding it closes the shard with `4006` `ShardingRequired`).
+Each shard has a hard cap of **500 servers**; exceeding it closes the shard with `4006` `ShardingRequired`.
 
-- **Shard assignment:** `(BigInt(serverId) >> 22n) % BigInt(numShards)`.
-- **Recommended count:** `shards` returned by `GET /gateway/bot` (`max(1, ceil(servers / 250))`).
-- **Session start rate limit:** `max(1000, 5 × recommendedShards)` fresh `Identify` calls per 24 hours.
-- **Startup concurrency:** `maxConcurrency` is `1` below 16 recommended shards, or `16` at 16+ shards. Each concurrency bucket (`shardId % maxConcurrency`) may start **1 session every 5 seconds**.
+- Shard formula: `(BigInt(serverId) >> 22n) % BigInt(numShards)`.
+- Recommended count: `shards` from `GET /gateway/bot` (`max(1, ceil(servers / 250))`).
+- Session starts per 24 hours: `max(1000, 5 * recommendedShards)`.
+- Concurrency: `maxConcurrency` is `1` below 16 recommended shards, or `16` at 16+. Each `shardId % maxConcurrency` bucket can start 1 session every 5 seconds.
 
-<Danger title="Shard 0 receives all interactions & DMs">
+<Danger title="Shard 0 receives all interactions and DMs">
 
-Events addressed directly to the bot user — including **all `InteractionCreate` events across every server** and **all DM events** — are routed exclusively to **shard `0`**. Make sure shard `0` is always online and wired to your interaction handler, even for servers whose `ServerCreate` lives on another shard.
+Events targeted at the bot user, including **all `InteractionCreate` events across every server** and **all DM events**, are routed only to **shard `0`**. Keep shard `0` connected and attached to your interaction handler even for servers assigned to other shards.
 
 </Danger>
 
-## Error events & close codes
+## Error events and close codes
 
 ### `Error` event codes
 
-Before certain closes (or on malformed client frames), Fractura sends `{ "event": "Error", "data": { "code", "message", "errors?", "retryAfterMs?" } }`:
+Before some closes (or on bad client frames), Fractura sends `{ "event": "Error", "data": { "code", "message", "errors?", "retryAfterMs?" } }`:
 
-| `code` | Socket behavior | What your bot should do |
+| `code` | Socket behavior | Action |
 | --- | --- | --- |
 | `InvalidPayload` | Stays open | Fix the malformed JSON (`InvalidJson` in `errors`) or unsupported event name. |
-| `AlreadyIdentified` | Closes (no custom code) | Send `Identify` only once per WebSocket. |
-| `InvalidToken` | Closes (no custom code) | **Stop reconnecting.** Fix or rotate your bot token. |
-| `AccountSuspended` | Closes (no custom code) | **Stop reconnecting.** |
-| `VerificationRequired` | Closes (no custom code) | **Stop reconnecting.** |
-| `ConnectionLimit` | Closes with `4004` | Close duplicate connections before reconnecting. |
-| `ShardingRequired` | Closes with `4006` | Re-fetch `GET /gateway/bot` and connect with more shards. |
+| `AlreadyIdentified` | Closes (no custom code) | Send `Identify` once per socket. |
+| `InvalidToken` | Closes (no custom code) | Stop reconnecting and check or rotate the token. |
+| `AccountSuspended` | Closes (no custom code) | Stop reconnecting. |
+| `VerificationRequired` | Closes (no custom code) | Stop reconnecting. |
+| `ConnectionLimit` | Closes with `4004` | Close duplicate connections before retrying. |
+| `ShardingRequired` | Closes with `4006` | Re-fetch `GET /gateway/bot` and increase shards. |
 | `InvalidShard` | Closes with `4007` | Fix `[shardId, numShards]`. |
 | `SessionStartLimited` | Closes with `4002` | Wait `retryAfterMs`, then reconnect with a fresh `Identify`. |
 | `Busy` | Closes with `4002` | Wait `retryAfterMs`, then reconnect with a fresh `Identify`. |
 | `IdentifyFailed` | Closes with `4002` | Back off, then reconnect with a fresh `Identify`. |
 
-<Caution title="Track the last Error event before close">
+<Caution title="Record the last Error before close">
 
-Some fatal errors (`InvalidToken`, `AccountSuspended`, `VerificationRequired`) and transient closures (such as heartbeat timeout or exceeding the 64 KiB frame limit) close the socket **without a custom 4xxx code** (typically `1000` or `1006`). Always record the last `Error` event received on the socket so your reconnect loop knows whether to stop or resume.
+Fatal errors like `InvalidToken`, `AccountSuspended`, and `VerificationRequired` close the socket without a custom `4xxx` code (usually `1000` or `1006`), just like heartbeat timeouts or oversized frames. Track the last `Error` frame received on the socket so your reconnect loop can tell fatal closures from resumable ones.
 
 </Caution>
 
@@ -225,30 +225,28 @@ Some fatal errors (`InvalidToken`, `AccountSuspended`, `VerificationRequired`) a
 
 | Code | Name | Cause | Action |
 | --- | --- | --- | --- |
-| `4000` | `Reconnect` | Gateway restart/drain, or bot fell behind (>4 MiB queued or >64 backpressured sends). | Reconnect and resume. |
-| `4001` | `NoResume` | Token/session revoked, or this session was resumed on another socket. | **Do not resume.** Check token/duplicates before reconnecting. |
+| `4000` | `Reconnect` | Gateway restart, or bot fell behind (>4 MiB queued or >64 backpressured sends). | Reconnect and resume. |
+| `4001` | `NoResume` | Token or session revoked, or session resumed on another socket. | Do not resume. Check token and duplicate sockets. |
 | `4002` | `InvalidSession` | Session expired, >256 missed frames, or Identify failed (`Busy`/`SessionStartLimited`). | Clear `sessionId` and `seq`; wait `retryAfterMs` if given, then fresh `Identify`. |
 | `4003` | `RateLimited` | Exceeded 120 outbound frames in 60 seconds. | Back off, then reconnect and resume. |
-| `4004` | `ConnectionLimit` | Exceeded connection limit (`numShards + 10` per gateway instance). | **Stop retrying immediately** and close extra connections. |
-| `4005` | `IdentifyTimeout` | No `Identify` received within 10 seconds of connect. | Reconnect and send `Identify` on open. |
-| `4006` | `ShardingRequired` | Shard handles more than 500 servers. | **Stop** and re-shard using `GET /gateway/bot`. |
-| `4007` | `InvalidShard` | Invalid `shard` tuple. | **Stop** and fix shard configuration. |
+| `4004` | `ConnectionLimit` | Exceeded `numShards + 10` connections on one gateway instance. | Stop retrying and close extra sockets. |
+| `4005` | `IdentifyTimeout` | No `Identify` within 10 seconds of connect. | Reconnect and send `Identify` on open. |
+| `4006` | `ShardingRequired` | Over 500 servers on this shard. | Stop and re-shard using `GET /gateway/bot`. |
+| `4007` | `InvalidShard` | Invalid `shard` tuple. | Stop and fix shard config. |
 
 ## Limits
 
 | Limit | Value |
 | --- | --- |
-| Outbound frames from bot | **120 per 60 seconds** per socket (fixed window) |
-| Outbound frame size | **64 KiB** |
-| Identify timeout | **10 seconds** (checked every 10 seconds) |
-| Heartbeat timeout | **110 seconds** (checked every 10 seconds) |
-| Open connections | **`numShards + 10`** per gateway instance |
-| Servers per shard | **500** hard cap (250 recommended) |
-| Resume window / replay journal | **5 minutes** / **256 sequenced frames** |
+| Outbound frames from bot | 120 per 60 seconds per socket (fixed window) |
+| Outbound frame size | 64 KiB |
+| Identify deadline | 10 seconds (checked every 10 seconds) |
+| Heartbeat timeout | 110 seconds (checked every 10 seconds) |
+| Open connections | `numShards + 10` per gateway instance |
+| Servers per shard | 500 hard cap (250 recommended) |
+| Resume window / replay journal | 5 minutes / 256 sequenced frames |
 
-## Production gateway client example
-
-This client discovers the URL via `GET /gateway/bot`, tracks `seq`, heartbeats, resumes cleanly after disconnects, respects `retryAfterMs`, and stops on fatal errors:
+## Reconnecting client example
 
 <CodeGroup>
 
@@ -321,7 +319,7 @@ async function runGateway(onEvent, shard = [0, 1]) {
     }
 
     const delayMs = lastError?.retryAfterMs ?? (closeCode === 4003 ? 60_000 : 2_000);
-    await new Promise((r) => setTimeout(r, delayMs));
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
     gatewayUrl = await getGatewayUrl();
   }
 }
@@ -378,7 +376,7 @@ async def run_gateway(on_event, shard=(0, 1)):
                         break
                     payload = json.loads(message.data)
                     event, data = payload["event"], payload["data"]
-                    if "seq" in payload and payload["seq"] is not None:
+                    if payload.get("seq") is not None:
                         last_seq = payload["seq"]
 
                     if event in ("Ready", "Resumed"):
@@ -419,4 +417,4 @@ asyncio.run(run_gateway(on_event))
 
 </CodeGroup>
 
-Next, read [Gateway events](/docs/events) for every event payload and scope visibility rule.
+See [Gateway events](/docs/events) for event payloads and scope visibility rules.

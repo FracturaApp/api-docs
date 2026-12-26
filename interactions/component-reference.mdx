@@ -1,11 +1,11 @@
 ---
 title: Component reference
-description: Complete field schemas, enum values, defaults, and nesting rules for every Fractura component type.
+description: Field schemas, enum values, defaults, and nesting rules for every Fractura component type.
 keywords: [component reference, types, ActionRow, Button, Select, MentionableSelect, Thumbnail, Overflow, TextInput, FileGallery, Author, Label, visibleWhen]
 order: 25
 ---
 
-Every component has a numeric `type` and an optional unique integer `id` (`≥0`, assigned automatically if omitted). Unknown keys on any component are silently stripped by the API.
+Every component has a numeric `type` and an optional unique integer `id` (`>=0`, assigned automatically if omitted). Unknown fields on any component are silently stripped.
 
 ## Component types
 
@@ -47,21 +47,21 @@ Every component has a numeric `type` and an optional unique integer `id` (`≥0`
 | `39` | [FileGallery](#filegallery) | Yes | Yes | No |
 | `40` | [Author](#author) | Yes | No | No |
 
-<Accordion title="Parent-to-child placement matrix" badge="Validation rules">
+<Accordion title="Parent-to-child placement rules">
 
-| Container / Parent | Allowed child component types |
+| Parent | Allowed child types |
 | --- | --- |
-| **Message root** | `1`, `9`, `10`, `12`, `13`, `14`, `17`, `25`, `28`, `29`, `30`, `39`, `40` |
-| **Modal root** (1–10 items) | `1`, `10`, `13`, `18`, `28`, `29`, `30`, `36`, `39` |
+| Message root | `1`, `9`, `10`, `12`, `13`, `14`, `17`, `25`, `28`, `29`, `30`, `39`, `40` |
+| Modal root (1-10 items) | `1`, `10`, `13`, `18`, `28`, `29`, `30`, `36`, `39` |
 | `Container` (`17`) | Same as Message root, minus `17` |
-| `ActionRow` (`1`) in Message | 1–10 of `2`, `3`, `5`, `6`, `7`, `8` |
-| `ActionRow` (`1`) in Modal / Form | 1–10 `Button` (`2`) |
-| `Section` (`9`) | `components`: 1–3 `TextDisplay` (`10`); `accessory`: `2`, `11`, `13`, or `31` |
-| `Collapsible` (`30`) | ≥1 of `10`, `12`, `13`, `14`, `28`, `39` (in both messages and modals) |
-| `FileGallery` (`39`) | 1–10 `File` (`13`) |
-| `Form` (`25`) | ≥2 of `1`, `10`, `14`, `18`, `36`; ≥1 `Label` or `FieldGroup`; exactly 1 submit button |
-| `FieldGroup` (`36`) | 1–9 `Label` (`18`) |
-| `Label` (`18`) in Modal | One of `3`–`8`, `19`, `21`–`24`, `32`–`35`, `37`, `38` |
+| `ActionRow` (`1`) in Message | 1-10 of `2`, `3`, `5`, `6`, `7`, `8` |
+| `ActionRow` (`1`) in Modal / Form | 1-10 `Button` (`2`) |
+| `Section` (`9`) | `components`: 1-3 `TextDisplay` (`10`); `accessory`: `2`, `11`, `13`, or `31` |
+| `Collapsible` (`30`) | `>=1` of `10`, `12`, `13`, `14`, `28`, `39` (in both messages and modals) |
+| `FileGallery` (`39`) | 1-10 `File` (`13`) |
+| `Form` (`25`) | `>=2` of `1`, `10`, `14`, `18`, `36`; `>=1` `Label` or `FieldGroup`; exactly 1 submit button |
+| `FieldGroup` (`36`) | 1-9 `Label` (`18`) |
+| `Label` (`18`) in Modal | One of `3`-`8`, `19`, `21`-`24`, `32`-`35`, `37`, `38` |
 | `Label` (`18`) in Form | Same as Modal `Label`, minus `19` (`FileUpload`) and `21` (`RadioGroup`) |
 
 </Accordion>
@@ -70,12 +70,12 @@ Every component has a numeric `type` and an optional unique integer `id` (`≥0`
 
 ### Emoji
 
-Used by `Button`, `StringSelect` options, and `Overflow` options. To use a custom emoji, the bot must be a member of the emoji's server.
+Used by `Button`, `StringSelect` options, and `Overflow` options. For a custom emoji, the bot must be a member of that emoji's server.
 
 | Field | Type | Description |
 | --- | --- | --- |
 | `id?` | `?snowflake` | Custom emoji ID. Omit or set `null` for a Unicode emoji. |
-| `name` | `string` | Custom emoji name, or a single Unicode emoji when `id` is absent (1–64 chars). |
+| `name` | `string` | Custom emoji name, or a single Unicode emoji when `id` is absent (1-64 chars). |
 | `animated?` | `boolean` | `true` for an animated custom emoji. |
 
 ### Option
@@ -84,9 +84,9 @@ Used by `StringSelect`, `RadioGroup`, and `CheckboxGroup`.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `label` | `string` | Display text (1–80 chars). |
-| `value` | `string` | Value returned on selection (1–100 chars). Must be unique within the component. |
-| `description?` | `string` | Secondary text (≤150 chars). |
+| `label` | `string` | Display text (1-80 chars). |
+| `value` | `string` | Returned on selection (1-100 chars). Must be unique within the component. |
+| `description?` | `string` | Secondary text (`<=150` chars). |
 | `emoji?` | `Emoji` | `StringSelect` only. |
 | `default?` | `boolean` | Preselects this option. `RadioGroup` allows at most one default. |
 
@@ -98,7 +98,7 @@ Type `1`. Horizontal row of **1 to 10** controls. In a message, holds buttons an
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `components` | `Component[]` | 1–10 child controls. |
+| `components` | `Component[]` | 1-10 child controls. |
 
 ### Button
 
@@ -107,14 +107,14 @@ Type `2`.
 | Field | Type | Description |
 | --- | --- | --- |
 | `style` | `integer` | `1` Standard or `2` Link. |
-| `label` | `string` | Button text (1–80 chars). |
-| `customId?` | `string` | 1–100 chars. Required for Standard (`1`), forbidden for Link (`2`). |
-| `url?` | `string` | `http://` or `https://` URL (≤512 chars). Required for Link (`2`), forbidden for Standard (`1`). |
-| `color?` | `integer` | Background color as RGB integer (`0`–`16777215`). Standard only. |
+| `label` | `string` | Button text (1-80 chars). |
+| `customId?` | `string` | 1-100 chars. Required for Standard (`1`), forbidden for Link (`2`). |
+| `url?` | `string` | `http://` or `https://` URL (`<=512` chars). Required for Link (`2`), forbidden for Standard (`1`). |
+| `color?` | `integer` | RGB background color (`0`-`16777215`). Standard only. |
 | `emoji?` | `Emoji` | Leading emoji. |
-| `disabled?` | `boolean` | Disables interaction when `true`. |
+| `disabled?` | `boolean` | Disables clicks when `true`. |
 | `submit?` | `boolean` | Marks the submit button of an inline [Form](#form). Rejected in modals. |
-| `tooltip?` | `string` | Hover tooltip (≤150 chars). |
+| `tooltip?` | `string` | Hover tooltip (`<=150` chars). |
 
 ### StringSelect
 
@@ -122,14 +122,14 @@ Type `3`.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `customId` | `string` | 1–100 chars. |
-| `options` | `Option[]` | 1–25 options. |
-| `placeholder?` | `string` | Placeholder text (≤150 chars). |
-| `minValues?` | `integer` | 0–25 (default `1`). Must be `≤ maxValues`. |
-| `maxValues?` | `integer` | 1–25 (default `1`). |
+| `customId` | `string` | 1-100 chars. |
+| `options` | `Option[]` | 1-25 options. |
+| `placeholder?` | `string` | Placeholder text (`<=150` chars). |
+| `minValues?` | `integer` | 0-25 (default `1`). Must be `<= maxValues`. |
+| `maxValues?` | `integer` | 1-25 (default `1`). |
 | `disabled?` | `boolean` | Disables changes when `true`. |
-| `required?` | `boolean` | Required when used inside a modal or form. |
-| `searchable?` | `boolean` | Adds an inline search filter when `true`. |
+| `required?` | `boolean` | Required inside a modal or form. |
+| `searchable?` | `boolean` | Adds an inline search box when `true`. |
 
 ### UserSelect, RoleSelect, MentionableSelect, ChannelSelect
 
@@ -137,44 +137,44 @@ Types `5` (`UserSelect`), `6` (`RoleSelect`), `7` (`MentionableSelect`), and `8`
 
 | Field | Type | Applies to | Description |
 | --- | --- | --- | --- |
-| `customId` | `string` | All | 1–100 chars. |
-| `placeholder?` | `string` | All | Placeholder text (≤150 chars). |
-| `minValues?` | `integer` | All | 0–25 (default `1`). Must be `≤ maxValues`. |
-| `maxValues?` | `integer` | All | 1–25 (default `1`). |
+| `customId` | `string` | All | 1-100 chars. |
+| `placeholder?` | `string` | All | Placeholder text (`<=150` chars). |
+| `minValues?` | `integer` | All | 0-25 (default `1`). Must be `<= maxValues`. |
+| `maxValues?` | `integer` | All | 1-25 (default `1`). |
 | `defaultValues?` | `snowflake[]` | All | Up to 25 preselected IDs. |
 | `disabled?` | `boolean` | All | Disables changes when `true`. |
-| `required?` | `boolean` | All | Required when used inside a modal or form. |
+| `required?` | `boolean` | All | Required inside a modal or form. |
 | `kind?` | `integer` | `5` | `1` All users, `2` Humans only, `3` Bots only. |
-| `allowedUsers?` | `snowflake[]` | `5`, `7` | 1–100 user IDs permitted for selection. |
-| `allowedRoles?` | `snowflake[]` | `6`, `7` | 1–100 role IDs permitted for selection. |
-| `channelTypes?` | `integer[]` | `8` | ≥1 [channel types](/docs/channels#channel-types) to show. |
-| `allowedChannels?` | `snowflake[]` | `8` | 1–100 channel IDs permitted for selection. |
+| `allowedUsers?` | `snowflake[]` | `5`, `7` | 1-100 selectable user IDs. |
+| `allowedRoles?` | `snowflake[]` | `6`, `7` | 1-100 selectable role IDs. |
+| `channelTypes?` | `integer[]` | `8` | `>=1` [channel types](/docs/channels#channel-types) to show. |
+| `allowedChannels?` | `snowflake[]` | `8` | 1-100 selectable channel IDs. |
 
-On `MentionableSelect` (`7`), `allowedUsers` and `allowedRoles` each restrict only their own kind, and selected IDs arrive mixed in `values` without a kind marker.
+On `MentionableSelect` (`7`), `allowedUsers` and `allowedRoles` each restrict only their own kind, and selected IDs arrive mixed in `values` with no kind marker.
 
 ### Overflow
 
-Type `31`. Compact action menu placed exclusively in a [`Section`](#section) `accessory`. Selected item value arrives in `componentData.values[0]`.
+Type `31`. Compact action menu allowed only as a [`Section`](#section) `accessory`. The chosen option's value arrives in `componentData.values[0]`.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `customId` | `string` | 1–100 chars. |
-| `options` | `OverflowOption[]` | 1–10 items at the root (and 1–10 per nested level, up to **5 levels**). |
+| `customId` | `string` | 1-100 chars. |
+| `options` | `OverflowOption[]` | 1-10 items per level, up to **5 levels** deep. |
 | `disabled?` | `boolean` | Disables clicks when `true`. |
-| `tooltip?` | `string` | Hover tooltip (1–150 chars). |
+| `tooltip?` | `string` | Hover tooltip (1-150 chars). |
 
 #### Overflow option fields
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `label` | `string` | Display text (1–80 chars). |
-| `value?` | `string` | Leaf action value (1–100 chars, unique across the entire menu). Provide either `value` or `options`, never both. |
-| `options?` | `OverflowOption[]` | Nested submenu (1–10 items). Cannot be combined with `value` or `destructive`. |
+| `label` | `string` | Display text (1-80 chars). |
+| `value?` | `string` | Leaf value (1-100 chars, unique across the menu). Provide either `value` or `options`, never both. |
+| `options?` | `OverflowOption[]` | Nested submenu (1-10 items). Cannot be combined with `value` or `destructive`. |
 | `emoji?` | `Emoji` | Optional icon for this option. |
 | `emojiPosition?` | `string` | `"start"` (default) or `"end"`. |
-| `destructive?` | `boolean` | Highlights a leaf option in red. Forbidden on parent submenu items. |
+| `destructive?` | `boolean` | Highlights a leaf option in red. Forbidden on parent items. |
 
-## Layout & media
+## Layout and media
 
 ### TextDisplay
 
@@ -182,25 +182,25 @@ Type `10`.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `content` | `string` | 1–4,000 characters of [Markdown](/docs/markdown). |
+| `content` | `string` | 1-4,000 characters of [Markdown](/docs/markdown). |
 
 ### Section
 
-Type `9`. Message-only horizontal layout pairing text with an optional right-side accessory.
+Type `9`. Message-only horizontal layout pairing text with a side accessory.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `components` | `TextDisplay[]` | 1–3 `TextDisplay` components. |
+| `components` | `TextDisplay[]` | 1-3 `TextDisplay` components. |
 | `accessory?` | `Component` | One `Button` (`2`), `Thumbnail` (`11`), `File` (`13`), or `Overflow` (`31`). |
 
 ### Thumbnail
 
-Type `11`. Compact image displayed as a [`Section`](#section) accessory.
+Type `11`. Side image used as a [`Section`](#section) accessory.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `url` | `string` | Image URL (≤2,048 chars). |
-| `description?` | `string` | Alt text (≤80 chars). |
+| `url` | `string` | Image URL (`<=2,048` chars). |
+| `description?` | `string` | Alt text (`<=80` chars). |
 | `spoiler?` | `boolean` | Blurs the thumbnail until clicked. |
 
 ### Separator
@@ -218,8 +218,8 @@ Type `17`. Message-only grouped card.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `components` | `Component[]` | ≥1 message component (cannot nest another `Container`). |
-| `accentColor?` | `?integer` | RGB integer (`0`–`16777215`). |
+| `components` | `Component[]` | `>=1` message component (cannot nest another `Container`). |
+| `accentColor?` | `?integer` | RGB integer (`0`-`16777215`). |
 
 ### Collapsible
 
@@ -227,9 +227,9 @@ Type `30`. Allowed in messages and modals.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `label` | `string` | Toggle header text (1–80 chars). |
-| `components` | `Component[]` | ≥1 of `TextDisplay`, `MediaGallery`, `File`, `Separator`, `FieldsGrid`, or `FileGallery`. |
-| `defaultOpen?` | `boolean` | Expanded initially when `true`. |
+| `label` | `string` | Header text (1-80 chars). |
+| `components` | `Component[]` | `>=1` of `TextDisplay`, `MediaGallery`, `File`, `Separator`, `FieldsGrid`, or `FileGallery`. |
+| `defaultOpen?` | `boolean` | Starts expanded when `true`. |
 
 ### FieldsGrid
 
@@ -237,7 +237,7 @@ Type `28`. Allowed in messages and modals.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `fields` | `object[]` | 1–10 items with `name` (1–80 chars) and `value` (1–500 chars of Markdown). |
+| `fields` | `object[]` | 1-10 items with `name` (1-80 chars) and `value` (1-500 chars of Markdown). |
 | `columns?` | `integer` | `1` or `2` (default `2`). |
 
 ### Progress
@@ -246,10 +246,10 @@ Type `29`. Allowed in messages and modals.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `value` | `integer` | `0`–`100`. |
-| `label?` | `string` | Caption above the bar (1–80 chars). |
-| `color?` | `integer` | Bar color as RGB integer (`0`–`16777215`). |
-| `showValue?` | `boolean` | Displays the numeric percentage when `true`. |
+| `value` | `integer` | `0`-`100`. |
+| `label?` | `string` | Caption above the bar (1-80 chars). |
+| `color?` | `integer` | RGB integer (`0`-`16777215`). |
+| `showValue?` | `boolean` | Shows the percentage when `true`. |
 
 ### Author
 
@@ -257,10 +257,10 @@ Type `40`. Message-only attribution header.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `name` | `string` | Display name (1–80 chars). |
-| `url?` | `string` | Clickable link URL (≤2,048 chars). |
-| `imageUrl?` | `string` | Avatar image URL (≤2,048 chars). |
-| `userId?` | `snowflake` | Links to a Fractura user — clients that know the user display their live display name and avatar. |
+| `name` | `string` | Display name (1-80 chars). |
+| `url?` | `string` | Link URL (`<=2,048` chars). |
+| `imageUrl?` | `string` | Avatar URL (`<=2,048` chars). |
+| `userId?` | `snowflake` | Links to a Fractura user so clients show their current display name and avatar. |
 
 ### MediaGallery
 
@@ -268,7 +268,7 @@ Type `12`. Allowed in messages and inside a modal `Collapsible`.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `items` | `MediaItem[]` | 1–10 items with `url` (≤2,048 chars), `alt?` (≤80 chars), `width?`, `height?`. |
+| `items` | `MediaItem[]` | 1-10 items with `url` (`<=2,048` chars), `alt?` (`<=80` chars), `width?`, `height?`. |
 
 ### File
 
@@ -277,10 +277,10 @@ Type `13`. Renders an [attachment](/docs/attachments) uploaded to the same chann
 | Field | Type | Description |
 | --- | --- | --- |
 | `attachmentId` | `snowflake` | Uploaded attachment ID. |
-| `width?` | `integer` | Display width in pixels (`64`–`640`). |
-| `radius?` | `integer` | Corner radius in pixels (`0`–`32`). |
+| `width?` | `integer` | Width in pixels (`64`-`640`). |
+| `radius?` | `integer` | Corner radius in pixels (`0`-`32`). |
 | `align?` | `integer` | `1` Left, `2` Center, or `3` Right. |
-| `compact?` | `boolean` | Compact file card when `true`. |
+| `compact?` | `boolean` | Compact card style when `true`. |
 
 ### FileGallery
 
@@ -288,30 +288,30 @@ Type `39`. Allowed in messages and modals.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `components` | `File[]` | 1–10 `File` components. |
+| `components` | `File[]` | 1-10 `File` components. |
 
-## Inputs & forms
+## Inputs and forms
 
 ### Label
 
-Type `18`. Wraps a single input inside a modal or inline form.
+Type `18`. Wraps one input inside a modal or inline form.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `label` | `string` | Field title (1–80 chars). |
-| `description?` | `string` | Helper text (≤150 chars). |
+| `label` | `string` | Field label (1-80 chars). |
+| `description?` | `string` | Helper text (`<=150` chars). |
 | `component` | `Component` | One input component. |
-| `visibleWhen?` | `object` | Conditional visibility rule: `{ customId }` plus **exactly one** of `equals` (`string`), `in` (`string[]`, 1–25 items), or `checked` (`boolean`). Hidden inputs are omitted on submit. |
+| `visibleWhen?` | `object` | `{ customId }` plus **one** of `equals` (`string`), `in` (`string[]`, 1-25 items), or `checked` (`boolean`). Hidden inputs are omitted on submit. |
 
 ### FieldGroup
 
-Type `36`. Groups **1 to 9** `Label` components into columns inside a modal or form.
+Type `36`. Groups **1 to 9** `Label` components in columns inside a modal or form.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `components` | `Label[]` | 1–9 `Label` components. |
-| `label?` | `string` | Group heading (1–80 chars). |
-| `description?` | `string` | Group helper text (≤150 chars). |
+| `components` | `Label[]` | 1-9 `Label` components. |
+| `label?` | `string` | Group heading (1-80 chars). |
+| `description?` | `string` | Helper text (`<=150` chars). |
 | `columns?` | `integer` | `1`, `2`, or `3` (default `2`). |
 
 ### TextInput
@@ -320,20 +320,20 @@ Type `4`.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `customId` | `string` | 1–100 chars. |
+| `customId` | `string` | 1-100 chars. |
 | `style` | `integer` | `1` Short (single line) or `2` Paragraph (multi-line). |
-| `placeholder?` | `string` | ≤150 chars. |
-| `value?` | `string` | Initial text (≤4,000 chars). |
-| `minLength?` | `integer` | `0`–`4000`. |
-| `maxLength?` | `integer` | `1`–`4000`. |
+| `placeholder?` | `string` | `<=150` chars. |
+| `value?` | `string` | Initial text (`<=4,000` chars). |
+| `minLength?` | `integer` | `0`-`4000`. |
+| `maxLength?` | `integer` | `1`-`4000`. |
 | `required?` | `boolean` | Marks the field required. |
-| `slate?` | `boolean` | Enables a rich Markdown editor. Allowed only when `style` is `2` (Paragraph). |
-| `pattern?` | `string` | Client-side full-match regex (≤200 chars). **Not enforced server-side** — validate in your bot too. |
-| `patternError?` | `string` | Custom error message for `pattern` (≤150 chars). |
+| `slate?` | `boolean` | Enables a Markdown editor. Allowed only when `style` is `2` (Paragraph). |
+| `pattern?` | `string` | Client-side full-match regex (`<=200` chars). Not checked server-side, so validate in your bot too. |
+| `patternError?` | `string` | Error text for `pattern` (`<=150` chars). |
 
 <Caution title="Safe regex rules for pattern">
 
-To prevent catastrophic backtracking, Fractura rejects unsafe patterns containing lookarounds (`(?=...)`), backreferences (`\1`), quantified groups (`(ab)+`), quantified dots (`.*`), more than one unbounded quantifier (`+` / `*`), or more than 8 variable quantifiers. Fixed-shape patterns like `^\d{3}-\d{4}$` are accepted.
+Patterns containing lookarounds (`(?=...)`), backreferences (`\1`), quantified groups (`(ab)+`), quantified dots (`.*`), more than one unbounded quantifier (`+` or `*`), or more than 8 variable quantifiers are rejected. Fixed-shape patterns like `^\d{3}-\d{4}$` are accepted.
 
 </Caution>
 
@@ -343,11 +343,11 @@ Type `32`.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `customId` | `string` | 1–100 chars. |
+| `customId` | `string` | 1-100 chars. |
 | `value?` | `number` | Initial value. |
-| `minValue?`, `maxValue?` | `number` | Inclusive numeric bounds. |
-| `step?` | `number` | Increment step (`>0`, default `1`). |
-| `placeholder?` | `string` | ≤150 chars. |
+| `minValue?`, `maxValue?` | `number` | Inclusive bounds. |
+| `step?` | `number` | Step size (`>0`, default `1`). |
+| `placeholder?` | `string` | `<=150` chars. |
 | `required?` | `boolean` | Marks the field required. |
 
 ### Slider
@@ -356,12 +356,12 @@ Type `33`.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `customId` | `string` | 1–100 chars. |
+| `customId` | `string` | 1-100 chars. |
 | `minValue` | `number` | Minimum value (must be `< maxValue`). |
 | `maxValue` | `number` | Maximum value. |
-| `step?` | `number` | Increment step (`>0`, default `1`). |
+| `step?` | `number` | Step size (`>0`, default `1`). |
 | `value?` | `number` | Initial value (default `minValue`). |
-| `unit?` | `string` | Suffix shown after the value (≤10 chars, e.g. `"%"` or `"ms"`). |
+| `unit?` | `string` | Unit suffix (`<=10` chars, for example `"%"` or `"ms"`). |
 
 ### Rating
 
@@ -369,8 +369,8 @@ Type `34`.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `customId` | `string` | 1–100 chars. |
-| `scale?` | `integer` | `2`–`10` (default `5`). |
+| `customId` | `string` | 1-100 chars. |
+| `scale?` | `integer` | `2`-`10` (default `5`). |
 | `value?` | `integer` | Initial rating. |
 | `required?` | `boolean` | Marks the field required. |
 
@@ -380,32 +380,32 @@ Type `23`.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `customId` | `string` | 1–100 chars. |
-| `label?` | `string` | Inline label beside the box (≤150 chars). |
+| `customId` | `string` | 1-100 chars. |
+| `label?` | `string` | Inline label beside the checkbox (`<=150` chars). |
 | `defaultChecked?` | `boolean` | Checked initially when `true`. |
 | `required?` | `boolean` | Requires the user to check the box. |
 
 ### RadioGroup and CheckboxGroup
 
-Types `21` (`RadioGroup`, **modal-only**) and `22` (`CheckboxGroup`, modal or form).
+Types `21` (`RadioGroup`, modal-only) and `22` (`CheckboxGroup`, modal or form).
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `customId` | `string` | 1–100 chars. |
-| `options` | `Option[]` | 1–25 options. `RadioGroup` allows at most one `default: true`. |
+| `customId` | `string` | 1-100 chars. |
+| `options` | `Option[]` | 1-25 options. `RadioGroup` allows at most one `default: true`. |
 | `minValues?`, `maxValues?` | `integer` | `CheckboxGroup` only. |
 | `required?` | `boolean` | Marks selection required. |
 | `layout?` | `integer` | `1` List, `2` Cards, or `3` Grid. |
 
 ### DatePicker
 
-Type `24`. Dates use ISO format `YYYY-MM-DD`.
+Type `24`. Dates use `YYYY-MM-DD`.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `customId` | `string` | 1–100 chars. |
+| `customId` | `string` | 1-100 chars. |
 | `value?`, `minDate?`, `maxDate?` | `string` | `YYYY-MM-DD`. |
-| `placeholder?` | `string` | ≤150 chars. |
+| `placeholder?` | `string` | `<=150` chars. |
 | `required?` | `boolean` | Marks a date required. |
 
 ### TimePicker
@@ -414,23 +414,23 @@ Type `35`. Times use 24-hour `HH:MM`.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `customId` | `string` | 1–100 chars. |
+| `customId` | `string` | 1-100 chars. |
 | `value?`, `minTime?`, `maxTime?` | `string` | `HH:MM`. |
 | `minuteStep?` | `integer` | `1`, `5`, `10`, `15` (default), `30`, or `60`. |
-| `placeholder?` | `string` | ≤150 chars. |
+| `placeholder?` | `string` | `<=150` chars. |
 | `required?` | `boolean` | Marks a time required. |
 
 ### StringListInput
 
-Type `37`. Tag/chip list input for entering multiple short strings.
+Type `37`. List input for entering multiple short strings.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `customId` | `string` | 1–100 chars. |
-| `values?` | `string[]` | Up to 25 unique initial values (1–100 chars each). |
-| `minValues?`, `maxValues?` | `integer` | `0`–`25` / `1`–`25`. |
-| `minLength?`, `maxLength?` | `integer` | Per-item length (`1`–`100`). |
-| `placeholder?` | `string` | ≤150 chars. |
+| `customId` | `string` | 1-100 chars. |
+| `values?` | `string[]` | Up to 25 unique initial values (1-100 chars each). |
+| `minValues?`, `maxValues?` | `integer` | `0`-`25` / `1`-`25`. |
+| `minLength?`, `maxLength?` | `integer` | Per-item length (`1`-`100`). |
+| `placeholder?` | `string` | `<=150` chars. |
 | `required?` | `boolean` | Marks at least one entry required. |
 
 ### ColorPicker
@@ -439,27 +439,27 @@ Type `38`.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `customId` | `string` | 1–100 chars. |
-| `value?` | `integer` | Initial RGB integer (`0`–`16777215`). |
+| `customId` | `string` | 1-100 chars. |
+| `value?` | `integer` | Initial RGB integer (`0`-`16777215`). |
 | `required?` | `boolean` | Marks a color required. |
 
 ### FileUpload
 
-Type `19`. **Modal-only.** Submitted attachment IDs arrive in `values`, and file metadata arrives in `interaction.attachments`.
+Type `19`. Modal-only. Submitted attachment IDs arrive in `values`, and file metadata arrives in `interaction.attachments`.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `customId` | `string` | 1–100 chars. |
-| `minValues?` | `integer` | `0`–`10`. |
-| `maxValues?` | `integer` | `1`–`10` (default `1`). |
-| `accept?` | `string[]` | 1–10 MIME patterns (1–128 chars each): exact MIME types like `"application/pdf"` or wildcards like `"image/*"`. File extensions like `".png"` are not matched. |
+| `customId` | `string` | 1-100 chars. |
+| `minValues?` | `integer` | `0`-`10`. |
+| `maxValues?` | `integer` | `1`-`10` (default `1`). |
+| `accept?` | `string[]` | 1-10 MIME patterns (1-128 chars each): exact MIME types like `"application/pdf"` or wildcards like `"image/*"`. File extensions like `".png"` do not match. |
 | `required?` | `boolean` | Marks at least one file required. |
 
 ### Form
 
-Type `25`. Message-only inline form container.
+Type `25`. Message-only inline form.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `customId` | `string` | 1–100 chars. |
-| `components` | `Component[]` | ≥2 children (`Label`, `FieldGroup`, `TextDisplay`, `Separator`, or `ActionRow` with buttons). Must contain ≥1 input and exactly 1 button with `"submit": true`. |
+| `customId` | `string` | 1-100 chars. |
+| `components` | `Component[]` | `>=2` children (`Label`, `FieldGroup`, `TextDisplay`, `Separator`, or `ActionRow` with buttons). Must contain `>=1` input and exactly 1 button with `"submit": true`. |

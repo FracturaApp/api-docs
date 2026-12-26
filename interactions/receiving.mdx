@@ -1,43 +1,43 @@
 ---
 title: Receive interactions
-description: Handle InteractionCreate events from slash commands, components, forms, modals, and autocomplete.
+description: Handle InteractionCreate events for slash commands, message components, forms, modals, and autocomplete.
 keywords: [interactions, InteractionCreate, commandData, componentData, modalData, formData, deadline]
 order: 21
 ---
 
-An **interaction** is created whenever a user runs a slash command, clicks a button, picks from a select menu, submits an inline form, types into an autocomplete option, or submits/cancels a modal.
+An interaction fires whenever a user runs a slash command, clicks a button, picks from a select, submits an inline form, types in an autocomplete option, or submits or closes a modal.
 
-Fractura delivers interactions exclusively over the WebSocket [gateway](/docs/connecting) as `InteractionCreate` events (`data: { interaction }`). There is no HTTP webhook endpoint for receiving interactions — your bot must maintain an active gateway connection.
+Interactions are delivered only over the WebSocket [gateway](/docs/connecting) as `InteractionCreate` events (`data: { interaction }`). There is no HTTP webhook endpoint for receiving interactions, so your bot needs an active gateway connection.
 
-<Caution title="Deadlines & sharding">
+<Caution title="Deadlines and sharding">
 
-- Respond within **8 seconds** of `createdAt` (or **3 seconds** for autocomplete). If your bot is offline or misses the deadline, the user sees an error.
-- If your bot runs multiple shards, **only shard `0` receives `InteractionCreate` events** for all servers. Read [Sharding](/docs/connecting#sharding).
+- Send a callback within **8 seconds** of `createdAt` (or **3 seconds** for autocomplete). If your bot is offline or misses the deadline, the user gets an error.
+- On sharded bots, **only shard `0`** receives `InteractionCreate` events for all servers. See [Sharding](/docs/connecting#sharding).
 
 </Caution>
 
 ## Interaction types
 
-| Type | Name | Triggered when | Required scope |
+| Type | Name | Trigger | Required scope |
 | --- | --- | --- | --- |
-| `2` | `ApplicationCommand` | A user runs a slash command. | `commands` |
-| `3` | `MessageComponent` | A user clicks a button, overflow item, or select on a message. | Active install (no extra scope) |
-| `4` | `Autocomplete` | A user types into an autocomplete command option. | `commands` |
-| `5` | `ModalSubmit` | A user submits a modal dialog. | Active install |
-| `6` | `ModalCancel` | A user dismisses a modal dialog. **Do not send a callback.** | Active install |
-| `7` | `FormSubmit` | A user submits an inline [form](/docs/components#forms) inside a message. | Active install |
-| `8` | `ModalComponent` | A user clicks a standard button inside an open modal. | Active install |
+| `2` | `ApplicationCommand` | User runs a slash command. | `commands` |
+| `3` | `MessageComponent` | User clicks a button, overflow item, or select on a message. | Active install |
+| `4` | `Autocomplete` | User types in an autocomplete command option. | `commands` |
+| `5` | `ModalSubmit` | User submits a modal. | Active install |
+| `6` | `ModalCancel` | User closes a modal. Do not send a callback. | Active install |
+| `7` | `FormSubmit` | User submits an inline [form](/docs/components#forms) in a message. | Active install |
+| `8` | `ModalComponent` | User clicks a button inside an open modal. | Active install |
 
-Interactions occur in server channels where the user has **View Channels** and **Send Messages** (evaluated on the parent channel for threads). On an [ephemeral message](/docs/responding#ephemeral-messages), only the recipient can interact with its components.
+Interactions happen in server channels where the user has **View Channels** and **Send Messages** (checked on the parent channel for threads). On an [ephemeral message](/docs/responding#ephemeral-messages), only the recipient can interact with components.
 
 ## Interaction object
 
 <Fields title="Interaction fields">
   <Field name="id" type="snowflake" required>
-    Unique interaction ID. Pass this in `POST /interactions/:interactionId/callback`.
+    Interaction ID. Pass this in `POST /interactions/:interactionId/callback`.
   </Field>
   <Field name="type" type="integer" required>
-    Interaction type (`2`–`8`).
+    Interaction type (`2`-`8`).
   </Field>
   <Field name="applicationId" type="snowflake" required>
     Your Application ID.
@@ -49,7 +49,7 @@ Interactions occur in server channels where the user has **View Channels** and *
     Channel or thread where the interaction occurred.
   </Field>
   <Field name="user" type="User" required>
-    The user who triggered the interaction (`id`, `displayName`, `avatarHash`, `flags`, `privateFlags`).
+    User who triggered the interaction (`id`, `displayName`, `avatarHash`, `flags`, `privateFlags`).
   </Field>
   <Field name="message" type="Message" optional>
     Present on types `3` (`MessageComponent`) and `7` (`FormSubmit`). The message containing the component.
@@ -67,7 +67,7 @@ Interactions occur in server channels where the user has **View Channels** and *
     Present on type `7` (`FormSubmit`).
   </Field>
   <Field name="attachments" type="Record<snowflake, Attachment>" optional>
-    Present on types `2` and `5` when the user attached files via an `Attachment` command option or a `FileUpload` modal input. Keyed by attachment ID.
+    Present on types `2` and `5` when files were supplied through an `Attachment` option or a `FileUpload` input. Keyed by attachment ID.
   </Field>
   <Field name="createdAt" type="string" required>
     ISO 8601 timestamp when the interaction was created.
@@ -76,11 +76,11 @@ Interactions occur in server channels where the user has **View Channels** and *
 
 <Note>
 
-Interactions do **not** include a `member` object, precomputed user permissions, or resolved user/role/channel objects. Every entity option or select value is a raw snowflake ID — fetch details via the resource endpoints (such as [`GET /servers/:serverId/members/:userId`](/docs/members#get-a-member)) or your gateway cache.
+Interactions do not include a `member` object, precomputed permissions, or resolved user/role/channel objects. Entity options and selects carry raw snowflake IDs; look up details with [`GET /servers/:serverId/members/:userId`](/docs/members#get-a-member) or from your gateway cache.
 
 </Note>
 
-<Accordion title="Example InteractionCreate frame (slash command)" badge="JSON">
+<Accordion title="Example InteractionCreate frame" badge="JSON">
 
 ```json
 {
@@ -95,14 +95,14 @@ Interactions do **not** include a `member` object, precomputed user permissions,
       "channelId": "1270000000000000005",
       "user": {
         "id": "1260000000000000000",
-        "displayName": "Ada",
+        "displayName": "Sam",
         "avatarHash": null,
         "flags": "0",
         "privateFlags": "0"
       },
       "commandData": {
         "commandId": "1290000000000000000",
-        "name": "ping",
+        "name": "deploy",
         "options": []
       },
       "createdAt": "2026-10-02T12:00:00.000Z"
@@ -119,13 +119,13 @@ Interactions do **not** include a `member` object, precomputed user permissions,
 
 <Fields title="commandData">
   <Field name="commandId" type="snowflake" required>
-    ID of the invoked command.
+    Invoked command ID.
   </Field>
   <Field name="name" type="string" required>
     Command name.
   </Field>
   <Field name="options" type="CommandOptionValue[]" required>
-    Submitted options. Each entry has `type`, `name`, and one of `value` (scalar), `values` (variadic array), or `options` (nested subcommand/group). On `Autocomplete` (`4`), the active option has `focused: true`.
+    Submitted options. Each item has `type`, `name`, and one of `value` (scalar), `values` (variadic array), or `options` (nested subcommand or group). On `Autocomplete` (`4`), the active option has `focused: true`.
   </Field>
 </Fields>
 
@@ -136,9 +136,9 @@ Interactions do **not** include a `member` object, precomputed user permissions,
     The [component type](/docs/component-reference) interacted with.
   </Field>
   <Field name="customId" type="string" required>
-    The `customId` you assigned to the button, select, or overflow menu.
+    The `customId` of the button, select, or overflow menu.
   </Field>
-  <Field name="values" type="string[]" optional constraint="≤25 items">
+  <Field name="values" type="string[]" optional constraint="<=25 items">
     Selected values for select menus and overflow menus.
   </Field>
 </Fields>
@@ -150,13 +150,13 @@ Interactions do **not** include a `member` object, precomputed user permissions,
     The `customId` of the modal or inline form.
   </Field>
   <Field name="fields" type="SubmittedField[]" required>
-    Flat array of `{ type, customId, value? | values? }`. Inputs hidden by `visibleWhen` are omitted. Read [Submitted values](/docs/modals#submitted-values) for the exact value type of every input.
+    Flat array of `{ type, customId, value? | values? }`. Inputs hidden by `visibleWhen` are omitted. See [Submitted values](/docs/modals#submitted-values) for each input's value type.
   </Field>
 </Fields>
 
-## Routing interactions in your bot
+## Dispatching interactions
 
-Dispatch interactions asynchronously so slow handlers never block your gateway heartbeat loop:
+Run handlers asynchronously so slow work does not block gateway heartbeats:
 
 <CodeGroup>
 
@@ -176,12 +176,10 @@ async function handleInteraction(interaction) {
     case 8:
       return handleModalComponent(interaction);
     default:
-      // Ignore ModalCancel (6) or unrecognized types.
       return;
   }
 }
 
-// Inside your gateway message listener:
 if (payload.event === "InteractionCreate") {
   handleInteraction(payload.data.interaction).catch(console.error);
 }
@@ -202,7 +200,6 @@ async def handle_interaction(interaction):
         await handler(interaction)
 
 
-# Inside your gateway loop:
 if payload["event"] == "InteractionCreate":
     asyncio.create_task(handle_interaction(payload["data"]["interaction"]))
 ```

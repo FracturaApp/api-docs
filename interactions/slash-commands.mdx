@@ -5,42 +5,39 @@ keywords: [slash commands, application commands, options, subcommands, variadic,
 order: 20
 ---
 
-A **slash command** lets users invoke your bot directly from the message composer by typing `/` and filling in structured options. When a user runs a command, Fractura sends an `InteractionCreate` event (type `2`) to your bot over the [gateway](/docs/connecting).
+Slash commands let users run bot actions from the message box by typing `/`. When a user runs a command, Fractura sends an `InteractionCreate` event (`type: 2`) over the [gateway](/docs/connecting).
 
-**Requirements:**
+Your integration must enable the `commands` scope (which requires `bot`) on **Scopes** in the [developer portal](https://frta.dev), and the server install must grant `commands`.
 
-- Your integration must have the `commands` scope (which requires `bot`) enabled on **Scopes** in the [developer portal](https://frta.dev).
-- A server install must have granted `commands` for users in that server to invoke your commands.
+## Routes
 
-## Command routes
-
-Both the **bot token** and the **application owner** can manage commands. All four routes share a rate limit of **30 requests per 5 minutes** per application and caller (so the bot token and owner have separate buckets).
+Both the bot token and the application owner can call these routes. All four share a rate limit of **30 requests per 5 minutes** per application and caller, so the bot and the owner have separate buckets.
 
 <Endpoint method="GET" path="/applications/:appId/commands" auth="Bot or app owner" scopes={["commands"]} status={200} />
 
-Returns all registered commands for the application, sorted alphabetically by `name`.
+Returns all registered commands for the application, sorted by `name`.
 
 <Endpoint method="PUT" path="/applications/:appId/commands" auth="Bot or app owner" scopes={["commands"]} status={200} />
 
-Atomically replaces the entire command list. Any existing command not included in the array is deleted; send `[]` to delete all commands. Duplicate command names are rejected. Returns the new command array.
+Replaces the entire command list atomically. Any command omitted from the array is deleted; send `[]` to clear all commands. Duplicate command names are rejected. Returns the new command array.
 
-<Note title="PUT reassigns command IDs">
+<Note title="PUT assigns new command IDs">
 
-Every `PUT` call generates fresh `id` values for all commands. Never hardcode command IDs across deploys — read them from `GET /applications/:appId/commands` if you need them for command mentions.
+Every `PUT` call assigns fresh `id` values to all commands. Do not hardcode command IDs across deploys; read them from `GET /applications/:appId/commands` when you need them.
 
 </Note>
 
 <Endpoint method="POST" path="/applications/:appId/commands" auth="Bot or app owner" scopes={["commands"]} status={201} />
 
-Creates a single command, or updates an existing command with the same `name` in place (preserving its `id`).
+Creates a command, or updates an existing command with the same `name` in place while keeping its `id`.
 
 <Endpoint method="DELETE" path="/applications/:appId/commands/:commandId" auth="Bot or app owner" scopes={["commands"]} status={204} />
 
-Deletes a single command by ID. Returns `404` (`90005` `UnknownApplicationCommand`) if not found.
+Deletes one command. Returns `404` (`90005` `UnknownApplicationCommand`) if the ID does not exist.
 
 <Note>
 
-All commands are **global** — they appear in every server where the bot is installed with the `commands` scope. Per-server command registration, single-command `GET`, and `PATCH` are not supported.
+Commands are global and appear in every server where the install grants `commands`. Single-command `GET`, `PATCH`, and per-server command registration are not supported.
 
 </Note>
 
@@ -49,29 +46,29 @@ All commands are **global** — they appear in every server where the bot is ins
 An application can register up to **100 commands**.
 
 <Fields title="Command fields">
-  <Field name="name" type="string" required constraint="1–32 chars · ^[a-z0-9_-]+$">
+  <Field name="name" type="string" required constraint="1-32 chars · ^[a-z0-9_-]+$">
     Lowercase command name typed after `/`. Must be unique across your application.
   </Field>
-  <Field name="description" type="string" required constraint="1–100 chars">
-    Short description shown in the command picker.
+  <Field name="description" type="string" required constraint="1-100 chars">
+    Shown in the command picker.
   </Field>
-  <Field name="options" type="CommandOption[]" optional constraint="≤25 per level">
+  <Field name="options" type="CommandOption[]" optional constraint="<=25 per level">
     Typed parameters, subcommands, or subcommand groups.
   </Field>
   <Field name="contexts" type="string[]" optional>
-    Supported value: `["server"]` (also the default). If supplied, must contain at least one entry.
+    Supported value: `["server"]` (also the default). If passed, must contain at least one item.
   </Field>
   <Field name="id" type="snowflake" readOnly>
-    Command ID assigned by Fractura.
+    Assigned by Fractura.
   </Field>
   <Field name="applicationId" type="snowflake" readOnly>
     Your Application ID.
   </Field>
   <Field name="serverId" type="snowflake" nullable readOnly>
-    Always `null` (commands are global).
+    Always `null`.
   </Field>
   <Field name="version" type="snowflake" readOnly>
-    Snowflake version incremented whenever the command changes.
+    Incremented whenever the command changes.
   </Field>
 </Fields>
 
@@ -90,32 +87,32 @@ An application can register up to **100 commands**.
 | `7` | `Channel` | Channel ID (`snowflake`) | Yes |
 | `8` | `Role` | Role ID (`snowflake`) | Yes |
 | `9` | `Mentionable` | User or role ID (`snowflake`) | Yes |
-| `10` | `Number` | `number` (floating-point) | Yes |
+| `10` | `Number` | `number` | Yes |
 | `11` | `Attachment` | Attachment ID (`snowflake`; metadata in `interaction.attachments`) | No |
 
 ### Option fields
 
 <Fields title="Option fields">
   <Field name="type" type="integer" required>
-    One of the option types above (`1`–`11`).
+    One of the option types above (`1`-`11`).
   </Field>
-  <Field name="name" type="string" required constraint="1–32 chars · ^[a-z0-9_-]+$">
+  <Field name="name" type="string" required constraint="1-32 chars · ^[a-z0-9_-]+$">
     Must be unique among sibling options.
   </Field>
-  <Field name="description" type="string" required constraint="1–100 chars">
+  <Field name="description" type="string" required constraint="1-100 chars">
     Shown next to the option in the composer.
   </Field>
   <Field name="required" type="boolean" optional defaultValue="false">
     Whether the user must supply a value.
   </Field>
-  <Field name="choices" type="Choice[]" optional constraint="≤25 choices">
-    Fixed selectable choices. Each choice has `name` (1–100 chars) and `value` (string of 0–100 chars, or number).
+  <Field name="choices" type="Choice[]" optional constraint="<=25 choices">
+    Static choices. Each entry has `name` (1-100 chars) and `value` (string of 0-100 chars, or number).
   </Field>
   <Field name="autocomplete" type="boolean" optional defaultValue="false">
-    Send dynamic suggestions as the user types. Recommended on `String`, `Integer`, and `Number` options. Read [Autocomplete](/docs/autocomplete).
+    Enables dynamic suggestions as the user types. Recommended on `String`, `Integer`, and `Number` options. See [Autocomplete](/docs/autocomplete).
   </Field>
   <Field name="variadic" type="boolean" optional defaultValue="false">
-    Allows the user to enter **1 to 25** values for this option. Received in `values` instead of `value`.
+    Accepts 1 to 25 values for this option. Arrives in `values` instead of `value`.
   </Field>
   <Field name="minValue" type="number" optional>
     Minimum value for `Integer` (`4`) and `Number` (`10`) options.
@@ -123,36 +120,36 @@ An application can register up to **100 commands**.
   <Field name="maxValue" type="number" optional>
     Maximum value for `Integer` (`4`) and `Number` (`10`) options.
   </Field>
-  <Field name="minLength" type="integer" optional constraint="≥0">
+  <Field name="minLength" type="integer" optional constraint=">=0">
     Minimum character length for `String` (`3`) options.
   </Field>
-  <Field name="maxLength" type="integer" optional constraint="≥1">
+  <Field name="maxLength" type="integer" optional constraint=">=1">
     Maximum character length for `String` (`3`) options.
   </Field>
-  <Field name="options" type="CommandOption[]" optional constraint="≤25">
+  <Field name="options" type="CommandOption[]" optional constraint="<=25">
     Nested options for `Subcommand` (`1`) and `SubcommandGroup` (`2`).
   </Field>
 </Fields>
 
 ### Validation rules
 
-Fractura rejects command registration with `400` (`10006` `InvalidBody` or `90006` `InvalidCommandOptions`) if any of these rules are broken:
+Registration fails with `400` (`10006` `InvalidBody` or `90006` `InvalidCommandOptions`) if any rule is violated:
 
-- **Required options first:** all `required: true` options must come before optional ones at the same level.
-- **No mixing subcommands and values:** a command cannot have both subcommands/groups and value options at the same level.
-- **Hierarchy depth:** `SubcommandGroup` (`2`) is only allowed at the top level and must contain at least one `Subcommand` (`1`). Subcommands cannot contain other subcommands.
-- **Variadic placement:** `variadic: true` is allowed only on the **last** option in its list, and only on types `3`, `4`, `6`, `7`, `8`, `9`, and `10`.
-- **Mutual exclusion:** an option cannot combine `autocomplete` with `choices` or `variadic`.
+- Required options must come before optional options at the same level.
+- Subcommands/groups and value options cannot share a level.
+- `SubcommandGroup` (`2`) is allowed only at the top level and must contain at least one `Subcommand` (`1`). Subcommands cannot nest.
+- `variadic: true` is allowed only on the last option in its list, and only on types `3`, `4`, `6`, `7`, `8`, `9`, and `10`.
+- `autocomplete` cannot be combined with `choices` or `variadic`.
 
 <Note>
 
-`minValue` / `maxValue` ordering is not cross-checked at registration time, so ensure `minValue <= maxValue` in your command definitions.
+The API does not check `minValue <= maxValue` at registration time, so verify bounds in your command definitions.
 
 </Note>
 
 ## Example
 
-This example registers `/remind` with a subcommand structure and `/echo` with a required `String` option using the `api` helper from [HTTP API](/docs/http#make-a-request):
+This example registers `/echo` and `/tag add` using the `api` helper from [HTTP API](/docs/http#make-a-request):
 
 <CodeGroup>
 
@@ -173,12 +170,12 @@ await api("PUT", `/applications/${APPLICATION_ID}/commands`, [
   },
   {
     name: "tag",
-    description: "Assign labels to a ticket.",
+    description: "Manage issue tags.",
     options: [
       {
         type: 1,
         name: "add",
-        description: "Add one or more tags.",
+        description: "Add tags.",
         options: [
           {
             type: 3,
@@ -211,12 +208,12 @@ await api("PUT", f"/applications/{APPLICATION_ID}/commands", [
     },
     {
         "name": "tag",
-        "description": "Assign labels to a ticket.",
+        "description": "Manage issue tags.",
         "options": [
             {
                 "type": 1,
                 "name": "add",
-                "description": "Add one or more tags.",
+                "description": "Add tags.",
                 "options": [
                     {
                         "type": 3,
@@ -241,7 +238,7 @@ curl -X PUT "https://app.fractura.org/api/applications/$APPLICATION_ID/commands"
 
 </CodeGroup>
 
-When a user runs `/tag add labels:bug urgent`, `interaction.commandData` contains:
+Running `/tag add labels:bug urgent` produces this `interaction.commandData`:
 
 ```json
 {
@@ -261,14 +258,14 @@ When a user runs `/tag add labels:bug urgent`, `interaction.commandData` contain
 
 ## Mentioning commands in Markdown
 
-Render a clickable slash command mention inside message text with `</name:COMMAND_ID>`, `</name subcommand:COMMAND_ID>`, or `</name group subcommand:COMMAND_ID>`. Read [Markdown](/docs/markdown#mentions).
+Link to a registered command inside message text with `</name:COMMAND_ID>`, `</name subcommand:COMMAND_ID>`, or `</name group subcommand:COMMAND_ID>`. See [Markdown](/docs/markdown#mentions).
 
 ## Errors
 
 | Code | Status | Name | Cause |
 | --- | --- | --- | --- |
 | `10006` | 400 | `InvalidBody` | Schema error, duplicate command name, or invalid option structure. |
-| `90000` | 404 | `UnknownApplication` | Application does not exist, was revoked, or you do not own it. |
+| `90000` | 404 | `UnknownApplication` | Application does not exist, was revoked, or does not belong to you. |
 | `90001` | 403 | `MissingScope` | Integration does not have the `commands` scope enabled. |
 | `90005` | 404 | `UnknownApplicationCommand` | Command ID does not exist (on `DELETE`). |
 | `90006` | 400 | `InvalidCommandOptions` | Invalid option hierarchy or constraints. |

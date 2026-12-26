@@ -1,29 +1,29 @@
 ---
 title: Respond to interactions
-description: Acknowledge interactions with messages, ephemeral replies, deferred loading states, component updates, or modals.
+description: Answer interactions with messages, ephemeral replies, deferred states, message updates, or modals.
 keywords: [callback, respond, ephemeral, defer, update message, interaction response, 90002, 90003]
 order: 22
 ---
 
-Acknowledge every interaction (except `ModalCancel` `6`) by sending a single HTTP callback with your bot token.
+Answer each interaction (except `ModalCancel` `6`) by sending one HTTP callback with your bot token.
 
 <Endpoint method="POST" path="/interactions/:interactionId/callback" auth="Bot token only" status={200} />
 
 <Fields title="Callback body">
   <Field name="type" type="integer" required>
-    One of the [callback types](#callback-types) (`1`–`7`).
+    One of the [callback types](#callback-types) (`1`-`7`).
   </Field>
   <Field name="data" type="object" optional>
-    Payload for the callback type. **Must be omitted** for `DeferredUpdate` (`4`) — passing `{}` is rejected with `400`.
+    Payload for the callback type. Omit `data` for `DeferredUpdate` (`4`); sending `{}` returns `400`.
   </Field>
 </Fields>
 
-## Timing & limits
+## Deadlines and limits
 
-- **Deadline:** **8 seconds** from `interaction.createdAt` (or **3 seconds** for `Autocomplete`).
-- **One callback per interaction:** once a callback succeeds, the interaction is consumed. A callback that fails validation (for example `90009` `InvalidCallbackType` or `10006` `InvalidBody`) does **not** consume the interaction and may be retried within the deadline.
-- **Rate limit:** 120 callbacks per minute per bot.
-- **Permissions:** callback types `1` (`Message`) and `2` (`DeferredMessage`) create a message in the channel, so the bot must hold **View Channels** and **Send Messages** there (`403` `80001` `CannotSendMessages` otherwise).
+- Answer within **8 seconds** of `interaction.createdAt` (or **3 seconds** for `Autocomplete`).
+- Once a callback succeeds, the interaction is consumed. Callbacks that fail validation (such as `90009` or `10006`) do not consume the interaction and can be retried before the deadline.
+- Rate limit: 120 callbacks per minute per bot.
+- Callback types `1` (`Message`) and `2` (`DeferredMessage`) post a message in the channel, so the bot needs **View Channels** and **Send Messages** there (`403` `80001` otherwise).
 
 ## Callback types
 
@@ -31,10 +31,10 @@ Acknowledge every interaction (except `ModalCancel` `6`) by sending a single HTT
 | --- | --- | --- | --- | --- |
 | `1` | `Message` | `content?`, `components?`, `flags?` | `{ "messageId": "..." }` | Posts a reply message immediately. Requires `content` or `components`. |
 | `2` | `DeferredMessage` | `flags?` (optional object) | `{ "messageId": "..." }` | Posts a loading placeholder (`flags` includes `64`) that you edit later via `PATCH`. |
-| `3` | `UpdateMessage` | `content?`, `components?`, `flags?` | `{ "messageId": "..." }` | Edits the message containing the clicked component or submitted form. |
-| `4` | `DeferredUpdate` | *(omit `data`)* | `{ "messageId": "..." }` (or `{}` for `ModalComponent`) | Silently acknowledges a component, form, or modal button without changing the message yet. |
-| `5` | `AutocompleteResult` | `choices` (≤25) | `{}` | Displays autocomplete suggestions. Read [Autocomplete](/docs/autocomplete). |
-| `6` | `Modal` | Modal object | `{}` | Opens or replaces a modal dialog. Read [Modals](/docs/modals). |
+| `3` | `UpdateMessage` | `content?`, `components?`, `flags?` | `{ "messageId": "..." }` | Edits the message containing the component or form. |
+| `4` | `DeferredUpdate` | Omit `data` | `{ "messageId": "..." }` (or `{}` for `ModalComponent`) | Acknowledges a component, form, or modal button without changing the message yet. |
+| `5` | `AutocompleteResult` | `choices` (<=25) | `{}` | Returns autocomplete suggestions. See [Autocomplete](/docs/autocomplete). |
+| `6` | `Modal` | Modal object | `{}` | Opens or replaces a modal. See [Modals](/docs/modals). |
 | `7` | `ModalError` | `message?`, `fields?` | `{}` | Keeps the modal open and displays validation errors. |
 
 ### Allowed callback matrix
@@ -45,13 +45,13 @@ Acknowledge every interaction (except `ModalCancel` `6`) by sending a single HTT
 | `3` `MessageComponent` | `1`, `2`, `3`, `4`, `6` |
 | `4` `Autocomplete` | `5` |
 | `5` `ModalSubmit` | `1`, `2`, `6`, `7` |
-| `6` `ModalCancel` | *(none)* |
+| `6` `ModalCancel` | None |
 | `7` `FormSubmit` | `1`, `2`, `3`, `4`, `6` |
 | `8` `ModalComponent` | `4`, `6`, `7` |
 
-<Note title="Attachments & allowedMentions in callbacks">
+<Note title="Files and allowedMentions">
 
-Callbacks do not accept `attachmentIds` or `allowedMentions` (unknown fields are silently stripped). To include files inside an interaction reply, upload the file to the channel first via [Attachments](/docs/attachments) and reference its ID inside a [`File` component](/docs/component-reference#file) — or send a follow-up via [`POST /channels/:channelId/messages`](/docs/messages#create-a-message).
+Callbacks do not accept `attachmentIds` or `allowedMentions` (unknown fields are silently stripped). To include a file in an interaction reply, upload it to the channel first via [Attachments](/docs/attachments) and reference its ID in a [`File` component](/docs/component-reference#file), or send a follow-up with [`POST /channels/:channelId/messages`](/docs/messages#create-a-message).
 
 </Note>
 
@@ -63,7 +63,7 @@ Callbacks do not accept `attachmentIds` or `allowedMentions` (unknown fields are
 await api("POST", `/interactions/${interaction.id}/callback`, {
   type: 1,
   data: {
-    content: `Hello, ${interaction.user.displayName}!`,
+    content: `Hello, ${interaction.user.displayName}.`,
   },
 });
 ```
@@ -72,7 +72,7 @@ await api("POST", `/interactions/${interaction.id}/callback`, {
 await api("POST", f"/interactions/{interaction['id']}/callback", {
     "type": 1,
     "data": {
-        "content": f"Hello, {interaction['user']['displayName']}!",
+        "content": f"Hello, {interaction['user']['displayName']}.",
     },
 })
 ```
@@ -81,7 +81,7 @@ await api("POST", f"/interactions/{interaction['id']}/callback", {
 
 ## Ephemeral messages
 
-Set `flags: 128` on callback types `1` (`Message`) or `2` (`DeferredMessage`) to make the reply visible **only** to the user who triggered the interaction:
+Set `flags: 128` on callback types `1` (`Message`) or `2` (`DeferredMessage`) to show the reply only to the user who triggered the interaction:
 
 ```json
 {
@@ -93,40 +93,40 @@ Set `flags: 128` on callback types `1` (`Message`) or `2` (`DeferredMessage`) to
 }
 ```
 
-- Ephemeral messages are automatically swept roughly **1 hour** after creation (sweep runs every 10 minutes), with no `MessageDelete` gateway event.
+- Ephemeral messages are removed about **1 hour** after creation (a sweep runs every 10 minutes), with no `MessageDelete` event.
 - Only the target user can interact with components on an ephemeral message.
-- You can combine `128` (`Ephemeral`) with `16` (`SuppressLinkPreviews`) by adding them (`144`). Passing any other flag returns a validation error.
-- Ephemeral replies can still be edited or deleted via the normal message routes using the returned `messageId`.
+- Combine `128` (`Ephemeral`) with `16` (`SuppressLinkPreviews`) by adding them (`144`). Any other flag returns a validation error.
+- You can edit or delete ephemeral replies with the normal message routes using the returned `messageId`.
 
-## Defer a slow reply
+## Defer a reply
 
-When your handler needs more than a few seconds (for example, calling an external API or generating a report), send callback type `2` immediately. Fractura creates a loading message (`flags` includes `64`) and returns its `messageId`. Edit that message when your work finishes (editing clears flag `64`):
+If your handler takes more than a few seconds, send callback type `2` first. Fractura posts a loading message (`flags` includes `64`) and returns its `messageId`. Edit that message when your work finishes (editing clears flag `64`):
 
 <CodeGroup>
 
 ```javascript
 const { messageId } = await api("POST", `/interactions/${interaction.id}/callback`, {
   type: 2,
-  data: { flags: 128 }, // Optional: make the deferred reply ephemeral.
+  data: { flags: 128 },
 });
 
-const report = await buildReport();
+const summary = await buildSummary();
 
 await api("PATCH", `/channels/${interaction.channelId}/messages/${messageId}`, {
-  content: report,
+  content: summary,
 });
 ```
 
 ```python
 ack = await api("POST", f"/interactions/{interaction['id']}/callback", {
     "type": 2,
-    "data": {"flags": 128},  # Optional: make the deferred reply ephemeral.
+    "data": {"flags": 128},
 })
 
-report = await build_report()
+summary = await build_summary()
 
 await api("PATCH", f"/channels/{interaction['channelId']}/messages/{ack['messageId']}", {
-    "content": report,
+    "content": summary,
 })
 ```
 
@@ -134,13 +134,13 @@ await api("PATCH", f"/channels/{interaction['channelId']}/messages/{ack['message
 
 <Caution>
 
-You must decide whether a deferred reply is ephemeral when sending the type `2` callback — you cannot add or remove flag `128` later when editing the message.
+Set `flags: 128` on the type `2` callback if you want the final message to be ephemeral. You cannot toggle flag `128` when editing the message later.
 
 </Caution>
 
 ## Update the source message
 
-On a `MessageComponent` (`3`) or `FormSubmit` (`7`), send callback type `3` to update the message in place:
+On `MessageComponent` (`3`) or `FormSubmit` (`7`), send callback type `3` to edit the message in place:
 
 <CodeGroup>
 
@@ -180,17 +180,17 @@ await api("POST", f"/interactions/{interaction['id']}/callback", {
 
 </CodeGroup>
 
-- To **remove all components** from a message, pass `"components": []` in callback type `3`. (The regular `PATCH /channels/:channelId/messages/:messageId` route requires at least 1 component when `components` is provided.)
-- Sending `flags` without bit `16` on type `3` removes link-preview suppression.
+- Pass `"components": []` on type `3` to strip all components from the message. (`PATCH /channels/:channelId/messages/:messageId` requires at least 1 item when `components` is present.)
+- Passing `flags` without bit `16` on type `3` removes link-preview suppression.
 
 ## After the callback
 
-Fractura does not use separate webhook follow-up routes for interactions. Use the standard [message routes](/docs/messages) with your bot token and the `messageId` returned by the callback:
+There are no separate follow-up endpoints. Use standard [message routes](/docs/messages) with your bot token and the returned `messageId`:
 
-- **Edit reply:** `PATCH /channels/:channelId/messages/:messageId`
-- **Read reply:** `GET /channels/:channelId/messages/:messageId`
-- **Delete reply:** `DELETE /channels/:channelId/messages/:messageId`
-- **Send additional messages:** `POST /channels/:channelId/messages`
+- Edit reply: `PATCH /channels/:channelId/messages/:messageId`
+- Read reply: `GET /channels/:channelId/messages/:messageId`
+- Delete reply: `DELETE /channels/:channelId/messages/:messageId`
+- Post another message: `POST /channels/:channelId/messages`
 
 ## Errors
 
@@ -199,6 +199,6 @@ Fractura does not use separate webhook follow-up routes for interactions. Use th
 | `10006` | 400 | `InvalidBody` | Schema error, invalid flags, `data` supplied on type `4`, or invalid modal tree. |
 | `80001` | 403 | `CannotSendMessages` | Bot lacks **View Channels** or **Send Messages** in the channel (types `1` and `2`). |
 | `90002` | 404 | `UnknownInteraction` | Interaction does not exist, belongs to another bot, or passed its deadline. |
-| `90003` | 400 | `InteractionAlreadyAcknowledged` | Interaction was already answered. |
-| `90007` | 400 | `InvalidComponents` | Message component tree violates limits, placement rules, or references an unknown attachment. |
+| `90003` | 400 | `InteractionAlreadyAcknowledged` | Interaction already has a callback. |
+| `90007` | 400 | `InvalidComponents` | Component tree violates limits, placement rules, or references an unknown attachment. |
 | `90009` | 400 | `InvalidCallbackType` | Callback type is not allowed for this interaction type. |

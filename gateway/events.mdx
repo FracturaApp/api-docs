@@ -1,36 +1,36 @@
 ---
 title: Gateway events
 sidebarTitle: Events
-description: Reference for every gateway event a bot receives, along with scope and permission visibility rules.
+description: Reference for gateway events delivered to bots, with scope and permission rules.
 keywords: [events, MessageCreate, InteractionCreate, ServerCreate, ServerMembersSync, ReadySupplemental, PresenceUpdate, VoiceStateUpdate, AuditLogEntryCreate]
 order: 31
 ---
 
-Your bot receives real-time events for every server assigned to its shard (plus user-targeted events such as `InteractionCreate` and DMs on **shard `0`**).
+Your bot receives events for every server assigned to its shard, plus user-targeted events like `InteractionCreate` and DMs on **shard `0`**.
 
-## Visibility & scope rules
+## Visibility and scopes
 
-Event delivery and payload fields depend on both **server permissions** and the **install scopes** granted in that server:
+Event delivery and redaction depend on server permissions and the install scopes granted in that server:
 
-| Scope | What it unlocks on the gateway | Without the scope |
+| Scope | What it unlocks | Without the scope |
 | --- | --- | --- |
 | `commands` | `InteractionCreate` for slash commands (`2`) and autocomplete (`4`). | Component, form, and modal interactions still arrive with any active install. |
-| `messages.read` | Full content on other users' `MessageCreate`, `MessageUpdate`, and `MessagePollUpdate`. | Events still arrive, but `content` is `""`, `poll` is omitted, `attachments`/`components`/`linkPreviews`/`emojis`/`invites` are empty, and `mentions` is trimmed to the bot. **Exceptions:** the bot's own messages, messages mentioning the bot or its managed role, and replies to the bot are never redacted. Poll-result and link-preview-only updates are dropped if unreadable. |
-| `members.read` | Full `ServerMembersSync`, plus `MemberJoin`, `MemberLeave`, `MemberUpdate`, `ThreadMemberAdd`, `ThreadMemberRemove`, and `UserUpdate`. | `ServerMembersSync` contains only the bot; other users' member/user events are suppressed. |
-| `presence.read` | `PresenceUpdate` events, `ServerMembersSync.presences`, and other members' `outOfOffice`. | Only the bot's own presence/out-of-office is included. |
-| `voice.read` | `VoiceStateUpdate`, `StageStateUpdate`, and voice states in `ReadySupplemental` / `ServerCreate`. | Only the bot's own voice state is included. |
+| `messages.read` | Full content on other users' `MessageCreate`, `MessageUpdate`, and `MessagePollUpdate`. | Events still arrive, but `content` is `""`, `poll` is omitted, `attachments`/`components`/`linkPreviews`/`emojis`/`invites` are empty, and `mentions` is trimmed to the bot. The bot's own messages, mentions of it or its managed role, and replies to it are never redacted. Poll-result and link-preview-only updates are dropped if unreadable. |
+| `members.read` | Full `ServerMembersSync`, plus `MemberJoin`, `MemberLeave`, `MemberUpdate`, `ThreadMemberAdd`, `ThreadMemberRemove`, and `UserUpdate`. | `ServerMembersSync` includes only the bot; other users' member/user events are omitted. |
+| `presence.read` | `PresenceUpdate`, `ServerMembersSync.presences`, and other members' `outOfOffice`. | Only the bot's own presence and out-of-office status are included. |
+| `voice.read` | `VoiceStateUpdate`, `StageStateUpdate`, and voice states in `ReadySupplemental` and `ServerCreate`. | Only the bot's own voice state is included. |
 
-- **Channel visibility:** message, typing, thread, and voice events require **View Channels** in that channel (and for private threads: thread membership, **Manage Channels**, or **Manage Threads**). Channels the bot cannot view still appear in `ServerCreate.channels` and `ChannelCreate`/`ChannelUpdate` as **hidden stand-ins** (`name: "__HIDDEN__"`, `flags` includes bit `128`).
-- **Direct messages:** other users' DM message content is **always blank**, regardless of server scopes.
-- **Unrecognized events:** ignore any event name your bot does not explicitly handle.
+- Message, typing, thread, and voice events require **View Channels** (and for private threads: thread membership, **Manage Channels**, or **Manage Threads**). Channels the bot cannot view still appear in `ServerCreate.channels`, `ChannelCreate`, and `ChannelUpdate` as hidden stand-ins (`name: "__HIDDEN__"`, `flags` includes bit `128`).
+- In direct messages, other users' message content is always blank regardless of server scopes.
+- Ignore any event name your bot does not handle.
 
-## Lifecycle & sync
+## Lifecycle and sync
 
 | Event | Sequence | Payload |
 | --- | --- | --- |
 | `Ready` | None | `sessionId`, `heartbeatInterval`, `user`, `servers` (`[{ id, unavailable: true }]`), `privateChannels`, `users`. |
 | `ReadySupplemental` | `seq: 1` | `inbox`, `threads`, `presences` (empty for bots), `voiceChannels`, `voiceStates`. |
-| `Resumed` | None | `sessionId` (new — replace stored ID), `heartbeatInterval`. Arrives **after** replayed events. |
+| `Resumed` | None | `sessionId` (new ID; replace stored one), `heartbeatInterval`. Arrives after replayed events. |
 | `HeartbeatAck` | None | `null`. |
 | `Error` | None | `code`, `message`, `errors?`, `retryAfterMs?`. |
 
@@ -38,34 +38,34 @@ Event delivery and payload fields depend on both **server permissions** and the 
 
 | Event | Payload | Notes |
 | --- | --- | --- |
-| `ServerCreate` | `id`, `name`, `iconHash`, `description`, `workspaceId`, `memberChannelId`, `ownerId`, `features`, `uploadLimitBytes`, `channels`, `roles`, `emojis`, `structureVersion`, `membersVersion`, `member` (bot's own), `notifications`, `threads`, `voiceChannels?`, `voiceStates?` | Sent after `Ready`, on new install, or on resync. Does **not** contain the full member list. |
+| `ServerCreate` | `id`, `name`, `iconHash`, `description`, `workspaceId`, `memberChannelId`, `ownerId`, `features`, `uploadLimitBytes`, `channels`, `roles`, `emojis`, `structureVersion`, `membersVersion`, `member` (bot's own), `notifications`, `threads`, `voiceChannels?`, `voiceStates?` | Sent after `Ready`, on new install, or on resync. Does not contain the full member list. |
 | `ServerMembersSync` | `serverId`, `membersVersion`, `full`, `members[]`, `removedMemberIds[]`, `users[]`, `presences[]`, `presenceVersion?`, `presenceFull?` | Sent right after `ServerCreate`. `members[]` holds `{ id, userId, nickname, roleIds, flags, joinedAt, timeoutUntil, outOfOffice }`; `users[]` holds `{ id, displayName, avatarHash, flags, privateFlags, version }`. |
 | `ServerUpdate` | `id`, `name`, `description`, `iconHash`, `ownerId`, `workspaceId`, `features`, `memberChannelId`, `uploadLimitBytes`, `structureVersion?` | Updated server metadata. |
-| `ServerDelete` | `id`, `unavailable?` | Sent when the bot leaves, is kicked/banned, or the server is deleted. |
+| `ServerDelete` | `id`, `unavailable?` | Sent when the bot leaves, is kicked or banned, or the server is deleted. |
 
-<Note title="Cache version fields">
+<Note title="Version fields">
 
-Many server, channel, role, member, and reaction events include `structureVersion`, `membersVersion`, or `messageVersion` strings. These monotonic versions let stateful bots detect out-of-order updates against their local cache.
+Server, channel, role, member, and reaction events include `structureVersion`, `membersVersion`, or `messageVersion` strings. Stateful bots can compare them to ignore stale updates.
 
 </Note>
 
-## Messages & polls
+## Messages and polls
 
 All channel message events require **View Channels**.
 
 | Event | Payload | Extra requirement |
 | --- | --- | --- |
-| `MessageCreate` | Full [Message object](/docs/messages#message-object). | Content requires `messages.read` (unless exempt). |
-| `MessageUpdate` | Full updated Message object (link-preview unfurls include `linkPreviewsOnly: true` in servers). | Content requires `messages.read`. |
-| `MessageDelete` | `id`, `channelId`, `serverId?`, `lastMessage?` | — |
-| `MessageReactionAdd` | `channelId`, `messageId`, `serverId?`, `userId`, `emoji` (`{ id, name, animated? }`), `messageVersion?` | — |
-| `MessageReactionRemove` | Same as `MessageReactionAdd`. | — |
+| `MessageCreate` | Full [Message object](/docs/messages#message-object). | Content requires `messages.read` unless exempt. |
+| `MessageUpdate` | Full updated Message object (link-preview updates include `linkPreviewsOnly: true` in servers). | Content requires `messages.read`. |
+| `MessageDelete` | `id`, `channelId`, `serverId?`, `lastMessage?` | None |
+| `MessageReactionAdd` | `channelId`, `messageId`, `serverId?`, `userId`, `emoji` (`{ id, name, animated? }`), `messageVersion?` | None |
+| `MessageReactionRemove` | Same as `MessageReactionAdd`. | None |
 | `MessagePollUpdate` | `channelId`, `messageId`, `serverId?`, `options` (`[{ id, voteCount }]`), `totalVoters`, `endedAt`, `selectedOptionIds?` | `messages.read`, or the bot's own poll. |
-| `TypingStart` | `serverId` (`""` in DMs), `channelId`, `userId` | Never dispatched for the bot's own typing. |
+| `TypingStart` | `serverId` (`""` in DMs), `channelId`, `userId` | Never sent for the bot's own typing. |
 
-<Caution title="Avoid self-reply loops">
+<Caution title="Ignore your own messages">
 
-Your bot receives `MessageCreate` for its own messages. Always skip messages where `data.author.id === botUserId` before replying. Remember also that reading arbitrary commands like `!ping` requires the `messages.read` scope (or mentioning the bot).
+Your bot receives `MessageCreate` for its own messages. Check `data.author.id !== botUserId` before replying so the bot does not reply to itself in a loop. Reading prefix commands like `!ping` also requires `messages.read` (or mentioning the bot).
 
 </Caution>
 
@@ -79,14 +79,11 @@ function onEvent(event, data) {
     botUserId = data.user.id;
   }
 
-  if (event === "MessageCreate" && data.author.id !== botUserId) {
-    // Requires messages.read unless the message mentions or replies to the bot.
-    if (data.content === "!ping") {
-      api("POST", `/channels/${data.channelId}/messages`, {
-        content: "Pong!",
-        referenceMessageId: data.id,
-      }).catch(console.error);
-    }
+  if (event === "MessageCreate" && data.author.id !== botUserId && data.content === "!ping") {
+    api("POST", `/channels/${data.channelId}/messages`, {
+      content: "Pong.",
+      referenceMessageId: data.id,
+    }).catch(console.error);
   }
 }
 ```
@@ -101,13 +98,11 @@ async def on_event(event, data):
     if event == "Ready":
         bot_user_id = data["user"]["id"]
 
-    if event == "MessageCreate" and data["author"]["id"] != bot_user_id:
-        # Requires messages.read unless the message mentions or replies to the bot.
-        if data["content"] == "!ping":
-            await api("POST", f"/channels/{data['channelId']}/messages", {
-                "content": "Pong!",
-                "referenceMessageId": data["id"],
-            })
+    if event == "MessageCreate" and data["author"]["id"] != bot_user_id and data["content"] == "!ping":
+        await api("POST", f"/channels/{data['channelId']}/messages", {
+            "content": "Pong.",
+            "referenceMessageId": data["id"],
+        })
 ```
 
 </CodeGroup>
@@ -116,9 +111,9 @@ async def on_event(event, data):
 
 | Event | Payload | Notes |
 | --- | --- | --- |
-| `InteractionCreate` | `{ "interaction": Interaction }` | Routed only to **shard `0`**. Read [Receive interactions](/docs/receiving). |
+| `InteractionCreate` | `{ "interaction": Interaction }` | Delivered only on **shard `0`**. See [Receive interactions](/docs/receiving). |
 
-## Channels, invites & threads
+## Channels, invites, and threads
 
 | Event | Payload | Visibility |
 | --- | --- | --- |
@@ -135,21 +130,21 @@ async def on_event(event, data):
 | `ThreadMemberAdd` | `threadId`, `serverId`, `userId`, `thread` | View access + `members.read`. |
 | `ThreadMemberRemove` | `threadId`, `serverId`, `userId`, `thread` | View access + `members.read`. |
 
-## Members & users
+## Members and users
 
 | Event | Payload | Requirement |
 | --- | --- | --- |
 | `MemberJoin` | `serverId`, `userId`, `joinedAt`, `member?`, `presence?`, `membersVersion?` | `members.read` (`presence` also needs `presence.read`). |
-| `MemberLeave` | `serverId`, `userId`, `membersVersion?` | `members.read`. (The bot's own departure sends `ServerDelete`.) |
+| `MemberLeave` | `serverId`, `userId`, `membersVersion?` | `members.read`. The bot's own departure sends `ServerDelete`. |
 | `MemberUpdate` | `serverId`, `userId`, `nickname?`, `roleIds?`, `timeoutUntil?`, `outOfOffice?`, `applicationScopes?`, `structureVersion?`, `membersVersion?` | `members.read`; `timeoutUntil` needs **Timeout Members**; `outOfOffice` needs `presence.read`; `applicationScopes` is sent only to the bot when its install scopes change. |
-| `MemberBan` | Full [Ban object](/docs/moderation#ban-object) + `membersVersion?` | **Ban Members** (without it, the bot receives `MemberLeave` if it has `members.read`). |
+| `MemberBan` | Full [Ban object](/docs/moderation#ban-object) + `membersVersion?` | **Ban Members** (otherwise `MemberLeave` if the bot has `members.read`). |
 | `MemberUnban` | `serverId`, `userId` | **Ban Members**. |
 | `SharedMembersUpdate` | `serverId`, `channelId` | View Channels. |
 | `UserUpdate` | `id`, `displayName`, `avatarHash`, `flags`, `privateFlags`, `version?` | `members.read`. |
 
-## Roles, emojis & webhooks
+## Roles, emojis, and webhooks
 
-Dispatched to the whole server without an extra scope:
+Sent to the whole server without an extra scope:
 
 | Event | Payload |
 | --- | --- |
@@ -158,10 +153,10 @@ Dispatched to the whole server without an extra scope:
 | `RolesReorder` | `serverId`, `roles` (`[{ id, position }]`), `structureVersion?` |
 | `EmojiCreate`, `EmojiUpdate` | [Emoji object](/docs/emojis#emoji-object) + `serverId`, `structureVersion?` |
 | `EmojiDelete` | `id`, `serverId`, `structureVersion?` |
-| `WebhookCreate`, `WebhookUpdate` | [Webhook object](/docs/webhooks#webhook-object) (without `token`) |
+| `WebhookCreate`, `WebhookUpdate` | [Webhook object](/docs/webhooks#webhook-object) (no `token`) |
 | `WebhookDelete` | `id`, `channelId`, `serverId` |
 
-## Presence, voice & stage
+## Presence, voice, and stage
 
 | Event | Payload | Requirement |
 | --- | --- | --- |
@@ -169,7 +164,7 @@ Dispatched to the whole server without an extra scope:
 | `VoiceStateUpdate` | `userId`, `channelId` (or `null`), `serverId`, `sessionId`, `selfMute`, `selfDeaf`, `serverMute`, `serverDeaf`, `streaming`, `video`, `previousChannelId?` | View Channels + `voice.read` |
 | `StageStateUpdate` | `channelId`, `serverId`, `hosts[]`, `speakers[]`, `requests` (`[{ userId, requestedAt }]`) | View Channels + `voice.read` |
 
-## Meetings & audit log
+## Meetings and audit log
 
 | Event | Payload | Requirement |
 | --- | --- | --- |
