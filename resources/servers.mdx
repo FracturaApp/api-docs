@@ -1,79 +1,98 @@
 ---
 title: Servers
-description: Read and change the servers where the bot is a member.
+description: Read server metadata, inspect enabled features, update settings, manage vanity URLs, or leave a server.
+keywords: [servers, ServerFeatures, vanity url, uploadLimitBytes, leave, 50065]
 order: 60
 ---
 
-The bot is a member of each server where a person installed it. The `Ready` event of the [gateway](/docs/connecting#ready) contains the full list of these servers.
+A bot belongs to every server where an administrator installed its integration. On gateway startup, `Ready.servers` contains unavailable ID stubs for the shard, followed immediately by full `ServerCreate` events.
 
 ## Server object
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `id` | string | The server id. This is also the id of the `@everyone` role. |
-| `name` | string | The server name. |
-| `description` | ?string | The server description. |
-| `iconHash` | ?string | The icon hash. |
-| `ownerId` | string | The user id of the owner. |
-| `workspaceId` | ?string | The workspace that owns the server. |
-| `flags` | string | `1` Verified, `2` Partnered, `16` VanityUrl. |
-| `features` | array | Feature names. |
-| `memberChannelId` | ?string | The channel for join messages. |
-| `changeLogChannelId` | ?string | The channel for change logs. |
-| `uploadLimitBytes` | integer | The largest file that members can upload. |
+<Fields title="Server metadata fields">
+  <Field name="id" type="snowflake" required>Server ID (also the ID of the `@everyone` role).</Field>
+  <Field name="name" type="string" required>Server name (2–100 characters).</Field>
+  <Field name="description" type="string" nullable>Server description (≤1,000 characters).</Field>
+  <Field name="iconHash" type="string" nullable>Server icon hash (serve via [CDN](/docs/http#cdn--media-urls)).</Field>
+  <Field name="ownerId" type="snowflake" required>User ID of the server owner.</Field>
+  <Field name="workspaceId" type="snowflake" nullable>Workspace ID if this server belongs to an organization workspace.</Field>
+  <Field name="features" type="string[]" required>Enabled [server features](#server-features).</Field>
+  <Field name="memberChannelId" type="snowflake" nullable>Channel where member join messages are posted.</Field>
+  <Field name="uploadLimitBytes" type="integer" required>Maximum attachment file size in bytes for this server (default 25 MiB).</Field>
+</Fields>
 
-`GET /servers/:serverId` also returns `channels`, `threads`, `roles`, and `emojis`.
+### Server features
+
+Check `server.features` before calling feature-gated endpoints (missing a required feature returns `403` `50065` `MissingServerFeature` with a top-level `feature` key):
+
+| Feature | Unlocks |
+| --- | --- |
+| `Threads` | Starting message [threads](/docs/threads). |
+| `ScheduledMeetings` | Creating [scheduled meetings](/docs/meetings). |
+| `StageChannels` | Creating stage channels and stage meetings. |
+| `Video1080p` | 1080p camera and screen share. |
+| `MeetingRecordings` | Recording scheduled meetings. |
+| `ChannelRestore7d`, `ChannelRestore30d`, `CustomRestoreWindow` | Extended deleted-channel restore windows. |
+| `Uploads500Mb`, `Uploads1Gb`, `CustomUploadLimit` | Higher file upload limits (`uploadLimitBytes`). |
+| `VanityUrl` | Claiming a custom server [vanity invite code](#vanity-url). |
+| `Official`, `OpenSource`, `Discoverable` | Server verification and discovery flags. |
+| `WorkspacePublicServer`, `WorkspaceRequiredServer` | Workspace membership policies. |
+| `MeiliSearchIndexed` | Server message search indexing enabled. |
 
 ## List servers
 
-<Endpoint method="GET" path="/servers" />
+<Endpoint method="GET" path="/servers" auth="Bot token" status={200} />
 
-Returns the servers of the bot. Each item has only `id`, `name`, `iconHash`, `ownerId`, `workspaceId`, and `flags`.
+Returns summary entries for every server the bot is in: `{ id, name, iconHash, ownerId, workspaceId, features }`.
 
 ## Get a server
 
-<Endpoint method="GET" path="/servers/:serverId" />
+<Endpoint method="GET" path="/servers/:serverId" auth="Bot token" status={200} />
 
-Returns the server with its channels, threads, roles, and emojis. The bot must be a member.
+Returns the server metadata plus `structureVersion`, `membersVersion`, `channels` (channels the bot cannot view appear as [hidden stand-ins](/docs/channels#channel-flags) with `name: "__HIDDEN__"` and flag `128`), `roles` (sorted highest position first), and `emojis` (without `user`). Does **not** return `threads`, `members`, or `bans`.
 
-## Change a server
+## Update a server
 
-<Endpoint method="PATCH" path="/servers/:serverId" />
+<Endpoint method="PATCH" path="/servers/:serverId" auth="Bot token" permissions={["Manage Server"]} status={200} />
 
-The bot needs Manage Server. Manage Server needs the `admin_actions` grant.
+Send at least one field (`400` `10008` if empty). Returns updated server metadata.
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `name?` | string | 2 to 100 characters. |
-| `description?` | ?string | At most 1000 characters. |
-| `iconAttachmentId?` | ?string | An icon [attachment](/docs/attachments) with `contextType` `1` and this server as `contextId`. `null` removes the icon. |
-| `memberChannelId?` | ?string | The channel for join messages. |
-| `changeLogChannelId?` | ?string | The channel for change logs. |
-
-Send at least one field. The response contains the server, without channels and roles.
+<Fields title="Update server body">
+  <Field name="name" type="string" optional constraint="2–100 chars">Server name.</Field>
+  <Field name="description" type="string" optional nullable constraint="≤1,000 chars">Server description.</Field>
+  <Field name="iconAttachmentId" type="snowflake" optional nullable>Icon uploaded via [`POST /attachments`](/docs/attachments) with `type: 0`, `contextType: 1`, and `contextId: serverId` (`null` removes the icon).</Field>
+  <Field name="memberChannelId" type="snowflake" optional nullable>Channel for join notices.</Field>
+</Fields>
 
 ## Leave a server
 
-<Endpoint method="POST" path="/servers/:serverId/leave" />
+<Endpoint method="POST" path="/servers/:serverId/leave" auth="Bot token" status={204} />
 
-The bot leaves the server. The response has status `204`.
-
-To remove the bot completely, a server admin must kick or ban it. This also deletes its managed role.
+Removes the bot from the server. Note that leaving via this endpoint does not delete the integration install record or managed role — kicking or banning the bot removes both.
 
 ## Vanity URL
 
-<Endpoint method="GET" path="/servers/:serverId/vanity-url" />
+Requires the server to have the `VanityUrl` feature (`403` `50065` otherwise).
 
-<Endpoint method="PUT" path="/servers/:serverId/vanity-url" />
+<Endpoint method="GET" path="/servers/:serverId/vanity-url" auth="Bot token" status={200} />
 
-A server with flag `16` can have a vanity invite code. To set it, send `{ "code": "my-server" }`. The code has 2 to 32 characters: lowercase letters, numbers, and `-`. Send `{ "code": null }` to remove it. Setting the code needs Manage Server.
+Returns `{ "code": "acme-eng" }` or `{ "code": null }`.
+
+<Endpoint method="PUT" path="/servers/:serverId/vanity-url" auth="Bot token" permissions={["Manage Server"]} status={200} />
+
+Sets or removes the vanity invite code: `{ "code": "acme-eng" }` (`^[a-z0-9-]{2,32}$`) or `{ "code": null }`. Returns `409` (`50048` `VanityUrlTaken`) if claimed by another server.
+
+<Endpoint method="GET" path="/servers/:serverId/vanity-url/availability" auth="Bot token" permissions={["Manage Server"]} status={200} />
+
+Pass `?code=acme-eng` to check whether a code is free. Returns `{ "available": true }`.
 
 ## Errors
 
 | Code | Status | Cause |
 | --- | --- | --- |
-| `10003` | 404 | The server does not exist, or the bot is not a member. |
-| `50001` | 400 | The owner cannot leave the server. |
-| `50025` | 400 | Members cannot leave this workspace server. |
-| `50047` | 403 | The server cannot have a vanity URL. |
-| `50048` | 409 | Another server uses this vanity code. |
+| `10003` | 404 | Server does not exist or bot is not a member. |
+| `10008` | 400 | Empty `PATCH` body. |
+| `50001` | 400 | Server owner cannot leave. |
+| `50025` | 400 | Cannot leave a required workspace server. |
+| `50048` | 409 | Vanity URL code is already taken. |
+| `50065` | 403 | Server lacks the required `feature` (for example `VanityUrl`). |

@@ -1,0 +1,128 @@
+---
+title: Meetings
+description: Schedule, update, start, end, cancel, and RSVP to server voice and stage meetings.
+keywords: [meetings, scheduled meetings, stage meetings, rsvp, ScheduledMeetings, StageChannels]
+order: 65
+---
+
+Scheduled meetings let workspace teams plan recurring standups, all-hands broadcasts, and incident reviews directly inside Fractura. Creating meetings requires the server's `ScheduledMeetings` feature (plus `StageChannels` for stage meetings; missing features return `403` `50065`).
+
+Real-time lifecycle updates are pushed over the gateway as `MeetingCreate`, `MeetingUpdate`, `MeetingDelete`, and `MeetingStarting`.
+
+## Enums
+
+| Meeting `type` | Name | Required permission |
+| --- | --- | --- |
+| `0` | `Private` | **Create Meetings** + **Create Private Meetings** |
+| `1` | `Public` | **Create Meetings** |
+| `2` | `StagePrivate` | **Create Meetings** + **Create Private Meetings** (+ `StageChannels` feature) |
+| `3` | `StagePublic` | **Create Meetings** (+ `StageChannels` feature) |
+
+| Meeting `status` | Name | | RSVP value | Name |
+| --- | --- | --- | --- | --- |
+| `0` | `Scheduled` | | `1` | `Accepted` |
+| `1` | `Active` | | `2` | `Declined` |
+| `2` | `Ended` | | `3` | `Interested` |
+| `3` | `Cancelled` | | — | — |
+
+## Meeting object
+
+<Fields title="Meeting fields">
+  <Field name="id" type="snowflake" required>Meeting ID.</Field>
+  <Field name="serverId" type="snowflake" required>Server ID.</Field>
+  <Field name="channelId" type="snowflake" nullable>Existing voice/stage channel ID, if bound.</Field>
+  <Field name="createdChannelId" type="snowflake" optional nullable>Temporary channel created when the meeting starts.</Field>
+  <Field name="creatorId" type="snowflake" required>Creator user ID.</Field>
+  <Field name="creator" type="User" required>Creator user object.</Field>
+  <Field name="title" type="string" required>Meeting title (1–100 chars).</Field>
+  <Field name="description" type="string" nullable>Agenda/description (≤256 chars).</Field>
+  <Field name="type" type="integer" required>`0` Private, `1` Public, `2` StagePrivate, or `3` StagePublic.</Field>
+  <Field name="status" type="integer" required>`0` Scheduled, `1` Active, `2` Ended, or `3` Cancelled.</Field>
+  <Field name="scheduledAt" type="string" required>ISO 8601 scheduled start time.</Field>
+  <Field name="parentChannelId" type="snowflake" nullable>Category ID for temporary meeting channels.</Field>
+  <Field name="startedAt" type="string" optional nullable>Actual start timestamp.</Field>
+  <Field name="endedAt" type="string" optional nullable>Actual end timestamp.</Field>
+  <Field name="createdAt" type="string" required>Creation timestamp.</Field>
+  <Field name="invitees" type="object[]" required>`[{ id, type, contextId, user?, role? }]`.</Field>
+  <Field name="rsvps" type="object[]" required>`[{ id, userId, user, rsvp }]`.</Field>
+  <Field name="attendees" type="object[]" required>`[{ id, userId, user, firstJoinedAt, lastSeenAt, leftAt }]`.</Field>
+  <Field name="requiredAttendees" type="object[]" required>`[{ userId, user, source, sourceId }]` (`source`: `"user"`, `"role"`, `"host_user"`, or `"host_role"`).</Field>
+</Fields>
+
+## List & read meetings
+
+<Endpoint method="GET" path="/servers/:serverId/meetings" auth="Bot token" status={200} />
+
+Optional query `?filter=upcoming|active|past`. Returns an array of [Meeting objects](#meeting-object).
+
+<Endpoint method="GET" path="/servers/:serverId/meetings/:meetingId" auth="Bot token" status={200} />
+
+Returns a single meeting.
+
+## Schedule a meeting
+
+<Endpoint method="POST" path="/servers/:serverId/meetings" auth="Bot token" permissions={["Create Meetings"]} status={200} />
+
+<Fields title="Create meeting body">
+  <Field name="title" type="string" required constraint="1–100 chars">Meeting title.</Field>
+  <Field name="description" type="string" optional nullable constraint="≤256 chars">Short agenda or notes.</Field>
+  <Field name="scheduledAt" type="string" required>Future ISO 8601 timestamp.</Field>
+  <Field name="type" type="integer" required>`0` Private, `1` Public, `2` StagePrivate, or `3` StagePublic.</Field>
+  <Field name="channelId" type="snowflake" optional>Existing voice or stage channel to host the meeting in.</Field>
+  <Field name="parentChannelId" type="snowflake" optional>Category ID if a temporary channel should be created at start time.</Field>
+  <Field name="invitees" type="object" optional>
+    `{ userIds?: snowflake[], roleIds?: snowflake[], hostUserIds?: snowflake[], hostRoleIds?: snowflake[] }` (at most 100 IDs per array).
+  </Field>
+</Fields>
+
+<CodeGroup>
+
+```javascript
+const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+
+const meeting = await api("POST", `/servers/${serverId}/meetings`, {
+  title: "Weekly Incident Review",
+  description: "Review P1/P2 postmortems and open action items.",
+  scheduledAt: tomorrow,
+  type: 1,
+  invitees: { roleIds: [engineeringRoleId] },
+});
+```
+
+```python
+from datetime import datetime, timedelta, timezone
+
+tomorrow = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
+
+meeting = await api("POST", f"/servers/{server_id}/meetings", {
+    "title": "Weekly Incident Review",
+    "description": "Review P1/P2 postmortems and open action items.",
+    "scheduledAt": tomorrow,
+    "type": 1,
+    "invitees": {"roleIds": [engineering_role_id]},
+})
+```
+
+</CodeGroup>
+
+## Update, start, end, cancel, and RSVP
+
+<Endpoint method="PATCH" path="/servers/:serverId/meetings/:meetingId" auth="Bot token" permissions={["Edit Meetings"]} status={200} />
+
+Updates meeting details. Allowed for the meeting's creator or a bot with **Edit Meetings**.
+
+<Endpoint method="POST" path="/servers/:serverId/meetings/:meetingId/start" auth="Bot token" permissions={["Edit Meetings"]} status={200} />
+
+Starts the meeting early (creator or **Edit Meetings**).
+
+<Endpoint method="POST" path="/servers/:serverId/meetings/:meetingId/end" auth="Bot token" permissions={["Edit Meetings"]} status={200} />
+
+Ends an active meeting (creator or **Edit Meetings**).
+
+<Endpoint method="DELETE" path="/servers/:serverId/meetings/:meetingId" auth="Bot token" permissions={["Delete Meetings"]} status={204} />
+
+Cancels and deletes the meeting (creator or **Delete Meetings**).
+
+<Endpoint method="POST" path="/servers/:serverId/meetings/:meetingId/rsvp" auth="Bot token" status={200} />
+
+Sets the bot's RSVP (`{ "rsvp": 1 | 2 | 3 }`).

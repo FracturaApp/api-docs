@@ -1,0 +1,150 @@
+---
+title: Audit log
+description: Query server audit log entries, check retention windows, stream AuditLogEntryCreate events, and export logs to NDJSON or CSV.
+keywords: [audit log, compliance, export, ndjson, csv, retention, AuditLogEntryCreate, Fractura-Audit-Context, 10035]
+order: 64
+---
+
+Workspace servers maintain a structured **audit log** recording moderation, permission, channel, role, webhook, and application changes for security review and compliance.
+
+All audit log routes require:
+
+- The **View Audit Log** permission (`Moderation` bit `8`).
+- A **workspace** server with audit logging enabled — calling these routes on a non-workspace server returns `403` (`10035` `AuditLogUnavailable`).
+
+Bots with **View Audit Log** also receive real-time `AuditLogEntryCreate` events over the [gateway](/docs/events#meetings--audit-log).
+
+## Audit entry object
+
+<Fields title="AuditEntry fields">
+  <Field name="id" type="snowflake" required>Audit entry ID (used for `before` pagination).</Field>
+  <Field name="workspaceId" type="snowflake" required>Owning workspace ID.</Field>
+  <Field name="serverId" type="snowflake" nullable>Server ID.</Field>
+  <Field name="action" type="string" required>Dot-delimited action name (e.g. `"member.ban"`, `"role.update"`, `"channel.create"`).</Field>
+  <Field name="category" type="string" required>Category grouping (`server`, `channel`, `role`, `member`, `moderation`, `invite`, `webhook`, `emoji`, `message`, `application`, `integration`, `import`, `export`, `audit_log`, etc.).</Field>
+  <Field name="occurredAt" type="string" required>ISO 8601 timestamp.</Field>
+  <Field name="source" type="string" required>`"app"`, `"billing"`, `"admin"`, or `"system"`.</Field>
+  <Field name="client" type="string" nullable>`"web"`, `"desktop"`, `"mobile"`, `"api"`, or `"bot"`.</Field>
+  <Field name="actor" type="object" required>`{ kind, id: ?snowflake, name: ?string }` where `kind` is `"user"`, `"bot"`, `"application"`, `"integration"`, or `"system"`.</Field>
+  <Field name="via" type="object" nullable>OAuth2 application acting on behalf of `actor`, using the same `{ kind, id, name }` shape.</Field>
+  <Field name="targets" type="object[]" required>Affected resources: `[{ type, id, name: ?string }]` (`type`: `server`, `channel`, `role`, `user`, `invite`, `webhook`, `emoji`, `message`, `application`, etc.).</Field>
+  <Field name="changes" type="object[]" required>Property diffs: `[{ key, before, after }]` (sensitive values appear as `"[redacted]"`).</Field>
+  <Field name="metadata" type="object" nullable>Action-specific metadata (for example `banReason` on `member.ban`).</Field>
+  <Field name="reason" type="string" nullable>From the `Fractura-Audit-Context` header.</Field>
+  <Field name="reference" type="string" nullable>Ticket/case reference from `Fractura-Audit-Context`.</Field>
+  <Field name="batchId" type="string" nullable>Batch correlation key from `Fractura-Audit-Context` or grouped reorder actions.</Field>
+  <Field name="ipAddress" type="string" nullable>Recorded only when network capture is enabled on the workspace.</Field>
+  <Field name="userAgent" type="string" nullable>Recorded only when network capture is enabled on the workspace.</Field>
+</Fields>
+
+<Accordion title="Common server audit actions" badge="Reference">
+
+| Category | Actions |
+| --- | --- |
+| `server` | `server.update`, `server.delete`, `server.restore` |
+| `channel` | `channel.create`, `channel.update`, `channel.delete`, `channel.restore`, `channel.reorder`, `channel.permission_override.create`, `channel.permission_override.update`, `channel.permission_override.delete`, `channel.share`, `channel.unshare` |
+| `role` | `role.create`, `role.update`, `role.delete`, `role.reorder` |
+| `member` | `member.role.add`, `member.role.remove`, `member.nickname.update` |
+| `moderation` | `member.kick`, `member.ban`, `member.unban`, `member.timeout`, `member.timeout.remove` |
+| `invite` | `invite.create`, `invite.delete` |
+| `webhook` | `webhook.create`, `webhook.update`, `webhook.delete` |
+| `emoji` | `emoji.create`, `emoji.update`, `emoji.delete` |
+| `message` | `message.delete`, `message.pin`, `message.unpin` (never stores message content) |
+| `application` | `application.add`, `application.remove` |
+| `audit_log` | `audit_log.export` |
+
+</Accordion>
+
+## List audit log entries
+
+<Endpoint method="GET" path="/servers/:serverId/audit-log" auth="Bot token" permissions={["View Audit Log"]} status={200} />
+
+Returns entries ordered **newest first**.
+
+| Query | Description |
+| --- | --- |
+| `before?` | Entry ID cursor for pagination. |
+| `limit?` | `1`–`100` (default `50`). |
+| `actorId?` | Filter by actor user/bot ID. |
+| `action?` | Comma-separated list of action names (e.g. `member.ban,member.kick`). |
+| `category?` | Filter by category name (e.g. `moderation`). |
+| `targetType?` | Filter by target type (e.g. `user`, `channel`, `role`). |
+| `targetId?` | Filter by target resource ID. |
+| `batchId?` | Filter by batch correlation ID. |
+| `since?`, `until?` | ISO 8601 time range bounds. |
+| `q?` | Text search query (`2`–`100` chars). |
+
+<CodeGroup>
+
+```javascript
+const entries = await api(
+  "GET",
+  `/servers/${serverId}/audit-log?category=moderation&limit=25`,
+);
+
+for (const entry of entries) {
+  console.log(entry.occurredAt, entry.action, entry.actor.name, entry.reason);
+}
+```
+
+```python
+entries = await api(
+    "GET",
+    f"/servers/{server_id}/audit-log?category=moderation&limit=25",
+)
+
+for entry in entries:
+    print(entry["occurredAt"], entry["action"], entry["actor"]["name"], entry["reason"])
+```
+
+</CodeGroup>
+
+## Check retention policy
+
+<Endpoint method="GET" path="/servers/:serverId/audit-log/retention" auth="Bot token" permissions={["View Audit Log"]} status={200} />
+
+Returns `{ "retentionDays": 365, "graceRetentionDays": null, "graceEndsAt": null }`.
+
+## Export audit logs
+
+Exports generate downloadable **NDJSON** (one JSON entry per line) or **CSV** files containing up to **250,000 rows**. Rate limit: **6 exports per hour** per server; concurrent exports return `409` (`10038` `AuditExportInProgress`).
+
+### Start an export
+
+<Endpoint method="POST" path="/servers/:serverId/audit-log/exports" auth="Bot token" permissions={["View Audit Log"]} status={201} />
+
+```json
+{
+  "format": "ndjson",
+  "filters": {
+    "category": "moderation",
+    "since": "2026-09-01T00:00:00.000Z",
+    "until": "2026-10-01T00:00:00.000Z"
+  }
+}
+```
+
+### Poll export status
+
+<Endpoint method="GET" path="/servers/:serverId/audit-log/exports/:exportId" auth="Bot token" permissions={["View Audit Log"]} status={200} />
+
+Returns the export object:
+
+<Fields title="AuditExport fields">
+  <Field name="id" type="snowflake" required>Export ID.</Field>
+  <Field name="format" type="string" required>`"ndjson"` or `"csv"`.</Field>
+  <Field name="status" type="string" required>`"pending"`, `"building"`, `"ready"`, `"failed"`, or `"expired"`.</Field>
+  <Field name="rowCount" type="integer" nullable>Total rows written once `"ready"`.</Field>
+  <Field name="downloadUrl" type="string" nullable>Presigned download URL (valid for **15 minutes**; call `GET` again for a fresh URL while the file is retained for **7 days**).</Field>
+  <Field name="downloadUrlExpiresAt" type="string" nullable>ISO 8601 expiry of `downloadUrl`.</Field>
+  <Field name="createdAt" type="string" required>ISO 8601 creation time.</Field>
+  <Field name="completedAt" type="string" nullable>ISO 8601 completion time.</Field>
+</Fields>
+
+## Errors
+
+| Code | Status | Cause |
+| --- | --- | --- |
+| `10035` | 403 | Server does not have audit logging available (`AuditLogUnavailable`). |
+| `10037` | 404 | Unknown export ID (`UnknownAuditExport`). |
+| `10038` | 409 | Another export is already in progress (`AuditExportInProgress`). |
