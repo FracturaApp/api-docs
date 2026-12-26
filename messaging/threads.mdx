@@ -112,7 +112,7 @@ Returns the new [Thread object](#thread-object).
 | `limit` | Threads per page, from 1 to 100. Default 25. |
 | `cursor` | Where to continue. See [Get the next page](#get-the-next-page). |
 
-GitHub channels can sort by `number` but not by `created`. They also have these filters:
+In GitHub channels, `active` means open issues and pull requests, and `archived` means closed ones. You can sort by `number` but not by `created`. There are also more filters:
 
 | Query | Description |
 | --- | --- |
@@ -184,7 +184,7 @@ Your bot can delete threads it started. It needs **Manage Threads** for others. 
 
 <Endpoint method="PUT" path="/channels/:channelId/thread-members/@me" auth="Bot token" permissions={["View Channels"]} status={204} />
 
-Your bot can join a `Thread`, but not a `PrivateThread`. It doesn't need to join a `Thread` to read it or post in it.
+Your bot can join a `Thread`, but not a `PrivateThread`. It can read a `Thread` without joining, and posting in one joins it automatically.
 
 ## Leave a thread
 
@@ -200,4 +200,5 @@ Your bot can join a `Thread`, but not a `PrivateThread`. It doesn't need to join
 | `80016` | 400 or 403 | The thread is locked. |
 | `80018` | 400 | Your bot has already joined the thread. |
 | `80019` | 400 | Your bot isn't in the thread. |
+| `80031` | 400 | GitHub controls whether this thread is archived. |
 | `80032` | 400 | The `cursor` is invalid. |

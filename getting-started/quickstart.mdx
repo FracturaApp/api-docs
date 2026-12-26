@@ -31,7 +31,7 @@ Two settings decide what your bot can do in a server:
     Open the [developer portal](https://frta.dev), select **New integration**, enter a name, and select **Create**. Copy the **Application ID** from **General information**.
   </Step>
   <Step title="Enable scopes">
-    Open **Scopes**, turn on `commands`, and select **Save Changes**. This also turns on `bot`.
+    Open **Scopes**, turn on `commands`, and select **Save Changes**, then **Save scopes**. This also turns on `bot`.
   </Step>
   <Step title="Generate a bot token">
     Open **Bot**, select **Reset token**, confirm, and copy the token. The portal shows it once.
@@ -475,7 +475,7 @@ If something goes wrong:
 | --- | --- |
 | `401` | The token is wrong, was reset, or has a prefix in front of it. |
 | `403` with code `90001` | Turn on the `commands` scope, then install the bot again. |
-| `403` with code `80001` | Give the bot **View Channels** and **Send Messages** in the channel. |
+| `404` with code `50005`, or `403` with code `80001` | Give the bot **View Channels** and **Send Messages** in the channel. |
 | `/deploy` is missing | Reload Fractura after registering the command. |
 | The command fails after a few seconds | Check that the bot is running. If the work is slow, [defer the reply](/docs/responding#defer-a-reply). |
 

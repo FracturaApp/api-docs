@@ -84,7 +84,7 @@ Changes arrive over the gateway. See [meeting events](/docs/events#meetings).
 | `0` | `Scheduled` | Hasn't started yet. |
 | `1` | `Active` | In progress. |
 | `2` | `Ended` | Finished. |
-| `3` | `Cancelled` | Cancelled before it started. |
+| `3` | `Cancelled` | Cancelled or deleted. |
 
 ### Invitee types
 
@@ -184,7 +184,7 @@ Returns the new [Meeting object](#meeting-object).
 
 <Endpoint method="PATCH" path="/servers/:serverId/meetings/:meetingId" auth="Bot token" status={200} />
 
-Takes the same fields as [Schedule a meeting](#schedule-a-meeting), except `channelId`. Send only the ones you want to change. You can't update a meeting after it starts.
+Takes the same fields as [Schedule a meeting](#schedule-a-meeting), except `channelId`. Send only the ones you want to change. Set `parentChannelId` to `null` to clear it. You can't update a meeting after it starts.
 
 Needs **Edit Meetings**, unless your bot created the meeting. Returns the updated [Meeting object](#meeting-object).
 

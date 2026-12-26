@@ -269,11 +269,11 @@ async def handle_modal_submit(interaction: dict):
 
 ### Submitted values
 
-Each submitted field in `modalData.fields` (and `formData.fields` for inline forms) includes the input's `type` and `customId`. Single-value inputs return `value`; multi-value inputs return `values`.
+Each submitted field in `modalData.fields` (and `formData.fields` for inline forms) includes the input's `type` and `customId`. Inputs with one answer return `value`, and inputs with several return `values`. A text, radio, date, or time input that was left blank returns an empty string.
 
 | Input | Property | Type | Notes |
 | --- | --- | --- | --- |
-| [`TextInput`](/docs/component-reference#textinput) | `value` | `string` | Trimmed text entered by the user. |
+| [`TextInput`](/docs/component-reference#textinput) | `value` | `string` | Text the user entered. |
 | [`RadioGroup`](/docs/component-reference#radiogroup-and-checkboxgroup) | `value` | `string` | Selected option's `value`. |
 | [`DatePicker`](/docs/component-reference#datepicker) | `value` | `string` | `YYYY-MM-DD`. |
 | [`TimePicker`](/docs/component-reference#timepicker) | `value` | `string` | 24-hour `HH:MM`. |

@@ -30,7 +30,7 @@ You can create one with this API, or let people pick a channel themselves with t
 
 <Endpoint method="POST" path="/channels/:channelId/webhooks" auth="Bot token" permissions={["Manage Webhooks"]} status={200} />
 
-Webhooks work in text and GitHub channels. Each channel can have up to 15.
+Webhooks work in text channels. Each channel can have up to 15.
 
 <Fields title="Request body">
   <Field name="name" type="string" required constraint="1-80 characters">Name shown on its messages. Can't be `everyone` or `here`.</Field>
@@ -96,6 +96,7 @@ Many tools can already send messages to Slack. Add `/slack` to the end of your w
 
 - `text`, `blocks`, and `attachments` are supported. Text over 4,000 characters is cut off.
 - `username` and `icon_url` change the name and avatar for that message.
+- `thread_ts` posts in a thread. Use the ID of the thread, or of the message it started from.
 - Links have no previews unless the message asks for them with `unfurl_links` or `unfurl_media`.
 
 The response is the text `ok`.

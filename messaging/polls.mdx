@@ -158,8 +158,8 @@ Returns the results as a CSV file. Your bot can export polls it created. It can 
 
 | Code | Status | What happened |
 | --- | --- | --- |
-| `50004` | 403 | Your bot is missing a permission, or can't see who voted. |
+| `50004` | 403 | Your bot is missing a permission. |
 | `80024` | 400 | The poll has ended. |
-| `80025` | 403 | Only the poll's creator can do this. |
+| `80025` | 403 | Only the poll's creator can do this, or your bot can't see who voted. |
 | `80026` | 404 | The option doesn't exist. |
 | `90001` | 403 | Your bot doesn't have the `messages.read` scope. |

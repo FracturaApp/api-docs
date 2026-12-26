@@ -67,6 +67,8 @@ Place each select menu inside an [`ActionRow`](/docs/component-reference#actionr
 | [`MentionableSelect`](/docs/component-reference#entity-selects) | User and role IDs (filterable by `allowedUsers` and `allowedRoles`) |
 | [`ChannelSelect`](/docs/component-reference#entity-selects) | Channel IDs (filterable by `channelTypes` or `allowedChannels`) |
 
+A user can clear their selection, so `values` can be empty.
+
 <Caution title="minValues and maxValues">
 
 Both default to `1`. If you raise `minValues`, raise `maxValues` to at least the same number.

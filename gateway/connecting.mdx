@@ -141,11 +141,14 @@ Resuming replays the events your bot missed while it was disconnected. Reconnect
   "event": "Identify",
   "data": {
     "token": "fra_...",
+    "shard": [0, 1],
     "sessionId": "1290000000000000000",
     "seq": 1337
   }
 }
 ```
+
+Always include `shard` with the same values as before. If the session can't be resumed, Fractura uses it to start a new one.
 
 If it works, you receive:
 
@@ -244,7 +247,7 @@ const connect = async (shard: [number, number], onEvent: OnEvent, session?: Sess
   const send = (event: string, data: unknown) => ws.send(JSON.stringify({ event, data }));
 
   ws.on("open", () => {
-    send("Identify", session ? { token: TOKEN, sessionId: session.id, seq: session.seq } : { token: TOKEN, shard });
+    send("Identify", { token: TOKEN, shard, ...(session && { sessionId: session.id, seq: session.seq }) });
   });
 
   ws.on("message", (raw) => {
@@ -326,7 +329,7 @@ class Shard:
 
         identify = {"token": TOKEN, "shard": self.shard}
         if self.session_id:
-            identify = {"token": TOKEN, "sessionId": self.session_id, "seq": self.seq}
+            identify |= {"sessionId": self.session_id, "seq": self.seq}
 
         self.last_error = {}
         heartbeat = None

@@ -139,15 +139,16 @@ Images and files are served from `https://fracturacdn.org`. Objects contain a ha
 | Image | Path |
 | --- | --- |
 | User avatar | `/icons/user/{userId}/{avatarHash}.webp` |
+| User banner | `/banners/user/{userId}/{bannerHash}.webp` |
 | Server icon | `/icons/server/{serverId}/{iconHash}.webp` |
 | Application icon | `/icons/application/{applicationId}/{iconHash}.webp` |
 | Custom emoji | `/icons/emoji/{emojiId}/{name}.webp` |
 
-You can also use `png`, `jpg`, or `gif` as the extension. Emojis support `webp` and `gif`.
+You can also use `png`, `jpg`, or `gif` as the extension.
 
 Attachments and thumbnails come with a full `url`, so you don't need to build it.
 
-- **Size:** add `?size=256`. Common sizes are `32`, `64`, `128` (default), `256`, `512`, `1024`, `2048`, and `4096`. Unsupported sizes return `400`.
+- **Size:** add `?size=256`. Common sizes are `32`, `64`, `128` (default), `256`, `512`, `1024`, `2048`, and `4096`. Banners support `300`, `480`, `600`, `1024`, `1280`, `1536`, and `2048`. Unsupported sizes return `400`.
 - **Animation:** a hash that starts with `a_` is animated. Add `?animated=false` to get a still image.
 
 ## Errors
@@ -174,7 +175,7 @@ A failed request returns a JSON object with a `code` and a `message`:
   <Field name="errors" type="object" optional>Details for each invalid field, using the same nesting as your request body. Each one has its own `code` and `message`.</Field>
   <Field name="scope" type="string" optional>The missing scope. Sent with `90001`.</Field>
   <Field name="feature" type="string" optional>The missing [server feature](/docs/servers#server-features). Sent with `50065`.</Field>
-  <Field name="retryAfter" type="number" optional>Seconds to wait. Sent with `10028`. For rate limits, use the [`Retry-After` header](/docs/rate-limits).</Field>
+  <Field name="retryAfter" type="number" optional nullable>Seconds to wait, or `null` if not known. Sent with `10028`. For rate limits, use the [`Retry-After` header](/docs/rate-limits).</Field>
 </Fields>
 
 These codes can come from any endpoint. Each page also lists the errors specific to its endpoints.

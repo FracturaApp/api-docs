@@ -7,13 +7,13 @@ order: 15
 
 The [Component builder](/component-builder) is a visual editor for [message components](/docs/components) and [modals](/docs/modals). No account is required, and drafts are saved in your browser's local storage.
 
-## Workspace layout
+## Find your way around
 
-- **Tabs:** **Message** edits a message component tree. Each additional tab edits one modal page; add, duplicate, or delete modal pages from the tab bar.
-- **Palette & Layers:** Searchable component palette and hierarchical **Layers** tree on the left. Drag components from the palette, canvas, or Layers to place or reorder them.
-- **Canvas:** Switches between **Edit** (direct canvas with click-to-select, floating toolbar, right-click menu, and **Add component** slots), **Preview** (live Fractura renderer with `InteractionCreate` output), and **JSON**.
-- **Settings:** Inspector on the right for the selected component, or modal settings (`title`, `customId`, `size`, and `steps`) when nothing is selected on a modal tab.
-- **Status bar:** Tracks `Components n / 40`, `Bytes n / 30,720` (UTF-8 size of the `components` array), and clickable validation issues that jump straight to the offending component.
+- **Tabs:** The **Message** tab holds your message. Add a tab for each modal you want to design.
+- **Palette and layers:** Search for components on the left and drag them into place. The **Layers** list shows how they are nested.
+- **Canvas:** Switch between **Edit**, **Preview**, and **JSON**.
+- **Properties:** Change the selected component on the right. On a modal tab with nothing selected, this shows the modal's own settings.
+- **Status bar:** See how many components and bytes you have used. Click a problem to jump to the component that caused it.
 
 ## Templates
 
@@ -34,7 +34,7 @@ Start from scratch or load a starter template from the builder toolbar:
 | `Alt+Arrow` | Move selected component |
 | `Delete` | Remove selected component |
 | `Enter` | Edit selected component |
-| `Escape` | Deselect |
+| `Escape` | Select the parent, or deselect at the top level |
 
 ## Preview and interaction payloads
 

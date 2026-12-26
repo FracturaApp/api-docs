@@ -53,7 +53,7 @@ Callbacks that create, edit, or acknowledge a message return its `messageId`. Al
 
 ### Message data
 
-Used by `Message` and `UpdateMessage`. A `Message` callback needs `content` or `components`.
+Used by `Message` and `UpdateMessage`. Both need `content` or `components`.
 
 <Fields title="Message data">
   <Field name="content" type="string" optional>
@@ -250,9 +250,12 @@ A reply is a normal message, so you can keep working with it through the message
 
 | Code | Status | What happened |
 | --- | --- | --- |
-| `10006` | 400 | The body is invalid. Check `data` against the callback type. |
-| `80001` | 403 | Your bot is missing **View Channels** or **Send Messages** in the channel. |
+| `10006` | 400 | The body is invalid. Check `data` against the callback type, or the components of your modal. |
+| `50005` | 404 | Your bot can't view the channel. |
+| `80001` | 403 | Your bot is missing **Send Messages** in the channel. |
+| `80015` | 400 | The thread is archived. |
+| `80016` | 400 or 403 | The thread is locked. |
 | `90002` | 404 | The interaction does not exist, belongs to another bot, or has passed its deadline. |
 | `90003` | 400 | You already replied to this interaction. |
-| `90007` | 400 | The components are invalid. Check the [limits](/docs/components#tree-limits) and the [placement rules](/docs/component-reference#component-types). |
+| `90007` | 400 | The message components are invalid. Check the [limits](/docs/components#tree-limits) and the [placement rules](/docs/component-reference#component-types). |
 | `90009` | 400 | This callback type cannot be used for this interaction. |

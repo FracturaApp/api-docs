@@ -55,7 +55,7 @@ This fails with `80001` if the person blocked your bot or doesn't accept direct 
 
 <Endpoint method="GET" path="/users/@me/channels" auth="Bot token" status={200} />
 
-Returns an array of [Channel objects](/docs/channels#channel-object) with the `DM` type. Each one has a `recipients` array with the person's [User object](/docs/users#user-object).
+Returns an array of [Channel objects](/docs/channels#channel-object) with the `DM` type. Each one has a `recipients` array with a [User object](/docs/users#user-object) for the person and one for your bot.
 
 ## Close a direct message
 
@@ -67,6 +67,7 @@ Removes it from your bot's list. No messages are deleted, and you can open it ag
 
 | Code | Status | What happened |
 | --- | --- | --- |
+| `40022` | 400 | Bots and webhooks can't receive direct messages. |
 | `50004` | 403 | Your bot doesn't share a server with this user, or the user doesn't exist. |
 | `50005` | 404 | The channel doesn't exist, or the person blocked your bot. |
 | `80001` | 403 | The person doesn't accept direct messages from your bot. |

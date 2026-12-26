@@ -130,7 +130,7 @@ Unlike other flags, message flags are a number, not a string.
 
 ### Reading content
 
-Your bot can always read its own messages, messages that mention it, and replies to it. For everything else, it needs the `messages.read` [scope](/docs/scopes).
+Your bot can always read its own messages, messages that mention it or its managed role, and replies to it. For everything else, it needs the `messages.read` [scope](/docs/scopes).
 
 Without the scope, `content` is empty, and attachments, components, polls, link previews, and similar fields are left out or empty.
 

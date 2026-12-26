@@ -7,7 +7,13 @@ order: 12
 
 Scopes decide which data and features your integration can use. Turn them on under **Scopes** in the [developer portal](https://frta.dev).
 
-A server admin also has to approve each scope when they install your bot. If you turn on a scope later, it does nothing in existing servers until an admin installs the bot again. If you turn one off, it stops working everywhere straight away.
+A server admin also has to approve each scope when they install your bot. If you turn on a scope later, it does nothing in existing servers until an admin installs the bot again. If you turn one off, it stops working everywhere straight away, and users who signed in with it have to sign in again.
+
+<Danger title="Keep the bot scope on">
+
+Turning off `bot` deletes your bot user and its token, and removes it from every server.
+
+</Danger>
 
 <Note title="Scopes and permissions">
 
@@ -27,9 +33,9 @@ Users approve these when they add your integration to a server.
 | `members.read` | List members, and receive events when they join, leave, or change. |
 | `presence.read` | See when people are online, what they are doing, and when they are out of office. |
 | `voice.read` | See who is in voice and stage channels. |
-| `webhook.incoming` | Creates a [webhook](/docs/webhooks) in a channel the user picks. Needs a redirect URI. |
+| `webhook.incoming` | Creates a [webhook](/docs/webhooks) in a channel the user picks. They need **Manage Webhooks** there, and you need a redirect URI. |
 
-Admins can turn off most scopes while installing. They cannot turn off `messages.read` or `members.read`, so they either accept those or do not install the bot.
+Admins can turn off most scopes while installing. They cannot turn off `messages.read`, `members.read`, or `bot`, so they either accept those or do not install the bot.
 
 ## When a scope is missing
 

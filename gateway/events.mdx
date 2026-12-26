@@ -36,7 +36,9 @@ Without `messages.read`, message events still arrive, but these fields are blank
 - `poll` is missing.
 - `mentions` lists only your bot.
 
-Your bot can always read its own messages, messages that mention it, and replies to it.
+Two kinds of message event are not sent at all without the scope: the message that announces a poll's result, and updates that only add link previews.
+
+Your bot can always read its own messages, messages that mention it or its managed role, and replies to it.
 
 In direct messages, your bot can read only its own messages. No scope changes this.
 
@@ -49,7 +51,7 @@ In direct messages, your bot can read only its own messages. No scope changes th
 Sent once after `Ready`, with the threads and voice state from your servers.
 
 <Fields title="ReadySupplemental data" kind="response">
-  <Field name="threads" type="Thread[]">Active threads your bot can view.</Field>
+  <Field name="threads" type="Thread[]">Active threads your bot has joined, or has an unread mention in. [List threads](/docs/threads#list-threads) returns the rest.</Field>
   <Field name="voiceStates" type="object[]">Members connected to voice, as [voice states](#voicestateupdate). Needs `voice.read`.</Field>
   <Field name="voiceChannels" type="object[]">
     Voice channels with people in them. Needs `voice.read`.
@@ -199,8 +201,8 @@ The data has every field of the [Server object](/docs/servers#server-object), pl
   <Field name="channels" type="Channel[]">All channels. The ones your bot can't view are [hidden](/docs/channels#hidden-channels).</Field>
   <Field name="roles" type="Role[]">All roles.</Field>
   <Field name="emojis" type="Emoji[]">All custom emojis.</Field>
-  <Field name="threads" type="Thread[]">Active threads your bot can view.</Field>
-  <Field name="member" type="Member">Your bot's own member.</Field>
+  <Field name="threads" type="Thread[]">Same as in [`ReadySupplemental`](#readysupplemental).</Field>
+  <Field name="member" type="object">Your bot's own [member](/docs/members#member-object), with `userId` in place of `user`.</Field>
   <Field name="voiceChannels" type="object[]" optional>Same as in [`ReadySupplemental`](#readysupplemental).</Field>
   <Field name="voiceStates" type="object[]" optional>Same as in [`ReadySupplemental`](#readysupplemental).</Field>
 </Fields>
@@ -215,7 +217,13 @@ The server's members, sent right after `ServerCreate`. Without `members.read` it
   <Field name="members" type="object[]">[Member objects](/docs/members#member-object) with `userId` in place of `user`.</Field>
   <Field name="removedMemberIds" type="snowflake[]">Members to remove from your cache.</Field>
   <Field name="users" type="User[]">The users that `members` refers to.</Field>
-  <Field name="presences" type="object[]">[Presences](#presenceupdate) of members who are online. Needs `presence.read`.</Field>
+  <Field name="presences" type="object[]">
+    Members who are online. Needs `presence.read`.
+    <Fields nested kind="response">
+      <Field name="userId" type="snowflake">User ID.</Field>
+      <Field name="presence" type="object">Their presence, with the same fields as [`PresenceUpdate`](#presenceupdate) except `user`.</Field>
+    </Fields>
+  </Field>
 </Fields>
 
 ### ServerUpdate
@@ -251,7 +259,7 @@ A channel changed, or your bot gained or lost access to it. The data is the full
 
 ### ChannelRestored
 
-A deleted channel was restored. The data is a [Channel object](/docs/channels#channel-object).
+A deleted channel was restored. The data is a [Channel object](/docs/channels#channel-object), or a [hidden channel](/docs/channels#hidden-channels) if your bot can't view it.
 
 ### ChannelsReorder
 
@@ -313,16 +321,6 @@ Someone joined a thread. Needs `members.read` for users other than your bot.
 ### ThreadMemberRemove
 
 Someone left a thread. The data and requirements are the same as [`ThreadMemberAdd`](#threadmemberadd).
-
-### ThreadsBulkCreated
-
-Many threads were added to a channel at once, for example by an import. [List the channel's threads](/docs/threads#list-threads) to get them.
-
-<Fields title="ThreadsBulkCreated data" kind="response">
-  <Field name="serverId" type="snowflake">Server ID.</Field>
-  <Field name="channelId" type="snowflake">Channel the threads were added to.</Field>
-  <Field name="count" type="integer">Number of threads added.</Field>
-</Fields>
 
 ## Members and users
 

@@ -16,13 +16,13 @@ Fractura limits how often your bot can call each endpoint. Limits differ between
 | `X-RateLimit-Reset-After` | Seconds until the window resets. |
 | `X-RateLimit-Reset` | When the window resets, in Unix seconds. |
 | `X-RateLimit-Bucket` | Identifies the limit. Endpoints that return the same value share a limit. |
-| `Retry-After` | Seconds to wait. Sent only with status `429`. |
+| `Retry-After` | Seconds to wait before you try again. Sent with status `429`, and sometimes with `503`. |
 
 The values in seconds can have decimals.
 
 When `X-RateLimit-Remaining` reaches `0`, wait for `X-RateLimit-Reset-After` before you send another request to that bucket. For most endpoints with a channel or server in the path, each channel or server is counted separately, so a busy channel doesn't slow down the others.
 
-Some responses don't have the `X-RateLimit` headers, such as the ones from [webhook URLs](/docs/webhooks#post-a-message). Those endpoints still have limits, so always handle `429`.
+Some responses don't have the `X-RateLimit` headers, such as the ones from [webhook URLs](/docs/webhooks#post-a-message). Those endpoints still have limits, so always handle `429`. If there is no `Retry-After` header, wait a second and try again, and wait longer each time it fails.
 
 ## When you hit a limit
 
@@ -102,4 +102,4 @@ Bots with the **Bypass Slowmode** permission aren't affected.
 
 - Keep servers, channels, roles, and members from [gateway events](/docs/events) in memory instead of requesting them again.
 - Queue requests that go to the same bucket.
-- Stop retrying after `401` and `403`. Many failed requests can get your IP address temporarily blocked.
+- Don't retry after `401` or `403`. The request will keep failing until you fix the token or the permission.

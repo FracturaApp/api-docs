@@ -175,7 +175,7 @@ In a `MentionableSelect`, `allowedUsers` limits which users appear and `allowedR
 
 | Value | Name | Description |
 | --- | --- | --- |
-| `1` | `All` | People and bots. |
+| `1` | `All` | People and bots. The default. |
 | `2` | `Humans` | People only. |
 | `3` | `Bots` | Bots only. |
 
@@ -328,13 +328,14 @@ Type `13`. Renders an [attachment](/docs/attachments) uploaded to the same chann
   <Field name="radius" type="integer" optional>Corner radius in pixels (`0`-`32`).</Field>
   <Field name="align" type="integer" optional>One of the [file alignments](#file-alignments).</Field>
   <Field name="compact" type="boolean" optional>Compact card style when `true`.</Field>
+  <Field name="attachment" type="Attachment" readOnly>The [attachment](/docs/attachments), added by Fractura when you receive the component.</Field>
 </Fields>
 
 #### File alignments
 
 | Value | Name |
 | --- | --- |
-| `1` | `Left` |
+| `1` | `Left` (default) |
 | `2` | `Center` |
 | `3` | `Right` |
 
@@ -488,7 +489,7 @@ Type `23`.
 
 | Value | Name |
 | --- | --- |
-| `1` | `List` |
+| `1` | `List` (default) |
 | `2` | `Cards` |
 | `3` | `Grid` |
 

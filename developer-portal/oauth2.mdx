@@ -61,7 +61,6 @@ Fractura sends the user back to your `redirect_uri` with these query parameters:
 | --- | --- |
 | `code` | The code to exchange for tokens. Present if the user approved. |
 | `state` | The `state` you sent. |
-| `server_id` | The server the user picked. Present if you asked for a server scope. |
 | `error` | `access_denied` if the user declined. |
 
 Check that `state` matches the one you created before you use the code. A code works once and expires after **10 minutes**.
@@ -207,7 +206,7 @@ curl -X POST "https://app.fractura.org/api/oauth2/token" \
     Your client secret.
   </Field>
   <Field name="scope" type="string" optional>
-    Fewer scopes than before. You cannot add new ones here.
+    Ask for fewer scopes. The new tokens keep only these, and you cannot add scopes here.
   </Field>
 </Fields>
 
@@ -215,7 +214,7 @@ Returns the same fields as the [token response](#token-response).
 
 <Caution title="Refresh tokens work once">
 
-Each refresh gives you a new `refresh_token`, and the old one stops working. Save the new one straight away. Using an old refresh token again revokes the user's authorization, and they have to sign in again.
+Each refresh gives you a new `refresh_token`, and the old one stops working. Save the new one straight away. If you use an old one again, the refresh tokens from that sign-in are revoked. The user has to sign in again when the access token expires.
 
 </Caution>
 
@@ -235,7 +234,7 @@ Each refresh gives you a new `refresh_token`, and the old one stops working. Sav
   </Field>
 </Fields>
 
-This disconnects the user from your app. Every token they gave it stops working.
+This disconnects the user from your app, and every token they gave it stops working. An expired or unknown token also returns `204`, but nothing changes.
 
 ### Errors
 
@@ -330,16 +329,27 @@ Send these fields to `PUT /users/@me/activities/@app`. Your app has one activity
 
 ### Workspace endpoints
 
-These work only in workspaces you belong to, unless Fractura support has approved your app.
+Only workspace owners and admins can connect an app to a workspace. These endpoints work only in workspaces you belong to, unless Fractura support has approved your app.
 
 #### Workspaces and audit log
 
 | Method | Path | Scope | Description |
 | --- | --- | --- | --- |
-| `GET` | `/oauth2/workspaces` | `workspaces.read` | List the workspaces the user approved. |
-| `GET` | `/workspaces/:workspaceId` | `workspaces.read` | Get a workspace. |
+| `GET` | `/oauth2/workspaces` | `workspaces.read` | List the [workspaces](#workspace) the user approved. |
+| `GET` | `/workspaces/:workspaceId` | `workspaces.read` | Get a [workspace](#workspace). |
 | `PATCH` | `/workspaces/:workspaceId` | `workspaces.administration` | Update the workspace `name`. |
 | `GET` | `/workspaces/:workspaceId/audit-log` | `workspaces.audit` | List audit log entries. |
+
+#### Workspace
+
+<Fields title="Workspace fields" kind="response">
+  <Field name="id" type="snowflake">Workspace ID.</Field>
+  <Field name="name" type="string">Workspace name.</Field>
+  <Field name="iconHash" type="string" nullable>Icon hash.</Field>
+  <Field name="status" type="string">Workspace status, such as `"active"`.</Field>
+  <Field name="tier" type="string" nullable>The plan the workspace is on.</Field>
+  <Field name="role" type="string">The user's role in the workspace.</Field>
+</Fields>
 
 #### Workspace members
 
@@ -355,7 +365,7 @@ These work only in workspaces you belong to, unless Fractura support has approve
 | Method | Path | Scope | Description |
 | --- | --- | --- | --- |
 | `GET` | `/workspaces/:workspaceId/servers` | `workspaces.administration` | List servers. |
-| `POST` | `/workspaces/:workspaceId/servers` | `workspaces.administration` | Create a server. |
+| `POST` | `/workspaces/:workspaceId/servers` | `workspaces.administration` | Create a server. Needs a `name` and a `visibility` of `"private"` or `"public"`. |
 | `PATCH` | `/workspaces/:workspaceId/servers/:serverId` | `workspaces.administration` | Set `isRequired` to choose whether every member has to join. |
 | `DELETE` | `/workspaces/:workspaceId/servers/:serverId` | `workspaces.administration` | Delete a server. |
 
@@ -363,13 +373,13 @@ These work only in workspaces you belong to, unless Fractura support has approve
 
 | Method | Path | Scope | Description |
 | --- | --- | --- | --- |
-| `POST` | `/workspaces/:workspaceId/teams` | `workspaces.administration` | Create a team. |
+| `POST` | `/workspaces/:workspaceId/teams` | `workspaces.administration` | Create a team. Needs a `name`, and accepts a `description`. |
 | `PATCH` | `/workspaces/:workspaceId/teams/:teamId` | `workspaces.administration` | Update a team. |
 | `DELETE` | `/workspaces/:workspaceId/teams/:teamId` | `workspaces.administration` | Delete a team. |
 | `GET` | `/workspaces/:workspaceId/teams/:teamId/members` | `workspaces.administration` | List team members. |
 | `POST` | `/workspaces/:workspaceId/teams/:teamId/members` | `workspaces.administration` | Add the users in `userIds` to a team. |
 | `DELETE` | `/workspaces/:workspaceId/teams/:teamId/members/:userId` | `workspaces.administration` | Remove a user from a team. |
 | `GET` | `/workspaces/:workspaceId/teams/:teamId/servers` | `workspaces.administration` | List linked servers. |
-| `PUT` | `/workspaces/:workspaceId/teams/:teamId/servers` | `workspaces.administration` | Link servers to a team. |
+| `PUT` | `/workspaces/:workspaceId/teams/:teamId/servers` | `workspaces.administration` | Link the servers in `servers`. Each one needs a `serverId` and a `mode` of `"required"` or `"optional"`, and accepts `roleIds`. |
 | `PATCH` | `/workspaces/:workspaceId/teams/:teamId/servers/:serverId` | `workspaces.administration` | Update `mode` (`"required"` or `"optional"`) and `roleIds`. |
 | `DELETE` | `/workspaces/:workspaceId/teams/:teamId/servers/:serverId` | `workspaces.administration` | Unlink a server from a team. |

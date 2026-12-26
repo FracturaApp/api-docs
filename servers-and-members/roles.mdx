@@ -46,7 +46,7 @@ Returns a [Role object](#role-object).
 
 <Endpoint method="POST" path="/servers/:serverId/roles" auth="Bot token" permissions={["Create Roles"]} status={200} />
 
-New roles are placed just above `@everyone`. A server can have up to 250 roles, not counting bot roles.
+New roles are placed just above `@everyone`. A server can have up to 250 roles, including `@everyone` but not bot roles.
 
 <Fields title="Request body">
   <Field name="name" type="string" required constraint="1-100 characters">Role name.</Field>
