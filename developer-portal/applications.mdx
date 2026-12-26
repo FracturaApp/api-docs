@@ -1,11 +1,11 @@
 ---
 title: Applications
-description: Create and configure integrations in the Fractura developer portal.
-keywords: [application, integration, portal, general information, delete, private]
+description: Create integrations, edit the bot profile, rotate tokens, and configure visibility in the developer portal.
+keywords: [application, integration, portal, bot, avatar, bio, token, reset, delete, private]
 order: 10
 ---
 
-Every bot and OAuth2 client starts as an application (called an **integration** in the [developer portal](https://frta.dev)). Sign in with your Fractura account to view and edit your integrations.
+Every bot and OAuth2 client starts as an application (called an **integration** in the [developer portal](https://frta.dev)). Every application includes a bot user with a user ID equal to its Application ID.
 
 ## Create an integration
 
@@ -26,7 +26,7 @@ Every bot and OAuth2 client starts as an application (called an **integration** 
 | Tab | Contents |
 | --- | --- |
 | **General information** | Integration name, description, Application ID, and deletion. |
-| **Bot** | Add a bot user, upload its avatar, edit its display name and bio, and reset its token. See [Bot user](/docs/bot-user). |
+| **Bot** | Upload the bot avatar, edit its display name and bio, and reset its token. |
 | **OAuth2** | Client ID, client secret, authorization URL builder, redirect URIs, and the **Private** switch. See [OAuth2](/docs/oauth2). |
 | **Permissions** | Default permissions for bot installs and a copyable install link. See [Install a bot](/docs/install-a-bot). |
 | **Scopes** | Server, user, and workspace scopes the integration can request. See [Scopes](/docs/scopes). |
@@ -35,7 +35,7 @@ Every bot and OAuth2 client starts as an application (called an **integration** 
 
 <Fields title="Application settings">
   <Field name="Name" type="string" required constraint="1-80 characters">
-    Shown on consent screens and in server integration lists. When you add a bot user, its initial display name defaults to this name and must fit within 20 characters.
+    Shown on consent screens and in server integration lists.
   </Field>
   <Field name="Description" type="string" optional constraint="<=240 characters">
     Short summary of the integration.
@@ -45,17 +45,55 @@ Every bot and OAuth2 client starts as an application (called an **integration** 
   </Field>
 </Fields>
 
+## Bot profile
+
+Edit how your bot appears in servers on the **Bot** tab and select **Save Changes**:
+
+<Fields title="Bot profile fields">
+  <Field name="Avatar" type="image" optional constraint="PNG, JPEG, WebP, or GIF · <=10 MiB">
+    Uploaded via **Change avatar**.
+  </Field>
+  <Field name="Username" type="string" required constraint="1-20 characters">
+    Returned as `displayName` in API responses. Independent from the integration name once created.
+  </Field>
+  <Field name="Bio" type="string" optional constraint="<=190 characters">
+    Shown on the bot profile. Supports the [bio Markdown subset](/docs/markdown#bot-bio).
+  </Field>
+</Fields>
+
+<Note>
+
+A bot cannot edit its own display name, avatar, or bio through the HTTP API. Change those fields from the **Bot** tab in the portal.
+
+</Note>
+
+## Bot token
+
+To generate or rotate your bot token:
+
+1. Open the **Bot** tab.
+2. In **Bot token**, select **Reset token** and confirm.
+3. Complete the MFA prompt if multi-factor authentication is enabled on your account.
+4. Copy the token right away. The portal displays it only once.
+
+Bot tokens do not expire on a schedule. Resetting a token invalidates the previous token for HTTP requests and for future gateway `Identify` or resume calls.
+
+<Danger title="Token security">
+
+Keep bot tokens out of source files, browser bundles, and mobile apps. If a token is exposed, reset it immediately.
+
+</Danger>
+
 ## Private and public integrations
 
-The **Private** switch on the **OAuth2** tab controls who can authorize your integration or add its bot:
+The **Private** switch on the **OAuth2** tab controls who can authorize or install your application:
 
-- With **Private** enabled, only you (the owner) can authorize the integration or install its bot. Other users receive `403` (`90013` `ApplicationIsPrivate`).
+- With **Private** enabled, only you (the owner) can authorize the application or install its bot. Other users will be prevented from authorizing the application.
 - With **Private** disabled, any Fractura user can authorize it, and anyone with **Manage Server** can install its bot.
 
 ## Limits
 
-- Up to **150 integrations** with a bot user per owner.
-- No hard limit for integrations without a bot user.
+- Up to **150 integrations** per owner.
 - Up to **10 OAuth2 redirect URIs** per integration (each up to 2,048 characters).
 
 ## Delete an integration

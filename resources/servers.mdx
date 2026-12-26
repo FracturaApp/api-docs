@@ -23,7 +23,7 @@ A bot is a member of every server where an admin installed it. On gateway startu
 
 ### Server features
 
-Check `server.features` before calling feature-gated endpoints. Missing a required feature returns `403` (`50065` `MissingServerFeature`) with a top-level `feature` key:
+Check `server.features` before calling feature-gated endpoints. Missing a required feature returns `403` (`50065`) with a top-level `feature` key:
 
 | Feature | Unlocks |
 | --- | --- |
@@ -80,7 +80,7 @@ Returns `{ "code": "acme-eng" }` or `{ "code": null }`.
 
 <Endpoint method="PUT" path="/servers/:serverId/vanity-url" auth="Bot token" permissions={["Manage Server"]} status={200} />
 
-Sets or removes the vanity invite code: `{ "code": "acme-eng" }` (`^[a-z0-9-]{2,32}$`) or `{ "code": null }`. Returns `409` (`50048` `VanityUrlTaken`) if already claimed.
+Sets or removes the vanity invite code: `{ "code": "acme-eng" }` (`^[a-z0-9-]{2,32}$`) or `{ "code": null }`. Returns `409` (`50048`) if already claimed.
 
 <Endpoint method="GET" path="/servers/:serverId/vanity-url/availability" auth="Bot token" permissions={["Manage Server"]} status={200} />
 

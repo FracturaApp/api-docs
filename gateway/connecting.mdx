@@ -250,52 +250,56 @@ Fatal errors like `InvalidToken`, `AccountSuspended`, and `VerificationRequired`
 
 <CodeGroup>
 
-```javascript
-const API_URL = "https://app.fractura.org/api";
-const TOKEN = process.env.BOT_TOKEN;
+```typescript
+import ky from "ky";
+import WebSocket from "ws";
+
+const TOKEN = process.env.BOT_TOKEN!;
+const api = ky.create({
+  prefixUrl: "https://app.fractura.org/api",
+  headers: { Authorization: TOKEN },
+});
 
 const FATAL_ERRORS = new Set(["InvalidToken", "AccountSuspended", "VerificationRequired"]);
 const FATAL_CLOSES = new Set([4001, 4004, 4006, 4007]);
 
-async function getGatewayUrl() {
-  const res = await fetch(`${API_URL}/gateway/bot`, {
-    headers: { Authorization: TOKEN },
-  });
-  if (!res.ok) throw new Error(`GET /gateway/bot failed: ${res.status}`);
-  const data = await res.json();
-  return data.url;
+interface GatewayFrame {
+  event: string;
+  data: Record<string, any>;
+  seq?: number;
 }
 
-async function runGateway(onEvent, shard = [0, 1]) {
-  let gatewayUrl = await getGatewayUrl();
-  let sessionId = null;
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function runGateway(onEvent: (event: string, data: Record<string, any>) => void, shard: [number, number] = [0, 1]) {
+  let sessionId: string | null = null;
   let lastSeq = 0;
 
   while (true) {
-    let lastError = null;
+    const { url } = await api.get("gateway/bot").json<{ url: string }>();
+    let lastError: { code?: string; retryAfterMs?: number } | null = null;
 
-    const closeCode = await new Promise((resolve) => {
-      const socket = new WebSocket(gatewayUrl);
-      let heartbeatTimer;
+    const closeCode = await new Promise<number>((resolve) => {
+      const ws = new WebSocket(url);
+      let heartbeat: ReturnType<typeof setInterval>;
 
-      const send = (event, data) => socket.send(JSON.stringify({ event, data }));
+      const send = (event: string, data: unknown) => ws.send(JSON.stringify({ event, data }));
 
-      socket.addEventListener("open", () => {
-        const data = sessionId
+      ws.on("open", () => {
+        send("Identify", sessionId
           ? { token: TOKEN, sessionId, seq: lastSeq }
-          : { token: TOKEN, shard, platform: "web" };
-        send("Identify", data);
+          : { token: TOKEN, shard, platform: "web" });
       });
 
-      socket.addEventListener("message", (message) => {
-        const { event, data, seq } = JSON.parse(message.data);
+      ws.on("message", (raw) => {
+        const { event, data, seq } = JSON.parse(raw.toString()) as GatewayFrame;
         if (seq !== undefined) lastSeq = seq;
 
         if (event === "Ready" || event === "Resumed") {
           if (event === "Ready") lastSeq = 0;
           sessionId = data.sessionId;
-          clearInterval(heartbeatTimer);
-          heartbeatTimer = setInterval(() => send("Heartbeat", null), data.heartbeatInterval);
+          clearInterval(heartbeat);
+          heartbeat = setInterval(() => send("Heartbeat", null), data.heartbeatInterval);
         } else if (event === "Error") {
           lastError = data;
         }
@@ -303,13 +307,13 @@ async function runGateway(onEvent, shard = [0, 1]) {
         onEvent(event, data);
       });
 
-      socket.addEventListener("close", ({ code }) => {
-        clearInterval(heartbeatTimer);
+      ws.on("close", (code) => {
+        clearInterval(heartbeat);
         resolve(code);
       });
     });
 
-    if (FATAL_CLOSES.has(closeCode) || (lastError && FATAL_ERRORS.has(lastError.code))) {
+    if (FATAL_CLOSES.has(closeCode) || (lastError?.code && FATAL_ERRORS.has(lastError.code))) {
       throw new Error(`Gateway stopped (close=${closeCode}, error=${lastError?.code ?? "none"})`);
     }
 
@@ -318,9 +322,7 @@ async function runGateway(onEvent, shard = [0, 1]) {
       lastSeq = 0;
     }
 
-    const delayMs = lastError?.retryAfterMs ?? (closeCode === 4003 ? 60_000 : 2_000);
-    await new Promise((resolve) => setTimeout(resolve, delayMs));
-    gatewayUrl = await getGatewayUrl();
+    await sleep(lastError?.retryAfterMs ?? (closeCode === 4003 ? 60_000 : 2_000));
   }
 }
 

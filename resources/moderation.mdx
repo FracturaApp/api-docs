@@ -23,11 +23,11 @@ Send an ISO 8601 `timeoutUntil` timestamp to start a timeout, or `null` to end i
 
 <CodeGroup>
 
-```javascript
+```typescript
 const tenMinutes = new Date(Date.now() + 10 * 60 * 1000).toISOString();
 
-await api("PATCH", `/servers/${serverId}/members/${userId}`, {
-  timeoutUntil: tenMinutes,
+await api.patch(`servers/${serverId}/members/${userId}`, {
+  json: { timeoutUntil: tenMinutes },
 });
 ```
 
@@ -36,9 +36,10 @@ from datetime import datetime, timedelta, timezone
 
 ten_minutes = (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat()
 
-await api("PATCH", f"/servers/{server_id}/members/{user_id}", {
-    "timeoutUntil": ten_minutes,
-})
+await api.patch(
+    f"/servers/{server_id}/members/{user_id}",
+    json={"timeoutUntil": ten_minutes},
+)
 ```
 
 </CodeGroup>

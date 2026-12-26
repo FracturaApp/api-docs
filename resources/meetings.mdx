@@ -77,16 +77,20 @@ Returns one meeting.
 
 <CodeGroup>
 
-```javascript
+```typescript
 const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
 
-const meeting = await api("POST", `/servers/${serverId}/meetings`, {
-  title: "Weekly Triage",
-  description: "Open bugs and release blockers.",
-  scheduledAt: tomorrow,
-  type: 1,
-  invitees: { roleIds: [engineeringRoleId] },
-});
+const meeting = await api
+  .post(`servers/${serverId}/meetings`, {
+    json: {
+      title: "Weekly Triage",
+      description: "Open bugs and release blockers.",
+      scheduledAt: tomorrow,
+      type: 1,
+      invitees: { roleIds: [engineeringRoleId] },
+    },
+  })
+  .json<{ id: string }>();
 ```
 
 ```python
@@ -94,13 +98,18 @@ from datetime import datetime, timedelta, timezone
 
 tomorrow = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
 
-meeting = await api("POST", f"/servers/{server_id}/meetings", {
-    "title": "Weekly Triage",
-    "description": "Open bugs and release blockers.",
-    "scheduledAt": tomorrow,
-    "type": 1,
-    "invitees": {"roleIds": [engineering_role_id]},
-})
+meeting = (
+    await api.post(
+        f"/servers/{server_id}/meetings",
+        json={
+            "title": "Weekly Triage",
+            "description": "Open bugs and release blockers.",
+            "scheduledAt": tomorrow,
+            "type": 1,
+            "invitees": {"roleIds": [engineering_role_id]},
+        },
+    )
+).json()
 ```
 
 </CodeGroup>

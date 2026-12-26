@@ -32,16 +32,17 @@ Send `serverMute` (needs **Mute Members**) and/or `serverDeaf` (needs **Deafen M
 
 <CodeGroup>
 
-```javascript
-await api("PATCH", `/channels/${voiceChannelId}/voice/moderate/${userId}`, {
-  serverMute: true,
+```typescript
+await api.patch(`channels/${voiceChannelId}/voice/moderate/${userId}`, {
+  json: { serverMute: true },
 });
 ```
 
 ```python
-await api("PATCH", f"/channels/{voice_channel_id}/voice/moderate/{user_id}", {
-    "serverMute": True,
-})
+await api.patch(
+    f"/channels/{voice_channel_id}/voice/moderate/{user_id}",
+    json={"serverMute": True},
+)
 ```
 
 </CodeGroup>

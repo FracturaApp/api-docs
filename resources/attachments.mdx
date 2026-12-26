@@ -59,35 +59,35 @@ A message accepts up to **10 attachments**, and each attachment ID can be attach
 
 <CodeGroup>
 
-```javascript
+```typescript
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
+import ky from "ky";
 
-async function sendFile(channelId, filePath, mimeType, content) {
+async function sendFile(channelId: string, filePath: string, mimeType: string, content: string) {
   const bytes = await readFile(filePath);
 
-  const upload = await api("POST", "/attachments", {
-    name: basename(filePath),
-    size: bytes.length,
-    mimeType,
-    type: 1,
-    contextType: 2,
-    contextId: channelId,
-  });
+  const upload = await api
+    .post("attachments", {
+      json: {
+        name: basename(filePath),
+        size: bytes.length,
+        mimeType,
+        type: 1,
+        contextType: 2,
+        contextId: channelId,
+      },
+    })
+    .json<{ id: string; uploadUrl: string }>();
 
-  const putRes = await fetch(upload.uploadUrl, {
-    method: "PUT",
+  await ky.put(upload.uploadUrl, {
     headers: { "Content-Type": mimeType },
     body: bytes,
   });
-  if (!putRes.ok) {
-    throw new Error(`Upload failed: ${putRes.status}`);
-  }
 
-  return api("POST", `/channels/${channelId}/messages`, {
-    content,
-    attachmentIds: [upload.id],
-  });
+  return api.post(`channels/${channelId}/messages`, {
+    json: { content, attachmentIds: [upload.id] },
+  }).json();
 }
 
 await sendFile(channelId, "./report.pdf", "application/pdf", "Report attached.");
@@ -95,30 +95,36 @@ await sendFile(channelId, "./report.pdf", "application/pdf", "Report attached.")
 
 ```python
 from pathlib import Path
+import httpx
 
-import aiohttp
 
-
-async def send_file(channel_id, file_path, mime_type, content):
+async def send_file(channel_id: str, file_path: str, mime_type: str, content: str):
     data = Path(file_path).read_bytes()
 
-    upload = await api("POST", "/attachments", {
-        "name": Path(file_path).name,
-        "size": len(data),
-        "mimeType": mime_type,
-        "type": 1,
-        "contextType": 2,
-        "contextId": channel_id,
-    })
+    upload = (
+        await api.post(
+            "/attachments",
+            json={
+                "name": Path(file_path).name,
+                "size": len(data),
+                "mimeType": mime_type,
+                "type": 1,
+                "contextType": 2,
+                "contextId": channel_id,
+            },
+        )
+    ).json()
 
-    async with aiohttp.ClientSession() as http:
-        async with http.put(upload["uploadUrl"], data=data, headers={"Content-Type": mime_type}) as res:
-            res.raise_for_status()
+    async with httpx.AsyncClient() as upload_client:
+        res = await upload_client.put(upload["uploadUrl"], content=data, headers={"Content-Type": mime_type})
+        res.raise_for_status()
 
-    return await api("POST", f"/channels/{channel_id}/messages", {
-        "content": content,
-        "attachmentIds": [upload["id"]],
-    })
+    return (
+        await api.post(
+            f"/channels/{channel_id}/messages",
+            json={"content": content, "attachmentIds": [upload["id"]]},
+        )
+    ).json()
 
 
 await send_file(channel_id, "./report.pdf", "application/pdf", "Report attached.")

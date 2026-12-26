@@ -15,11 +15,11 @@ Fractura uses three authentication methods depending on the endpoint.
 
 ## Bot tokens
 
-Generate a bot token on the **Bot** tab of your integration in the [developer portal](https://frta.dev). See [Bot user](/docs/bot-user#bot-token).
+Generate a bot token on the **Bot** tab of your integration in the [developer portal](https://frta.dev). See [Applications](/docs/applications#bot-token).
 
 ### HTTP requests
 
-Put the token directly in the `Authorization` header. Do not add `Bot` or `Bearer` in front of it; adding a prefix returns `401` (`20001` `InvalidToken`).
+Put the token directly in the `Authorization` header. Do not add `Bot` or `Bearer` in front of it; adding a prefix returns `401` (`20001`).
 
 ```http
 GET /api/users/@me HTTP/1.1
@@ -29,31 +29,35 @@ Authorization: fra_...
 
 <CodeGroup>
 
-```javascript
-const response = await fetch("https://app.fractura.org/api/users/@me", {
-  headers: { Authorization: process.env.BOT_TOKEN },
+```typescript
+import ky from "ky";
+
+interface BotUser {
+  id: string;
+  displayName: string;
+}
+
+const api = ky.create({
+  prefixUrl: "https://app.fractura.org/api",
+  headers: { Authorization: process.env.BOT_TOKEN! },
 });
 
-const bot = await response.json();
+const bot = await api.get("users/@me").json<BotUser>();
 console.log(bot.id, bot.displayName);
 ```
 
 ```python
-import asyncio
 import os
 
-import aiohttp
+import httpx
 
+api = httpx.Client(
+    base_url="https://app.fractura.org/api",
+    headers={"Authorization": os.environ["BOT_TOKEN"]},
+)
 
-async def main():
-    headers = {"Authorization": os.environ["BOT_TOKEN"]}
-    async with aiohttp.ClientSession(headers=headers) as http:
-        async with http.get("https://app.fractura.org/api/users/@me") as response:
-            bot = await response.json()
-            print(bot["id"], bot["displayName"])
-
-
-asyncio.run(main())
+bot = api.get("/users/@me").json()
+print(bot["id"], bot["displayName"])
 ```
 
 ```curl
@@ -89,20 +93,20 @@ Incoming webhooks authenticate through the secret token in the URL (`/webhooks/:
 
 ## Route access
 
-- Calling a user-only route with a bot token returns `403` (`10025` `BotsNotAllowed`).
-- Calling a bot-only route (such as `GET /gateway/bot` or `POST /interactions/:interactionId/callback`) with a user token returns `403` (`10027` `UsersNotAllowed`).
+- Calling a user-only route with a bot token returns `403` (`10025`).
+- Calling a bot-only route (such as `GET /gateway/bot` or `POST /interactions/:interactionId/callback`) with a user token returns `403` (`10027`).
 - Every route under **Resources**, **Interactions**, and **Gateway** accepts bot tokens unless noted otherwise.
 
 ## Errors
 
-| Code | Status | Name | Cause |
-| --- | --- | --- | --- |
-| `10007` | 401 | `Unauthorized` | Missing `Authorization` header, expired or revoked OAuth2 token, bot token on an OAuth2-only route, or an `Authorization` header on a no-auth route. |
-| `20001` | 401 | `InvalidToken` | Bot token is wrong, prefixed, or reset. |
-| `10025` | 403 | `BotsNotAllowed` | Route does not accept bot tokens. |
-| `10027` | 403 | `UsersNotAllowed` | Route accepts only bot tokens. |
-| `20005` | 403 | `AccountDisabled` | Account is disabled. |
-| `20030` | 403 | `AccountSuspended` | Account is suspended. |
+| Code | Status | Cause |
+| --- | --- | --- |
+| `10007` | 401 | Missing `Authorization` header, expired or revoked OAuth2 token, bot token on an OAuth2-only route, or an `Authorization` header on a no-auth route. |
+| `20001` | 401 | Bot token is wrong, prefixed, or reset. |
+| `10025` | 403 | Route does not accept bot tokens. |
+| `10027` | 403 | Route accepts only bot tokens. |
+| `20005` | 403 | Account is disabled. |
+| `20030` | 403 | Account is suspended. |
 
 <Danger title="Token handling">
 

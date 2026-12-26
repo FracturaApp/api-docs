@@ -124,43 +124,41 @@ Clicks and selections dispatch `MessageComponent` (`type: 3`). Check `interactio
 
 <CodeGroup>
 
-```javascript
-async function handleComponent(interaction) {
+```typescript
+async function handleComponent(interaction: { id: string; componentData: { customId: string } }) {
   const [action, fileId] = interaction.componentData.customId.split(":");
 
   if (action === "delete") {
     await deleteFile(fileId);
-    await api("POST", `/interactions/${interaction.id}/callback`, {
-      type: 3,
-      data: { content: "File deleted.", components: [] },
+    await api.post(`interactions/${interaction.id}/callback`, {
+      json: { type: 3, data: { content: "File deleted.", components: [] } },
     });
   }
 
   if (action === "cancel") {
-    await api("POST", `/interactions/${interaction.id}/callback`, {
-      type: 3,
-      data: { content: "Cancelled.", components: [] },
+    await api.post(`interactions/${interaction.id}/callback`, {
+      json: { type: 3, data: { content: "Cancelled.", components: [] } },
     });
   }
 }
 ```
 
 ```python
-async def handle_component(interaction):
+async def handle_component(interaction: dict):
     action, _, file_id = interaction["componentData"]["customId"].partition(":")
 
     if action == "delete":
         await delete_file(file_id)
-        await api("POST", f"/interactions/{interaction['id']}/callback", {
-            "type": 3,
-            "data": {"content": "File deleted.", "components": []},
-        })
+        await api.post(
+            f"/interactions/{interaction['id']}/callback",
+            json={"type": 3, "data": {"content": "File deleted.", "components": []}},
+        )
 
     if action == "cancel":
-        await api("POST", f"/interactions/{interaction['id']}/callback", {
-            "type": 3,
-            "data": {"content": "Cancelled.", "components": []},
-        })
+        await api.post(
+            f"/interactions/{interaction['id']}/callback",
+            json={"type": 3, "data": {"content": "Cancelled.", "components": []}},
+        )
 ```
 
 </CodeGroup>

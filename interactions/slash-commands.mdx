@@ -33,7 +33,7 @@ Creates a command, or updates an existing command with the same `name` in place 
 
 <Endpoint method="DELETE" path="/applications/:appId/commands/:commandId" auth="Bot or app owner" scopes={["commands"]} status={204} />
 
-Deletes one command. Returns `404` (`90005` `UnknownApplicationCommand`) if the ID does not exist.
+Deletes one command. Returns `404` (`90005`) if the ID does not exist.
 
 <Note>
 
@@ -133,7 +133,7 @@ An application can register up to **100 commands**.
 
 ### Validation rules
 
-Registration fails with `400` (`10006` `InvalidBody` or `90006` `InvalidCommandOptions`) if any rule is violated:
+Registration fails with `400` (`10006` or `90006`) if any rule is violated:
 
 - Required options must come before optional options at the same level.
 - Subcommands/groups and value options cannot share a level.
@@ -153,80 +153,85 @@ This example registers `/echo` and `/tag add` using the `api` helper from [HTTP 
 
 <CodeGroup>
 
-```javascript
-await api("PUT", `/applications/${APPLICATION_ID}/commands`, [
-  {
-    name: "echo",
-    description: "Repeat a message.",
-    options: [
-      {
-        type: 3,
-        name: "text",
-        description: "Text to repeat.",
-        required: true,
-        maxLength: 200,
-      },
-    ],
-  },
-  {
-    name: "tag",
-    description: "Manage issue tags.",
-    options: [
-      {
-        type: 1,
-        name: "add",
-        description: "Add tags.",
-        options: [
-          {
-            type: 3,
-            name: "labels",
-            description: "Tags to add.",
-            required: true,
-            variadic: true,
-          },
-        ],
-      },
-    ],
-  },
-]);
+```typescript
+await api.put(`applications/${APPLICATION_ID}/commands`, {
+  json: [
+    {
+      name: "echo",
+      description: "Repeat a message.",
+      options: [
+        {
+          type: 3,
+          name: "text",
+          description: "Text to repeat.",
+          required: true,
+          maxLength: 200,
+        },
+      ],
+    },
+    {
+      name: "tag",
+      description: "Manage issue tags.",
+      options: [
+        {
+          type: 1,
+          name: "add",
+          description: "Add tags.",
+          options: [
+            {
+              type: 3,
+              name: "labels",
+              description: "Tags to add.",
+              required: true,
+              variadic: true,
+            },
+          ],
+        },
+      ],
+    },
+  ],
+});
 ```
 
 ```python
-await api("PUT", f"/applications/{APPLICATION_ID}/commands", [
-    {
-        "name": "echo",
-        "description": "Repeat a message.",
-        "options": [
-            {
-                "type": 3,
-                "name": "text",
-                "description": "Text to repeat.",
-                "required": True,
-                "maxLength": 200,
-            },
-        ],
-    },
-    {
-        "name": "tag",
-        "description": "Manage issue tags.",
-        "options": [
-            {
-                "type": 1,
-                "name": "add",
-                "description": "Add tags.",
-                "options": [
-                    {
-                        "type": 3,
-                        "name": "labels",
-                        "description": "Tags to add.",
-                        "required": True,
-                        "variadic": True,
-                    },
-                ],
-            },
-        ],
-    },
-])
+await api.put(
+    f"/applications/{APPLICATION_ID}/commands",
+    json=[
+        {
+            "name": "echo",
+            "description": "Repeat a message.",
+            "options": [
+                {
+                    "type": 3,
+                    "name": "text",
+                    "description": "Text to repeat.",
+                    "required": True,
+                    "maxLength": 200,
+                },
+            ],
+        },
+        {
+            "name": "tag",
+            "description": "Manage issue tags.",
+            "options": [
+                {
+                    "type": 1,
+                    "name": "add",
+                    "description": "Add tags.",
+                    "options": [
+                        {
+                            "type": 3,
+                            "name": "labels",
+                            "description": "Tags to add.",
+                            "required": True,
+                            "variadic": True,
+                        },
+                    ],
+                },
+            ],
+        },
+    ],
+)
 ```
 
 ```curl
@@ -262,10 +267,10 @@ Link to a registered command inside message text with `</name:COMMAND_ID>`, `</n
 
 ## Errors
 
-| Code | Status | Name | Cause |
-| --- | --- | --- | --- |
-| `10006` | 400 | `InvalidBody` | Schema error, duplicate command name, or invalid option structure. |
-| `90000` | 404 | `UnknownApplication` | Application does not exist, was revoked, or does not belong to you. |
-| `90001` | 403 | `MissingScope` | Integration does not have the `commands` scope enabled. |
-| `90005` | 404 | `UnknownApplicationCommand` | Command ID does not exist (on `DELETE`). |
-| `90006` | 400 | `InvalidCommandOptions` | Invalid option hierarchy or constraints. |
+| Code | Status | Cause |
+| --- | --- | --- |
+| `10006` | 400 | Schema error, duplicate command name, or invalid option structure. |
+| `90000` | 404 | Application does not exist, was revoked, or does not belong to you. |
+| `90001` | 403 | Integration does not have the `commands` scope enabled. |
+| `90005` | 404 | Command ID does not exist (on `DELETE`). |
+| `90006` | 400 | Invalid option hierarchy or constraints. |

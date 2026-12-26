@@ -56,17 +56,25 @@ Members return in ascending order by membership `id`:
 
 <CodeGroup>
 
-```javascript
-async function* allMembers(serverId) {
-  let after;
+```typescript
+interface Member {
+  id: string;
+  user: { id: string; displayName: string };
+  nickname: string | null;
+  roleIds: string[];
+}
+
+async function* allMembers(serverId: string): AsyncGenerator<Member> {
+  let after: string | undefined;
 
   while (true) {
-    const query = new URLSearchParams({ limit: "1000" });
-    if (after) query.set("after", after);
+    const page = await api
+      .get(`servers/${serverId}/members`, {
+        searchParams: after ? { limit: 1000, after } : { limit: 1000 },
+      })
+      .json<Member[]>();
 
-    const page = await api("GET", `/servers/${serverId}/members?${query}`);
     yield* page;
-
     if (page.length < 1000) return;
     after = page[page.length - 1].id;
   }
@@ -74,11 +82,11 @@ async function* allMembers(serverId) {
 ```
 
 ```python
-async def all_members(server_id):
+async def all_members(server_id: str):
     after = None
     while True:
-        query = "?limit=1000" + (f"&after={after}" if after else "")
-        page = await api("GET", f"/servers/{server_id}/members{query}")
+        params = {"limit": 1000, **({"after": after} if after else {})}
+        page = (await api.get(f"/servers/{server_id}/members", params=params)).json()
         for member in page:
             yield member
         if len(page) < 1000:
@@ -105,16 +113,17 @@ Send at least one field. Returns `{ serverId, userId, nickname?, timeoutUntil? }
 
 <CodeGroup>
 
-```javascript
-await api("PATCH", `/servers/${serverId}/members/${APPLICATION_ID}`, {
-  nickname: "Deploy Bot",
+```typescript
+await api.patch(`servers/${serverId}/members/${APPLICATION_ID}`, {
+  json: { nickname: "Deploy Bot" },
 });
 ```
 
 ```python
-await api("PATCH", f"/servers/{server_id}/members/{APPLICATION_ID}", {
-    "nickname": "Deploy Bot",
-})
+await api.patch(
+    f"/servers/{server_id}/members/{APPLICATION_ID}",
+    json={"nickname": "Deploy Bot"},
+)
 ```
 
 </CodeGroup>
@@ -141,15 +150,16 @@ Replaces the member's assignable roles while keeping `@everyone` and managed rol
 
 <CodeGroup>
 
-```javascript
-const { roleIds } = await api("POST", `/servers/${serverId}/members/${userId}/roles`, [
-  onCallRoleId,
-]);
+```typescript
+const { roleIds } = await api
+  .post(`servers/${serverId}/members/${userId}/roles`, { json: [onCallRoleId] })
+  .json<{ roleIds: string[] }>();
 ```
 
 ```python
-result = await api("POST", f"/servers/{server_id}/members/{user_id}/roles", [on_call_role_id])
-role_ids = result["roleIds"]
+role_ids = (
+    await api.post(f"/servers/{server_id}/members/{user_id}/roles", json=[on_call_role_id])
+).json()["roleIds"]
 ```
 
 </CodeGroup>

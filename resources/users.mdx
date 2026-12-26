@@ -34,7 +34,7 @@ Check whether a user is a bot by testing bit `8`:
 
 <CodeGroup>
 
-```javascript
+```typescript
 const isBot = (BigInt(user.flags) & 8n) !== 0n;
 ```
 
@@ -62,7 +62,7 @@ Returns `{ headline, intent, bio, locale, timeZone, workingHours }`.
 
 <Endpoint method="GET" path="/users/:userId" auth="Bot token" status={200} />
 
-Returns the [User object](#user-object) for `:userId`, or `404` (`40006` `UserNotFound`).
+Returns the [User object](#user-object) for `:userId`, or `404` (`40006`).
 
 ### Get another user's profile
 
@@ -80,7 +80,7 @@ Rate limit: **120 requests per minute** per bot.
 
 <Fields title="Presence body">
   <Field name="status" type="integer" optional>
-    `0` Appear offline, `1` Online, `2` Away / Idle, or `4` Active. Value `3` is rejected with `400` (`40008` `InvalidPresenceStatus`).
+    `0` Appear offline, `1` Online, `2` Away / Idle, or `4` Active. Value `3` is rejected with `400` (`40008`).
   </Field>
   <Field name="customStatus" type="object" optional nullable>
     Pass `null` to clear, or `{ text?: string (up to 128 chars), emoji?: { id?: ?snowflake, name?: string (up to 64 chars) }, expiresAt?: string (ISO 8601, within 1 year) }`. Custom emojis must belong to a server the bot is in.
@@ -94,28 +94,33 @@ Returns `{ status, statusUntil, customStatus, notificationsPaused }`.
 
 <CodeGroup>
 
-```javascript
-await api("PATCH", "/users/@me/presence", {
-  status: 1,
-  customStatus: {
-    text: "Run /deploy for builds",
-    emoji: { name: "🟢" },
+```typescript
+await api.patch("users/@me/presence", {
+  json: {
+    status: 1,
+    customStatus: {
+      text: "Run /deploy for builds",
+      emoji: { name: "🟢" },
+    },
   },
 });
 ```
 
 ```python
-await api("PATCH", "/users/@me/presence", {
-    "status": 1,
-    "customStatus": {
-        "text": "Run /deploy for builds",
-        "emoji": {"name": "🟢"},
+await api.patch(
+    "/users/@me/presence",
+    json={
+        "status": 1,
+        "customStatus": {
+            "text": "Run /deploy for builds",
+            "emoji": {"name": "🟢"},
+        },
     },
-})
+)
 ```
 
 </CodeGroup>
 
 ## Editing the bot profile
 
-Bots cannot edit their display name, avatar, or bio via HTTP (`PATCH /users/@me` and `PATCH /users/@me/profile` return `403` `10025`). Edit them on the **Bot** tab of the [developer portal](/docs/bot-user).
+Bots cannot edit their display name, avatar, or bio via HTTP (`PATCH /users/@me` and `PATCH /users/@me/profile` return `403` `10025`). Edit them on the **Bot** tab of the [developer portal](/docs/applications#bot-profile).

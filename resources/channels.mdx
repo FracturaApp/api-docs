@@ -89,22 +89,31 @@ A server supports up to **500 channels** (categories, text, voice, stage, and Gi
 
 <CodeGroup>
 
-```javascript
-const channel = await api("POST", `/servers/${serverId}/channels`, {
-  name: "incident-412",
-  type: 0,
-  parentId: incidentsCategoryId,
-  description: "Incident coordination channel.",
-});
+```typescript
+const channel = await api
+  .post(`servers/${serverId}/channels`, {
+    json: {
+      name: "incident-412",
+      type: 0,
+      parentId: incidentsCategoryId,
+      description: "Incident coordination channel.",
+    },
+  })
+  .json<{ id: string }>();
 ```
 
 ```python
-channel = await api("POST", f"/servers/{server_id}/channels", {
-    "name": "incident-412",
-    "type": 0,
-    "parentId": incidents_category_id,
-    "description": "Incident coordination channel.",
-})
+channel = (
+    await api.post(
+        f"/servers/{server_id}/channels",
+        json={
+            "name": "incident-412",
+            "type": 0,
+            "parentId": incidents_category_id,
+            "description": "Incident coordination channel.",
+        },
+    )
+).json()
 ```
 
 </CodeGroup>
@@ -177,22 +186,19 @@ Creates or replaces an override (`{ targetType, allow, deny, slowmode? }`). Writ
 
 <CodeGroup>
 
-```javascript
+```typescript
 // Hide a channel from @everyone (role ID equals serverId).
-await api("PUT", `/channels/${channelId}/permissions/${serverId}`, {
-  targetType: 0,
-  allow: [],
-  deny: [["1", "2"]],
+await api.put(`channels/${channelId}/permissions/${serverId}`, {
+  json: { targetType: 0, allow: [], deny: [["1", "2"]] },
 });
 ```
 
 ```python
 # Hide a channel from @everyone (role ID equals serverId).
-await api("PUT", f"/channels/{channel_id}/permissions/{server_id}", {
-    "targetType": 0,
-    "allow": [],
-    "deny": [["1", "2"]],
-})
+await api.put(
+    f"/channels/{channel_id}/permissions/{server_id}",
+    json={"targetType": 0, "allow": [], "deny": [["1", "2"]]},
+)
 ```
 
 </CodeGroup>

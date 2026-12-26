@@ -5,7 +5,7 @@ keywords: [roles, permissions, position, hoist, mentionable, reorder, managed ro
 order: 62
 ---
 
-Roles group permissions, colors, and mention targets for server members. A server supports up to **250 roles** (counting `@everyone`, excluding managed bot roles; exceeding this returns `400` `50050` `MaxRolesReached`).
+Roles group permissions, colors, and mention targets for server members. A server supports up to **250 roles** (counting `@everyone`, excluding managed bot roles; exceeding this returns `400` `50050`).
 
 ## Role object
 
@@ -51,22 +51,31 @@ New roles start at `position: 1` (just above `@everyone`). Per the [grant rule](
 
 <CodeGroup>
 
-```javascript
-const role = await api("POST", `/servers/${serverId}/roles`, {
-  name: "On-Call",
-  color: 0x5dbd4e,
-  mentionable: true,
-  permissions: [["1", "2"], ["2", "129"]],
-});
+```typescript
+const role = await api
+  .post(`servers/${serverId}/roles`, {
+    json: {
+      name: "On-Call",
+      color: 0x5dbd4e,
+      mentionable: true,
+      permissions: [["1", "2"], ["2", "129"]],
+    },
+  })
+  .json<{ id: string }>();
 ```
 
 ```python
-role = await api("POST", f"/servers/{server_id}/roles", {
-    "name": "On-Call",
-    "color": 0x5DBD4E,
-    "mentionable": True,
-    "permissions": [["1", "2"], ["2", "129"]],
-})
+role = (
+    await api.post(
+        f"/servers/{server_id}/roles",
+        json={
+            "name": "On-Call",
+            "color": 0x5DBD4E,
+            "mentionable": True,
+            "permissions": [["1", "2"], ["2", "129"]],
+        },
+    )
+).json()
 ```
 
 </CodeGroup>
@@ -115,6 +124,6 @@ Deleting a role emits `RoleDelete` without sending individual `MemberUpdate` eve
 | --- | --- | --- |
 | `50004` | 403 | Missing permission, hierarchy violation, or attempted to grant a permission bit the bot does not hold. |
 | `50006` | 404 / 400 | Role does not exist (`404` on single-role routes; `400` on reorder). |
-| `50008` | 400 | Cannot delete `@everyone` or a managed role (`CannotDeleteRole`). |
+| `50008` | 400 | Cannot delete `@everyone` or a managed role. |
 | `50010` | 400 | Attempted to change `name`, `color`, or `hoist` on `@everyone`. |
-| `50050` | 400 | Server reached the 250-role limit (`MaxRolesReached`). |
+| `50050` | 400 | Server reached the 250-role limit. |

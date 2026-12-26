@@ -10,7 +10,7 @@ Workspace servers record moderation, channel, role, webhook, emoji, and applicat
 All audit log routes require:
 
 - **View Audit Log** (`Moderation` bit `8`).
-- A workspace server with audit logging enabled. Calling these routes on a non-workspace server returns `403` (`10035` `AuditLogUnavailable`).
+- A workspace server with audit logging enabled. Calling these routes on a non-workspace server returns `403` (`10035`).
 
 Bots with **View Audit Log** also receive live `AuditLogEntryCreate` events over the [gateway](/docs/events#meetings-and-audit-log).
 
@@ -76,11 +76,20 @@ Returns entries ordered newest first.
 
 <CodeGroup>
 
-```javascript
-const entries = await api(
-  "GET",
-  `/servers/${serverId}/audit-log?category=moderation&limit=25`,
-);
+```typescript
+interface AuditEntry {
+  id: string;
+  occurredAt: string;
+  action: string;
+  actor: { name: string | null };
+  reason: string | null;
+}
+
+const entries = await api
+  .get(`servers/${serverId}/audit-log`, {
+    searchParams: { category: "moderation", limit: 25 },
+  })
+  .json<AuditEntry[]>();
 
 for (const entry of entries) {
   console.log(entry.occurredAt, entry.action, entry.actor.name, entry.reason);
@@ -88,10 +97,12 @@ for (const entry of entries) {
 ```
 
 ```python
-entries = await api(
-    "GET",
-    f"/servers/{server_id}/audit-log?category=moderation&limit=25",
-)
+entries = (
+    await api.get(
+        f"/servers/{server_id}/audit-log",
+        params={"category": "moderation", "limit": 25},
+    )
+).json()
 
 for entry in entries:
     print(entry["occurredAt"], entry["action"], entry["actor"]["name"], entry["reason"])
@@ -107,7 +118,7 @@ Returns `{ "retentionDays": 365, "graceRetentionDays": null, "graceEndsAt": null
 
 ## Export audit logs
 
-Exports write downloadable **NDJSON** (one JSON entry per line) or **CSV** files up to **250,000 rows**. Rate limit: **6 exports per hour** per server. Starting a second export while one is running returns `409` (`10038` `AuditExportInProgress`).
+Exports write downloadable **NDJSON** (one JSON entry per line) or **CSV** files up to **250,000 rows**. Rate limit: **6 exports per hour** per server. Starting a second export while one is running returns `409` (`10038`).
 
 ### Start an export
 
@@ -143,6 +154,6 @@ Exports write downloadable **NDJSON** (one JSON entry per line) or **CSV** files
 
 | Code | Status | Cause |
 | --- | --- | --- |
-| `10035` | 403 | Audit log is not available on this server (`AuditLogUnavailable`). |
-| `10037` | 404 | Unknown export ID (`UnknownAuditExport`). |
-| `10038` | 409 | Another export is already running (`AuditExportInProgress`). |
+| `10035` | 403 | Audit log is not available on this server. |
+| `10037` | 404 | Unknown export ID. |
+| `10038` | 409 | Another export is already running. |

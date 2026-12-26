@@ -10,7 +10,7 @@ This guide walks through building a small bot one piece at a time. You will veri
 You need:
 
 - A Fractura account and a test server where you have **Manage Server**.
-- **Node.js 22+**, **Bun**, or **Python 3.10+** with `aiohttp`.
+- **Node.js 22+** (or **Bun**) with `ky` and `ws`, or **Python 3.10+** with `httpx` and `aiohttp`.
 
 ## 1. How a bot talks to Fractura
 
@@ -30,7 +30,7 @@ What a bot can do in a server depends on two separate settings:
 
 <Steps>
   <Step title="Create an integration">
-    Open the [developer portal](https://frta.dev), select **New integration**, enter a name (20 characters or fewer if you want the same bot display name), and select **Create**. Copy the **Application ID** from **General information**.
+    Open the [developer portal](https://frta.dev), select **New integration**, enter a name, and select **Create**. Copy the **Application ID** from **General information**.
   </Step>
   <Step title="Enable scopes">
     Open **Scopes**, turn on `commands` (this also turns on `bot`), and select **Save Changes**. You do not need `messages.read` for slash commands or component clicks.
@@ -43,82 +43,51 @@ What a bot can do in a server depends on two separate settings:
   </Step>
 </Steps>
 
-Set your token and application ID as environment variables:
+Install dependencies and set your token and application ID as environment variables:
 
 ```bash
+npm install ky ws
+npm install -D @types/ws tsx
+
 export BOT_TOKEN="fra_..."
 export APPLICATION_ID="1280000000000000000"
 ```
 
-## 3. Write an HTTP helper and test auth
+## 3. Configure the HTTP client and test auth
 
 Put the token directly in the `Authorization` header. Do not add `Bot` or `Bearer` in front of it; adding a prefix returns `401` (`20001`).
 
-When you hit a rate limit (`429`), the wait time in seconds is in the `Retry-After` HTTP header, not the JSON body. Write a small helper that handles headers, `204` responses, and `429` retries:
+When you hit a rate limit (`429`), the wait time in seconds is in the `Retry-After` HTTP header, not the JSON body. `ky` handles JSON bodies, non-2xx errors, and `429` `Retry-After` retries automatically:
 
 <CodeGroup>
 
-```javascript
-// client.mjs
-const API_URL = "https://app.fractura.org/api";
-export const TOKEN = process.env.BOT_TOKEN;
-export const APPLICATION_ID = process.env.APPLICATION_ID;
+```typescript
+// client.ts
+import ky from "ky";
 
-export async function api(method, path, body, maxAttempts = 3) {
-  for (let attempt = 1; ; attempt++) {
-    const response = await fetch(API_URL + path, {
-      method,
-      headers: {
-        Authorization: TOKEN,
-        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
+export const TOKEN = process.env.BOT_TOKEN!;
+export const APPLICATION_ID = process.env.APPLICATION_ID!;
 
-    if (response.status === 429 && attempt < maxAttempts) {
-      const waitSec = Number(response.headers.get("retry-after") ?? 1);
-      await new Promise((resolve) => setTimeout(resolve, Math.ceil(waitSec * 1000)));
-      continue;
-    }
-
-    if (response.status === 204) return null;
-
-    const data = await response.json();
-    if (!response.ok) {
-      throw new Error(`${response.status} (${data.code}): ${data.message}`);
-    }
-    return data;
-  }
-}
+export const api = ky.create({
+  prefixUrl: "https://app.fractura.org/api",
+  headers: { Authorization: TOKEN },
+  retry: { limit: 3, statusCodes: [429, 502, 503, 504] },
+});
 ```
 
 ```python
 # client.py
-import asyncio
 import os
 
-import aiohttp
+import httpx
 
-API_URL = "https://app.fractura.org/api"
 TOKEN = os.environ["BOT_TOKEN"]
 APPLICATION_ID = os.environ["APPLICATION_ID"]
 
-
-async def api(session, method, path, body=None, max_attempts=3):
-    for attempt in range(1, max_attempts + 1):
-        async with session.request(method, API_URL + path, json=body) as response:
-            if response.status == 429 and attempt < max_attempts:
-                wait_sec = float(response.headers.get("Retry-After", 1))
-                await asyncio.sleep(wait_sec)
-                continue
-
-            if response.status == 204:
-                return None
-
-            data = await response.json()
-            if response.status >= 400:
-                raise RuntimeError(f"{response.status} ({data.get('code')}): {data.get('message')}")
-            return data
+api = httpx.AsyncClient(
+    base_url="https://app.fractura.org/api",
+    headers={"Authorization": TOKEN},
+)
 ```
 
 </CodeGroup>
@@ -140,25 +109,34 @@ Register `/deploy` with one optional `String` option (`type: 3`) named `service`
 
 <CodeGroup>
 
-```javascript
-// register.mjs
-import { APPLICATION_ID, api } from "./client.mjs";
+```typescript
+// register.ts
+import { APPLICATION_ID, api } from "./client";
 
-const commands = await api("PUT", `/applications/${APPLICATION_ID}/commands`, [
-  {
-    name: "deploy",
-    description: "Post a deploy approval card.",
-    options: [
+interface Command {
+  id: string;
+  name: string;
+}
+
+const commands = await api
+  .put(`applications/${APPLICATION_ID}/commands`, {
+    json: [
       {
-        type: 3,
-        name: "service",
-        description: "Service name.",
-        required: false,
-        maxLength: 64,
+        name: "deploy",
+        description: "Post a deploy approval card.",
+        options: [
+          {
+            type: 3,
+            name: "service",
+            description: "Service name.",
+            required: false,
+            maxLength: 64,
+          },
+        ],
       },
     ],
-  },
-]);
+  })
+  .json<Command[]>();
 
 console.log("Registered:", commands.map((cmd) => `/${cmd.name}`).join(", "));
 ```
@@ -166,28 +144,31 @@ console.log("Registered:", commands.map((cmd) => `/${cmd.name}`).join(", "));
 ```python
 # register.py
 import asyncio
-import aiohttp
-from client import APPLICATION_ID, TOKEN, api
+from client import APPLICATION_ID, api
 
 
 async def main():
-    async with aiohttp.ClientSession(headers={"Authorization": TOKEN}) as session:
-        commands = await api(session, "PUT", f"/applications/{APPLICATION_ID}/commands", [
-            {
-                "name": "deploy",
-                "description": "Post a deploy approval card.",
-                "options": [
-                    {
-                        "type": 3,
-                        "name": "service",
-                        "description": "Service name.",
-                        "required": False,
-                        "maxLength": 64,
-                    },
-                ],
-            },
-        ])
-        print("Registered:", ", ".join(f"/{cmd['name']}" for cmd in commands))
+    async with api:
+        res = await api.put(
+            f"/applications/{APPLICATION_ID}/commands",
+            json=[
+                {
+                    "name": "deploy",
+                    "description": "Post a deploy approval card.",
+                    "options": [
+                        {
+                            "type": 3,
+                            "name": "service",
+                            "description": "Service name.",
+                            "required": False,
+                            "maxLength": 64,
+                        },
+                    ],
+                },
+            ],
+        )
+        res.raise_for_status()
+        print("Registered:", ", ".join(f"/{cmd['name']}" for cmd in res.json()))
 
 
 asyncio.run(main())
@@ -195,7 +176,7 @@ asyncio.run(main())
 
 </CodeGroup>
 
-Run it once with `node register.mjs` (or `python register.py`). Keep registration out of your reconnect loop because command routes are limited to 30 requests per 5 minutes.
+Run it once with `npx tsx register.ts` (or `python register.py`). Keep registration out of your reconnect loop because command routes are limited to 30 requests per 5 minutes.
 
 ## 5. Connect to the gateway
 
@@ -207,63 +188,67 @@ Call [`GET /gateway/bot`](/docs/connecting#discover-the-gateway) to fetch the We
 
 <CodeGroup>
 
-```javascript
-const { url: gatewayUrl } = await api("GET", "/gateway/bot");
-const socket = new WebSocket(gatewayUrl);
-let heartbeatTimer;
+```typescript
+import WebSocket from "ws";
+import { TOKEN, api } from "./client";
 
-socket.addEventListener("open", () => {
-  socket.send(JSON.stringify({ event: "Identify", data: { token: TOKEN } }));
+const { url } = await api.get("gateway/bot").json<{ url: string }>();
+const ws = new WebSocket(url);
+let heartbeat: ReturnType<typeof setInterval>;
+
+ws.on("open", () => {
+  ws.send(JSON.stringify({ event: "Identify", data: { token: TOKEN } }));
 });
 
-socket.addEventListener("message", (event) => {
-  const payload = JSON.parse(event.data);
+ws.on("message", (raw) => {
+  const { event, data } = JSON.parse(raw.toString());
 
-  if (payload.event === "Ready") {
-    console.log(`Connected as ${payload.data.user.displayName} (${payload.data.servers.length} servers)`);
-    heartbeatTimer = setInterval(() => {
-      socket.send(JSON.stringify({ event: "Heartbeat", data: null }));
-    }, payload.data.heartbeatInterval);
+  if (event === "Ready") {
+    console.log(`Connected as ${data.user.displayName} (${data.servers.length} servers)`);
+    heartbeat = setInterval(() => {
+      ws.send(JSON.stringify({ event: "Heartbeat", data: null }));
+    }, data.heartbeatInterval);
   }
 
-  if (payload.event === "InteractionCreate") {
-    handleInteraction(payload.data.interaction).catch(console.error);
+  if (event === "InteractionCreate") {
+    handleInteraction(data.interaction).catch(console.error);
   }
 });
 
-socket.addEventListener("close", ({ code }) => {
-  clearInterval(heartbeatTimer);
+ws.on("close", (code) => {
+  clearInterval(heartbeat);
   console.log(`Gateway closed (${code})`);
 });
 ```
 
 ```python
-async def heartbeat(socket, interval_ms):
+async def heartbeat(socket, interval_ms: int):
     while True:
         await asyncio.sleep(interval_ms / 1000)
         await socket.send_json({"event": "Heartbeat", "data": None})
 
 
-gateway = await api(session, "GET", "/gateway/bot")
-async with session.ws_connect(gateway["url"]) as socket:
-    await socket.send_json({"event": "Identify", "data": {"token": TOKEN}})
-    heartbeat_task = None
+gateway = (await api.get("/gateway/bot")).json()
+async with aiohttp.ClientSession() as ws_session:
+    async with ws_session.ws_connect(gateway["url"]) as socket:
+        await socket.send_json({"event": "Identify", "data": {"token": TOKEN}})
+        heartbeat_task = None
 
-    async for message in socket:
-        if message.type != aiohttp.WSMsgType.TEXT:
-            break
-        payload = json.loads(message.data)
-        event, data = payload["event"], payload["data"]
+        async for message in socket:
+            if message.type != aiohttp.WSMsgType.TEXT:
+                break
+            payload = json.loads(message.data)
+            event, data = payload["event"], payload["data"]
 
-        if event == "Ready":
-            print(f"Connected as {data['user']['displayName']} ({len(data['servers'])} servers)")
-            heartbeat_task = asyncio.create_task(heartbeat(socket, data["heartbeatInterval"]))
+            if event == "Ready":
+                print(f"Connected as {data['user']['displayName']} ({len(data['servers'])} servers)")
+                heartbeat_task = asyncio.create_task(heartbeat(socket, data["heartbeatInterval"]))
 
-        if event == "InteractionCreate":
-            asyncio.create_task(handle_interaction(session, data["interaction"]))
+            if event == "InteractionCreate":
+                asyncio.create_task(handle_interaction(data["interaction"]))
 
-    if heartbeat_task:
-        heartbeat_task.cancel()
+        if heartbeat_task:
+            heartbeat_task.cancel()
 ```
 
 </CodeGroup>
@@ -300,30 +285,45 @@ Write `handleInteraction`:
 
 <CodeGroup>
 
-```javascript
-async function handleInteraction(interaction) {
+```typescript
+interface Interaction {
+  id: string;
+  type: number;
+  user: { displayName: string };
+  commandData?: { name: string; options: Array<{ name: string; value?: string }> };
+  componentData?: { customId: string };
+}
+
+function deployCard(service: string, status: string, approved: boolean) {
+  return [
+    {
+      type: 17,
+      accentColor: 0x5dbd4e,
+      components: [
+        { type: 10, content: `### Deploy \`${service}\`\n${status}` },
+        {
+          type: 1,
+          components: [
+            {
+              type: 2,
+              style: 1,
+              label: approved ? "Approved" : "Approve",
+              customId: `approve:${service}`,
+              disabled: approved,
+            },
+          ],
+        },
+      ],
+    },
+  ];
+}
+
+async function handleInteraction(interaction: Interaction) {
   if (interaction.type === 2 && interaction.commandData?.name === "deploy") {
     const service = interaction.commandData.options.find((opt) => opt.name === "service")?.value ?? "api";
 
-    await api("POST", `/interactions/${interaction.id}/callback`, {
-      type: 1,
-      data: {
-        components: [
-          {
-            type: 17,
-            accentColor: 0x5dbd4e,
-            components: [
-              { type: 10, content: `### Deploy \`${service}\`\nWaiting for approval.` },
-              {
-                type: 1,
-                components: [
-                  { type: 2, style: 1, label: "Approve", customId: `approve:${service}` },
-                ],
-              },
-            ],
-          },
-        ],
-      },
+    await api.post(`interactions/${interaction.id}/callback`, {
+      json: { type: 1, data: { components: deployCard(service, "Waiting for approval.", false) } },
     });
     return;
   }
@@ -331,24 +331,10 @@ async function handleInteraction(interaction) {
   if (interaction.type === 3 && interaction.componentData?.customId.startsWith("approve:")) {
     const service = interaction.componentData.customId.slice("approve:".length);
 
-    await api("POST", `/interactions/${interaction.id}/callback`, {
-      type: 3,
-      data: {
-        components: [
-          {
-            type: 17,
-            accentColor: 0x5dbd4e,
-            components: [
-              { type: 10, content: `### Deploy \`${service}\`\nApproved by **${interaction.user.displayName}**.` },
-              {
-                type: 1,
-                components: [
-                  { type: 2, style: 1, label: "Approved", customId: `approve:${service}`, disabled: true },
-                ],
-              },
-            ],
-          },
-        ],
+    await api.post(`interactions/${interaction.id}/callback`, {
+      json: {
+        type: 3,
+        data: { components: deployCard(service, `Approved by **${interaction.user.displayName}**.`, true) },
       },
     });
   }
@@ -356,139 +342,138 @@ async function handleInteraction(interaction) {
 ```
 
 ```python
-async def handle_interaction(session, interaction):
+def deploy_card(service: str, status: str, approved: bool) -> list[dict]:
+    return [
+        {
+            "type": 17,
+            "accentColor": 0x5DBD4E,
+            "components": [
+                {"type": 10, "content": f"### Deploy `{service}`\n{status}"},
+                {
+                    "type": 1,
+                    "components": [
+                        {
+                            "type": 2,
+                            "style": 1,
+                            "label": "Approved" if approved else "Approve",
+                            "customId": f"approve:{service}",
+                            "disabled": approved,
+                        },
+                    ],
+                },
+            ],
+        }
+    ]
+
+
+async def handle_interaction(interaction: dict):
     if interaction["type"] == 2 and interaction["commandData"]["name"] == "deploy":
         options = {opt["name"]: opt.get("value") for opt in interaction["commandData"]["options"]}
         service = options.get("service") or "api"
-
-        await api(session, "POST", f"/interactions/{interaction['id']}/callback", {
-            "type": 1,
-            "data": {
-                "components": [
-                    {
-                        "type": 17,
-                        "accentColor": 0x5DBD4E,
-                        "components": [
-                            {"type": 10, "content": f"### Deploy `{service}`\nWaiting for approval."},
-                            {
-                                "type": 1,
-                                "components": [
-                                    {"type": 2, "style": 1, "label": "Approve", "customId": f"approve:{service}"},
-                                ],
-                            },
-                        ],
-                    }
-                ],
-            },
-        })
+        await api.post(
+            f"/interactions/{interaction['id']}/callback",
+            json={"type": 1, "data": {"components": deploy_card(service, "Waiting for approval.", False)}},
+        )
         return
 
     custom_id = interaction.get("componentData", {}).get("customId", "")
     if interaction["type"] == 3 and custom_id.startswith("approve:"):
         service = custom_id[len("approve:"):]
-
-        await api(session, "POST", f"/interactions/{interaction['id']}/callback", {
-            "type": 3,
-            "data": {
-                "components": [
-                    {
-                        "type": 17,
-                        "accentColor": 0x5DBD4E,
-                        "components": [
-                            {"type": 10, "content": f"### Deploy `{service}`\nApproved by **{interaction['user']['displayName']}**."},
-                            {
-                                "type": 1,
-                                "components": [
-                                    {"type": 2, "style": 1, "label": "Approved", "customId": custom_id, "disabled": True},
-                                ],
-                            },
-                        ],
-                    }
-                ],
-            },
-        })
+        status = f"Approved by **{interaction['user']['displayName']}**."
+        await api.post(
+            f"/interactions/{interaction['id']}/callback",
+            json={"type": 3, "data": {"components": deploy_card(service, status, True)}},
+        )
 ```
 
 </CodeGroup>
 
-<Accordion title="Full runnable bot (bot.mjs / bot.py)">
+<Accordion title="Full runnable bot (bot.ts / bot.py)">
 
 <CodeGroup>
 
-```javascript
-// bot.mjs
-import { TOKEN, api } from "./client.mjs";
+```typescript
+// bot.ts
+import WebSocket from "ws";
+import { TOKEN, api } from "./client";
 
-async function handleInteraction(interaction) {
+interface Interaction {
+  id: string;
+  type: number;
+  user: { displayName: string };
+  commandData?: { name: string; options: Array<{ name: string; value?: string }> };
+  componentData?: { customId: string };
+}
+
+function deployCard(service: string, status: string, approved: boolean) {
+  return [
+    {
+      type: 17,
+      accentColor: 0x5dbd4e,
+      components: [
+        { type: 10, content: `### Deploy \`${service}\`\n${status}` },
+        {
+          type: 1,
+          components: [
+            {
+              type: 2,
+              style: 1,
+              label: approved ? "Approved" : "Approve",
+              customId: `approve:${service}`,
+              disabled: approved,
+            },
+          ],
+        },
+      ],
+    },
+  ];
+}
+
+async function handleInteraction(interaction: Interaction) {
   if (interaction.type === 2 && interaction.commandData?.name === "deploy") {
     const service = interaction.commandData.options.find((opt) => opt.name === "service")?.value ?? "api";
-    await api("POST", `/interactions/${interaction.id}/callback`, {
-      type: 1,
-      data: {
-        components: [
-          {
-            type: 17,
-            accentColor: 0x5dbd4e,
-            components: [
-              { type: 10, content: `### Deploy \`${service}\`\nWaiting for approval.` },
-              {
-                type: 1,
-                components: [{ type: 2, style: 1, label: "Approve", customId: `approve:${service}` }],
-              },
-            ],
-          },
-        ],
-      },
+    await api.post(`interactions/${interaction.id}/callback`, {
+      json: { type: 1, data: { components: deployCard(service, "Waiting for approval.", false) } },
     });
     return;
   }
 
   if (interaction.type === 3 && interaction.componentData?.customId.startsWith("approve:")) {
     const service = interaction.componentData.customId.slice("approve:".length);
-    await api("POST", `/interactions/${interaction.id}/callback`, {
-      type: 3,
-      data: {
-        components: [
-          {
-            type: 17,
-            accentColor: 0x5dbd4e,
-            components: [
-              { type: 10, content: `### Deploy \`${service}\`\nApproved by **${interaction.user.displayName}**.` },
-              {
-                type: 1,
-                components: [{ type: 2, style: 1, label: "Approved", customId: `approve:${service}`, disabled: true }],
-              },
-            ],
-          },
-        ],
+    await api.post(`interactions/${interaction.id}/callback`, {
+      json: {
+        type: 3,
+        data: { components: deployCard(service, `Approved by **${interaction.user.displayName}**.`, true) },
       },
     });
   }
 }
 
-const { url: gatewayUrl } = await api("GET", "/gateway/bot");
-const socket = new WebSocket(gatewayUrl);
-let heartbeatTimer;
+const { url } = await api.get("gateway/bot").json<{ url: string }>();
+const ws = new WebSocket(url);
+let heartbeat: ReturnType<typeof setInterval>;
 
-socket.addEventListener("open", () => {
-  socket.send(JSON.stringify({ event: "Identify", data: { token: TOKEN } }));
+ws.on("open", () => {
+  ws.send(JSON.stringify({ event: "Identify", data: { token: TOKEN } }));
 });
 
-socket.addEventListener("message", (event) => {
-  const { event: name, data } = JSON.parse(event.data);
-  if (name === "Ready") {
+ws.on("message", (raw) => {
+  const { event, data } = JSON.parse(raw.toString());
+
+  if (event === "Ready") {
     console.log(`Connected as ${data.user.displayName} (${data.servers.length} servers)`);
-    heartbeatTimer = setInterval(() => {
-      socket.send(JSON.stringify({ event: "Heartbeat", data: null }));
+    heartbeat = setInterval(() => {
+      ws.send(JSON.stringify({ event: "Heartbeat", data: null }));
     }, data.heartbeatInterval);
   }
-  if (name === "InteractionCreate") {
+
+  if (event === "InteractionCreate") {
     handleInteraction(data.interaction).catch(console.error);
   }
 });
 
-socket.addEventListener("close", ({ code }) => {
-  clearInterval(heartbeatTimer);
+ws.on("close", (code) => {
+  clearInterval(heartbeat);
   console.log(`Gateway closed (${code})`);
 });
 ```
@@ -497,71 +482,65 @@ socket.addEventListener("close", ({ code }) => {
 # bot.py
 import asyncio
 import json
+
 import aiohttp
 from client import TOKEN, api
 
 
-async def heartbeat(socket, interval_ms):
+def deploy_card(service: str, status: str, approved: bool) -> list[dict]:
+    return [
+        {
+            "type": 17,
+            "accentColor": 0x5DBD4E,
+            "components": [
+                {"type": 10, "content": f"### Deploy `{service}`\n{status}"},
+                {
+                    "type": 1,
+                    "components": [
+                        {
+                            "type": 2,
+                            "style": 1,
+                            "label": "Approved" if approved else "Approve",
+                            "customId": f"approve:{service}",
+                            "disabled": approved,
+                        },
+                    ],
+                },
+            ],
+        }
+    ]
+
+
+async def heartbeat(socket, interval_ms: int):
     while True:
         await asyncio.sleep(interval_ms / 1000)
         await socket.send_json({"event": "Heartbeat", "data": None})
 
 
-async def handle_interaction(session, interaction):
+async def handle_interaction(interaction: dict):
     if interaction["type"] == 2 and interaction["commandData"]["name"] == "deploy":
         options = {opt["name"]: opt.get("value") for opt in interaction["commandData"]["options"]}
         service = options.get("service") or "api"
-        await api(session, "POST", f"/interactions/{interaction['id']}/callback", {
-            "type": 1,
-            "data": {
-                "components": [
-                    {
-                        "type": 17,
-                        "accentColor": 0x5DBD4E,
-                        "components": [
-                            {"type": 10, "content": f"### Deploy `{service}`\nWaiting for approval."},
-                            {
-                                "type": 1,
-                                "components": [
-                                    {"type": 2, "style": 1, "label": "Approve", "customId": f"approve:{service}"},
-                                ],
-                            },
-                        ],
-                    }
-                ],
-            },
-        })
+        await api.post(
+            f"/interactions/{interaction['id']}/callback",
+            json={"type": 1, "data": {"components": deploy_card(service, "Waiting for approval.", False)}},
+        )
         return
 
     custom_id = interaction.get("componentData", {}).get("customId", "")
     if interaction["type"] == 3 and custom_id.startswith("approve:"):
         service = custom_id[len("approve:"):]
-        await api(session, "POST", f"/interactions/{interaction['id']}/callback", {
-            "type": 3,
-            "data": {
-                "components": [
-                    {
-                        "type": 17,
-                        "accentColor": 0x5DBD4E,
-                        "components": [
-                            {"type": 10, "content": f"### Deploy `{service}`\nApproved by **{interaction['user']['displayName']}**."},
-                            {
-                                "type": 1,
-                                "components": [
-                                    {"type": 2, "style": 1, "label": "Approved", "customId": custom_id, "disabled": True},
-                                ],
-                            },
-                        ],
-                    }
-                ],
-            },
-        })
+        status = f"Approved by **{interaction['user']['displayName']}**."
+        await api.post(
+            f"/interactions/{interaction['id']}/callback",
+            json={"type": 3, "data": {"components": deploy_card(service, status, True)}},
+        )
 
 
 async def main():
-    async with aiohttp.ClientSession(headers={"Authorization": TOKEN}) as session:
-        gateway = await api(session, "GET", "/gateway/bot")
-        async with session.ws_connect(gateway["url"]) as socket:
+    async with api, aiohttp.ClientSession() as ws_session:
+        gateway = (await api.get("/gateway/bot")).json()
+        async with ws_session.ws_connect(gateway["url"]) as socket:
             await socket.send_json({"event": "Identify", "data": {"token": TOKEN}})
             heartbeat_task = None
 
@@ -575,7 +554,7 @@ async def main():
                     print(f"Connected as {data['user']['displayName']} ({len(data['servers'])} servers)")
                     heartbeat_task = asyncio.create_task(heartbeat(socket, data["heartbeatInterval"]))
                 if event == "InteractionCreate":
-                    asyncio.create_task(handle_interaction(session, data["interaction"]))
+                    asyncio.create_task(handle_interaction(data["interaction"]))
 
             if heartbeat_task:
                 heartbeat_task.cancel()
@@ -590,13 +569,13 @@ asyncio.run(main())
 
 ## 7. Run and troubleshoot
 
-Run `node bot.mjs` (or `python bot.py`). In a text channel where the bot can view and send messages, run `/deploy service:billing-api` and click **Approve**.
+Run `npx tsx bot.ts` (or `python bot.py`). In a text channel where the bot can view and send messages, run `/deploy service:billing-api` and click **Approve**.
 
 | Symptom | Cause |
 | --- | --- |
-| `401` (`20001` `InvalidToken`) | Token had a `Bot` or `Bearer` prefix, or was reset in the portal. |
-| `403` (`90001` `MissingScope`) | `commands` is not enabled on the integration or was not granted on install. |
-| `403` (`80001` `CannotSendMessages`) | Bot lacks **View Channels** or **Send Messages** in that channel. |
+| `401` (`20001`) | Token had a `Bot` or `Bearer` prefix, or was reset in the portal. |
+| `403` (`90001`) | `commands` is not enabled on the integration or was not granted on install. |
+| `403` (`80001`) | Bot lacks **View Channels** or **Send Messages** in that channel. |
 | `/deploy` does not appear | Reload the Fractura client after running `PUT /applications/:appId/commands`. |
 | Interaction fails with timeout | Bot is offline, or the callback took more than 8 seconds (use type `2` `DeferredMessage` for slow work). |
 

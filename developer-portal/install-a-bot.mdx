@@ -95,9 +95,9 @@ Because the managed role starts at position `1`, a server admin has to drag it h
 
 ## Removing a bot
 
-- Kicking or banning the bot removes it from the server, deletes the install record, and deletes its managed role. A banned bot cannot be reinstalled (`403` `50024` `UserBanned`).
+- Kicking or banning the bot removes it from the server, deletes the install record, and deletes its managed role. A banned bot cannot be reinstalled until it is unbanned.
 - Calling [`POST /servers/:serverId/leave`](/docs/servers#leave-a-server) removes the bot from the server, but leaves the install record and managed role in place.
 
 ## Private integrations
 
-When **Private** is enabled on the **OAuth2** tab, only the integration owner can open and complete the install flow. Other users get `403` (`90013` `ApplicationIsPrivate`).
+When **Private** is enabled on the **OAuth2** tab, only the integration owner can authorize or install the application. Other users will be prevented from authorizing the application.

@@ -8,7 +8,7 @@ order: 1
 
 This documentation covers building bots and OAuth2 integrations for Fractura workspaces and servers.
 
-An **integration** in the [developer portal](https://frta.dev) holds your credentials, scopes, and settings. It can include:
+An **integration** in the [developer portal](https://frta.dev) holds your credentials, scopes, and settings. Every integration includes:
 
 - A **bot user** that joins servers, receives real-time events over the WebSocket gateway, responds to slash commands and components, and manages channels, roles, polls, meetings, and moderation over HTTP.
 - An **OAuth2 client** that lets users sign in with Fractura, share their server list or presence activity, create incoming webhooks, or manage authorized workspaces.
@@ -22,8 +22,8 @@ The bot API is still evolving. Join the [Fractura Developers](https://app.fractu
 ## How a bot works
 
 <Steps>
-  <Step title="Create an integration and add a bot">
-    Create an integration in the [developer portal](https://frta.dev), enable the `bot` scope (plus `commands` for slash commands), pick default permissions, and generate a bot token.
+  <Step title="Create an integration">
+    Create an integration in the [developer portal](https://frta.dev), enable any server scopes you need (such as `commands`), pick default permissions, and generate a bot token.
   </Step>
   <Step title="Install the bot in a server">
     Share the install link with someone who has **Manage Server**. Installing adds the bot user, creates its managed role, and saves the approved scopes.

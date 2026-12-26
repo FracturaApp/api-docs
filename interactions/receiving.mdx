@@ -160,8 +160,19 @@ Run handlers asynchronously so slow work does not block gateway heartbeats:
 
 <CodeGroup>
 
-```javascript
-async function handleInteraction(interaction) {
+```typescript
+interface Interaction {
+  id: string;
+  type: number;
+  channelId: string;
+  user: { id: string; displayName: string };
+  commandData?: { commandId: string; name: string; options: Array<Record<string, unknown>> };
+  componentData?: { componentType: number; customId: string; values?: string[] };
+  modalData?: { customId: string; fields: Array<Record<string, unknown>> };
+  formData?: { customId: string; fields: Array<Record<string, unknown>> };
+}
+
+async function handleInteraction(interaction: Interaction) {
   switch (interaction.type) {
     case 2:
       return handleCommand(interaction);
@@ -175,8 +186,6 @@ async function handleInteraction(interaction) {
       return handleFormSubmit(interaction);
     case 8:
       return handleModalComponent(interaction);
-    default:
-      return;
   }
 }
 

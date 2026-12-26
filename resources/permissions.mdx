@@ -27,25 +27,27 @@ This grants **View Channels** (category `1`, bit `2`) plus **Send Messages** and
 
 <CodeGroup>
 
-```javascript
-const PermissionCategory = {
-  General: 1,
-  Text: 2,
-  Voice: 4,
-  Moderation: 8,
-  Roles: 16,
-  Emojis: 32,
-};
+```typescript
+enum PermissionCategory {
+  General = 1,
+  Text = 2,
+  Voice = 4,
+  Moderation = 8,
+  Roles = 16,
+  Emojis = 32,
+}
 
-function hasPermission(permissions, category, bit) {
+type PermissionPair = [category: string, bits: string];
+
+function hasPermission(permissions: PermissionPair[], category: PermissionCategory, bit: number): boolean {
   const pair = permissions.find(([key]) => Number(key) === category);
   return pair !== undefined && (BigInt(pair[1]) & BigInt(bit)) !== 0n;
 }
 
-function toPermissions(grants) {
+function toPermissions(grants: Partial<Record<PermissionCategory, number[]>>): PermissionPair[] {
   return Object.entries(grants)
-    .map(([category, bits]) => [
-      String(category),
+    .map(([category, bits]): PermissionPair => [
+      category,
       String(bits.reduce((acc, bit) => acc | BigInt(bit), 0n)),
     ])
     .filter(([, bits]) => bits !== "0");

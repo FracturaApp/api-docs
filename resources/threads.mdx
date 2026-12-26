@@ -7,7 +7,7 @@ order: 53
 
 A thread branches off a message in a text channel. Threads have type `4` (`Thread`, visible to anyone who can view the parent channel) or `5` (`PrivateThread`, visible only to thread members and moderators with **Manage Channels** or **Manage Threads**).
 
-Starting threads requires the server's `Threads` feature (`403` `50065` `MissingServerFeature` otherwise).
+Starting threads requires the server's `Threads` feature (`403` `50065` otherwise).
 
 ## Thread object
 
@@ -52,26 +52,30 @@ Starts a thread from a message in a text channel. Each message can have at most 
 
 <CodeGroup>
 
-```javascript
-const thread = await api("POST", `/channels/${channelId}/messages/${messageId}/threads`, {
-  name: `Incident #${incidentId}`,
-  archiveDuration: 4320,
-});
+```typescript
+const thread = await api
+  .post(`channels/${channelId}/messages/${messageId}/threads`, {
+    json: { name: `Incident #${incidentId}`, archiveDuration: 4320 },
+  })
+  .json<{ id: string }>();
 
-await api("POST", `/channels/${thread.id}/messages`, {
-  content: "Post status updates in this thread.",
+await api.post(`channels/${thread.id}/messages`, {
+  json: { content: "Post status updates in this thread." },
 });
 ```
 
 ```python
-thread = await api("POST", f"/channels/{channel_id}/messages/{message_id}/threads", {
-    "name": f"Incident #{incident_id}",
-    "archiveDuration": 4320,
-})
+thread = (
+    await api.post(
+        f"/channels/{channel_id}/messages/{message_id}/threads",
+        json={"name": f"Incident #{incident_id}", "archiveDuration": 4320},
+    )
+).json()
 
-await api("POST", f"/channels/{thread['id']}/messages", {
-    "content": "Post status updates in this thread.",
-})
+await api.post(
+    f"/channels/{thread['id']}/messages",
+    json={"content": "Post status updates in this thread."},
+)
 ```
 
 </CodeGroup>

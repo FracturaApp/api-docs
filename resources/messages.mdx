@@ -100,18 +100,24 @@ Include at least one of `content`, `components`, `attachmentIds`, or `poll`. Lea
 
 <CodeGroup>
 
-```javascript
-const message = await api("POST", `/channels/${channelId}/messages`, {
-  content: "Build #812 finished: https://ci.example.com/runs/812",
-  flags: 16,
-});
+```typescript
+const message = await api
+  .post(`channels/${channelId}/messages`, {
+    json: {
+      content: "Build #812 finished: https://ci.example.com/runs/812",
+      flags: 16,
+    },
+  })
+  .json<{ id: string }>();
 ```
 
 ```python
-message = await api("POST", f"/channels/{channel_id}/messages", {
-    "content": "Build #812 finished: https://ci.example.com/runs/812",
-    "flags": 16,
-})
+message = (
+    await api.post(
+        f"/channels/{channel_id}/messages",
+        json={"content": "Build #812 finished: https://ci.example.com/runs/812", "flags": 16},
+    )
+).json()
 ```
 
 ```curl
@@ -175,19 +181,27 @@ You can pass `before` and `after` together for a bounded ID range.
 
 <CodeGroup>
 
-```javascript
-async function* readHistory(channelId) {
-  let before;
+```typescript
+interface Message {
+  id: string;
+  content: string;
+  author: { id: string; displayName: string };
+}
+
+async function* readHistory(channelId: string): AsyncGenerator<Message> {
+  let before: string | undefined;
 
   while (true) {
-    const query = new URLSearchParams({ limit: "100" });
-    if (before) query.set("before", before);
+    const page = await api
+      .get(`channels/${channelId}/messages`, {
+        searchParams: before ? { limit: 100, before } : { limit: 100 },
+      })
+      .json<Message[]>();
 
-    const page = await api("GET", `/channels/${channelId}/messages?${query}`);
     if (page.length === 0) return;
 
-    for (let i = page.length - 1; i >= 0; i--) {
-      yield page[i];
+    for (const message of [...page].reverse()) {
+      yield message;
     }
     before = page[0].id;
   }
@@ -199,11 +213,11 @@ for await (const message of readHistory(channelId)) {
 ```
 
 ```python
-async def read_history(channel_id):
+async def read_history(channel_id: str):
     before = None
     while True:
-        query = "?limit=100" + (f"&before={before}" if before else "")
-        page = await api("GET", f"/channels/{channel_id}/messages{query}")
+        params = {"limit": 100, **({"before": before} if before else {})}
+        page = (await api.get(f"/channels/{channel_id}/messages", params=params)).json()
         if not page:
             return
         for message in reversed(page):
@@ -263,16 +277,16 @@ Returns an array of users who reacted (`limit`: `1`-`100`, default `100`).
 
 <CodeGroup>
 
-```javascript
+```typescript
 const emoji = encodeURIComponent("✅");
-await api("PUT", `/channels/${channelId}/messages/${messageId}/reactions/${emoji}/@me`);
+await api.put(`channels/${channelId}/messages/${messageId}/reactions/${emoji}/@me`);
 ```
 
 ```python
 from urllib.parse import quote
 
 emoji = quote("✅")
-await api("PUT", f"/channels/{channel_id}/messages/{message_id}/reactions/{emoji}/@me")
+await api.put(f"/channels/{channel_id}/messages/{message_id}/reactions/{emoji}/@me")
 ```
 
 </CodeGroup>

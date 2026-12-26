@@ -77,80 +77,85 @@ Fill out and submit the preview below to inspect the `InteractionCreate` payload
 
 <CodeGroup>
 
-```javascript
-await api("POST", `/interactions/${interaction.id}/callback`, {
-  type: 6,
-  data: {
-    customId: "bug_report",
-    title: "Report an issue",
-    size: 2,
-    components: [
-      {
-        type: 18,
-        label: "Summary",
-        component: { type: 4, customId: "summary", style: 1, required: true, maxLength: 100 },
-      },
-      {
-        type: 18,
-        label: "Area",
-        component: {
-          type: 21,
-          customId: "area",
-          required: true,
-          options: [
-            { label: "Chat", value: "chat" },
-            { label: "Voice", value: "voice" },
-            { label: "Other", value: "other" },
-          ],
+```typescript
+await api.post(`interactions/${interaction.id}/callback`, {
+  json: {
+    type: 6,
+    data: {
+      customId: "bug_report",
+      title: "Report an issue",
+      size: 2,
+      components: [
+        {
+          type: 18,
+          label: "Summary",
+          component: { type: 4, customId: "summary", style: 1, required: true, maxLength: 100 },
         },
-      },
-      {
-        type: 18,
-        label: "Details",
-        description: "What happened vs. what you expected.",
-        component: { type: 4, customId: "details", style: 2, maxLength: 2000 },
-      },
-    ],
+        {
+          type: 18,
+          label: "Area",
+          component: {
+            type: 21,
+            customId: "area",
+            required: true,
+            options: [
+              { label: "Chat", value: "chat" },
+              { label: "Voice", value: "voice" },
+              { label: "Other", value: "other" },
+            ],
+          },
+        },
+        {
+          type: 18,
+          label: "Details",
+          description: "What happened vs. what you expected.",
+          component: { type: 4, customId: "details", style: 2, maxLength: 2000 },
+        },
+      ],
+    },
   },
 });
 ```
 
 ```python
-await api("POST", f"/interactions/{interaction['id']}/callback", {
-    "type": 6,
-    "data": {
-        "customId": "bug_report",
-        "title": "Report an issue",
-        "size": 2,
-        "components": [
-            {
-                "type": 18,
-                "label": "Summary",
-                "component": {"type": 4, "customId": "summary", "style": 1, "required": True, "maxLength": 100},
-            },
-            {
-                "type": 18,
-                "label": "Area",
-                "component": {
-                    "type": 21,
-                    "customId": "area",
-                    "required": True,
-                    "options": [
-                        {"label": "Chat", "value": "chat"},
-                        {"label": "Voice", "value": "voice"},
-                        {"label": "Other", "value": "other"},
-                    ],
+await api.post(
+    f"/interactions/{interaction['id']}/callback",
+    json={
+        "type": 6,
+        "data": {
+            "customId": "bug_report",
+            "title": "Report an issue",
+            "size": 2,
+            "components": [
+                {
+                    "type": 18,
+                    "label": "Summary",
+                    "component": {"type": 4, "customId": "summary", "style": 1, "required": True, "maxLength": 100},
                 },
-            },
-            {
-                "type": 18,
-                "label": "Details",
-                "description": "What happened vs. what you expected.",
-                "component": {"type": 4, "customId": "details", "style": 2, "maxLength": 2000},
-            },
-        ],
+                {
+                    "type": 18,
+                    "label": "Area",
+                    "component": {
+                        "type": 21,
+                        "customId": "area",
+                        "required": True,
+                        "options": [
+                            {"label": "Chat", "value": "chat"},
+                            {"label": "Voice", "value": "voice"},
+                            {"label": "Other", "value": "other"},
+                        ],
+                    },
+                },
+                {
+                    "type": 18,
+                    "label": "Details",
+                    "description": "What happened vs. what you expected.",
+                    "component": {"type": 4, "customId": "details", "style": 2, "maxLength": 2000},
+                },
+            ],
+        },
     },
-})
+)
 ```
 
 </CodeGroup>
@@ -161,51 +166,64 @@ Submitting a modal sends `ModalSubmit` (`type: 5`) with a flat `modalData.fields
 
 <CodeGroup>
 
-```javascript
-async function handleModalSubmit(interaction) {
+```typescript
+interface ModalField {
+  customId: string;
+  value?: unknown;
+  values?: string[];
+}
+
+async function handleModalSubmit(interaction: { id: string; modalData: { fields: ModalField[] } }) {
   const values = Object.fromEntries(
     interaction.modalData.fields.map((field) => [field.customId, field.value ?? field.values]),
   );
 
-  if (values.summary.trim().length < 10) {
-    return api("POST", `/interactions/${interaction.id}/callback`, {
-      type: 7,
-      data: {
-        fields: [{ customId: "summary", message: "Enter at least 10 characters." }],
+  const summary = String(values.summary ?? "");
+  if (summary.trim().length < 10) {
+    await api.post(`interactions/${interaction.id}/callback`, {
+      json: {
+        type: 7,
+        data: {
+          fields: [{ customId: "summary", message: "Enter at least 10 characters." }],
+        },
       },
     });
+    return;
   }
 
-  await saveReport(values.summary, values.area, values.details);
+  await saveReport(summary, String(values.area), String(values.details ?? ""));
 
-  await api("POST", `/interactions/${interaction.id}/callback`, {
-    type: 1,
-    data: { content: "Report filed.", flags: 128 },
+  await api.post(`interactions/${interaction.id}/callback`, {
+    json: { type: 1, data: { content: "Report filed.", flags: 128 } },
   });
 }
 ```
 
 ```python
-async def handle_modal_submit(interaction):
+async def handle_modal_submit(interaction: dict):
     values = {
         field["customId"]: field.get("value", field.get("values"))
         for field in interaction["modalData"]["fields"]
     }
 
     if len(values["summary"].strip()) < 10:
-        return await api("POST", f"/interactions/{interaction['id']}/callback", {
-            "type": 7,
-            "data": {
-                "fields": [{"customId": "summary", "message": "Enter at least 10 characters."}],
+        await api.post(
+            f"/interactions/{interaction['id']}/callback",
+            json={
+                "type": 7,
+                "data": {
+                    "fields": [{"customId": "summary", "message": "Enter at least 10 characters."}],
+                },
             },
-        })
+        )
+        return
 
     await save_report(values["summary"], values["area"], values["details"])
 
-    await api("POST", f"/interactions/{interaction['id']}/callback", {
-        "type": 1,
-        "data": {"content": "Report filed.", "flags": 128},
-    })
+    await api.post(
+        f"/interactions/{interaction['id']}/callback",
+        json={"type": 1, "data": {"content": "Report filed.", "flags": 128}},
+    )
 ```
 
 </CodeGroup>

@@ -16,7 +16,7 @@ There is no version prefix (`/v1/...` returns `404`). Sending an unsupported HTT
 
 ## Request and response format
 
-- Request bodies accept `application/json` or `application/x-www-form-urlencoded`, up to **10,240,000 bytes** (`413` `10002` `PayloadTooLarge` if exceeded).
+- Request bodies accept `application/json` or `application/x-www-form-urlencoded`, up to **10,240,000 bytes** (`413` `10002` if exceeded).
 - Responses return raw JSON objects or plain arrays with no envelope wrapper. Most `DELETE` and acknowledgment routes return `204 No Content`.
 - Ignore undocumented fields in responses, as they can change without notice.
 - Send bot tokens directly in `Authorization: fra_...` with no prefix, or `Authorization: Bearer fra_...` for OAuth2 user tokens. See [Authentication](/docs/authentication).
@@ -24,65 +24,29 @@ There is no version prefix (`/v1/...` returns `404`). Sending an unsupported HTT
 
 ## Make a request
 
-Examples in these docs use this `api` helper:
+Examples in these docs use a shared `api` client configured with `ky` (TypeScript) or `httpx` (Python):
 
 <CodeGroup>
 
-```javascript
-const API_URL = "https://app.fractura.org/api";
-const TOKEN = process.env.BOT_TOKEN;
+```typescript
+import ky from "ky";
 
-async function api(method, path, body) {
-  const response = await fetch(API_URL + path, {
-    method,
-    headers: {
-      Authorization: TOKEN,
-      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-
-  if (response.status === 204) return null;
-
-  const data = await response.json();
-  if (!response.ok) {
-    throw new Error(`${response.status} (${data.code}): ${data.message}`);
-  }
-  return data;
-}
+export const api = ky.create({
+  prefixUrl: "https://app.fractura.org/api",
+  headers: { Authorization: process.env.BOT_TOKEN! },
+  retry: { limit: 3, statusCodes: [429, 502, 503, 504] },
+});
 ```
 
 ```python
 import os
 
-import aiohttp
+import httpx
 
-API_URL = "https://app.fractura.org/api"
-TOKEN = os.environ["BOT_TOKEN"]
-
-_session = None
-
-
-class ApiError(Exception):
-    def __init__(self, status, data, headers):
-        super().__init__(f"{status} ({data.get('code')}): {data.get('message')}")
-        self.status = status
-        self.data = data
-        self.headers = headers
-
-
-async def api(method, path, body=None):
-    global _session
-    if _session is None:
-        _session = aiohttp.ClientSession(headers={"Authorization": TOKEN})
-
-    async with _session.request(method, API_URL + path, json=body) as response:
-        if response.status == 204:
-            return None
-        data = await response.json()
-        if response.status >= 400:
-            raise ApiError(response.status, data, response.headers)
-        return data
+api = httpx.AsyncClient(
+    base_url="https://app.fractura.org/api",
+    headers={"Authorization": os.environ["BOT_TOKEN"]},
+)
 ```
 
 </CodeGroup>
@@ -91,13 +55,13 @@ Example call:
 
 <CodeGroup>
 
-```javascript
-const bot = await api("GET", "/users/@me");
+```typescript
+const bot = await api.get("users/@me").json<{ id: string; displayName: string }>();
 console.log(bot.id, bot.displayName);
 ```
 
 ```python
-bot = await api("GET", "/users/@me")
+bot = (await api.get("/users/@me")).json()
 print(bot["id"], bot["displayName"])
 ```
 
@@ -148,7 +112,7 @@ Fractura-Audit-Context: reason="Spam cleanup", ref="CASE-412", batch=sweep_20261
 - `ref`: quoted string, `<=256` characters (external ticket or case ID).
 - `batch`: token, `<=64` characters (groups related entries in the [audit log](/docs/audit-log)).
 
-Invalid headers return `400` with `10032` (`AuditContextMalformed`), `10033` (`AuditContextInvalidValue`), or `10034` (`AuditContextValueTooLong`).
+Invalid headers return `400` with code `10032` (malformed), `10033` (invalid value), or `10034` (value too long).
 
 ## CDN and media URLs
 
@@ -191,49 +155,48 @@ Failed requests return a JSON object with a numeric `code`, a human-readable `me
 
 <Accordion title="Common bot error codes" defaultOpen={true}>
 
-| Code | Status | Name | Cause |
-| --- | --- | --- | --- |
-| `10000` | 400 | `ParseError` | Body is not valid JSON. |
-| `10001` | 500 | `InternalServerError` | Server error. |
-| `10002` | 413 | `PayloadTooLarge` | Body exceeds 10,240,000 bytes. |
-| `10003` | 404 | `NotFound` | Route, method, or resource not found (or bot is not a member). |
-| `10006` | 400 | `InvalidBody` | Body validation failed; inspect `errors`. |
-| `10007` | 401 | `Unauthorized` | Missing auth header, expired/revoked OAuth2 token, or auth sent on a no-auth route. |
-| `10008` | 400 | `NoFieldsToUpdate` | `PATCH` body had no updatable fields. |
-| `10010` | 400 | `InvalidHeaders` | Invalid header value. |
-| `10011` | 400 | `InvalidQuery` | Invalid query parameter. |
-| `10013` | 429 | `RateLimitExceeded` | Rate limit hit. Read the `Retry-After` header ([Rate limits](/docs/rate-limits)). |
-| `10018` | 400 | `UnsupportedOAuthScope` | Scope is unknown or disallowed. |
-| `10024` | 503 | `ServiceUnavailable` | Temporary upstream error; back off and retry. |
-| `10025` | 403 | `BotsNotAllowed` | Route does not accept bot tokens. |
-| `10027` | 403 | `UsersNotAllowed` | Route accepts only bot tokens. |
-| `10028` | 503 | `EndpointDisabled` | Route temporarily disabled (`retryAfter` in body). |
-| `10030` | 400 | `InvalidParams` | Invalid path parameter. |
-| `10032`-`10034` | 400 | `AuditContext*` | Malformed, invalid, or oversized `Fractura-Audit-Context` header. |
-| `10035` | 403 | `AuditLogUnavailable` | Server does not have audit logging enabled. |
-| `20001` | 401 | `InvalidToken` | Bot token is wrong, prefixed, or reset. |
-| `40006` | 404 | `UserNotFound` | User does not exist. |
-| `40008` | 400 | `InvalidPresenceStatus` | Invalid presence status value. |
-| `40022` | 400 | `CannotTargetAccount` | Cannot open a DM with a bot or webhook. |
-| `50000` | 404 | `UnknownServer` | Server does not exist. |
-| `50004` | 403 | `MissingPermissions` | Missing server/channel permission or OAuth2 scope. |
-| `50005` | 404 | `UnknownChannel` | Channel does not exist, bot cannot view it, or DM is blocked. |
-| `50006` | 404/400 | `UnknownRole` | Role does not exist. |
-| `50007` | 404 | `UnknownMember` | User is not a member of the server. |
-| `50033` | 404/400 | `UnknownEmoji` | Emoji does not exist or is inaccessible. |
-| `50065` | 403 | `MissingServerFeature` | Server lacks required `feature` (such as `Threads`, `ScheduledMeetings`, `StageChannels`, or `VanityUrl`). |
-| `61000` | 404 | `UnknownAttachment` | Attachment does not exist. |
-| `80000` | 404 | `UnknownMessage` | Message does not exist. |
-| `80001` | 403 | `CannotSendMessages` | Cannot post in this channel or DM. |
-| `80002` | 400 | `EmptyMessage` | Message has no content, components, attachments, or poll. |
-| `80011` | 429 | `SlowmodeRateLimited` | Channel slowmode active. Read the `Retry-After` header. |
-| `90001` | 403 | `MissingScope` | Missing required install scope (`scope` field names it). |
-| `90002` | 404 | `UnknownInteraction` | Interaction unknown or past deadline. |
-| `90003` | 400 | `InteractionAlreadyAcknowledged` | Interaction already answered. |
-| `90007` | 400 | `InvalidComponents` | Component tree failed validation. |
-| `90008` | 404 | `ApplicationNotInstalled` | Application is not installed in the server. |
-| `90009` | 400 | `InvalidCallbackType` | Callback type not allowed for this interaction type. |
-| `90010` | 403 | `RestrictedScope` | Workspace scope not approved for this workspace. |
-| `90013` | 403 | `ApplicationIsPrivate` | Integration is private. |
+| Code | Status | Cause |
+| --- | --- | --- |
+| `10000` | 400 | Body is not valid JSON. |
+| `10001` | 500 | Server error. |
+| `10002` | 413 | Body exceeds 10,240,000 bytes. |
+| `10003` | 404 | Route, method, or resource not found (or bot is not a member). |
+| `10006` | 400 | Body validation failed; inspect `errors`. |
+| `10007` | 401 | Missing auth header, expired or revoked OAuth2 token, or auth sent on a no-auth route. |
+| `10008` | 400 | `PATCH` body had no updatable fields. |
+| `10010` | 400 | Invalid header value. |
+| `10011` | 400 | Invalid query parameter. |
+| `10013` | 429 | Rate limit hit. Read the `Retry-After` header ([Rate limits](/docs/rate-limits)). |
+| `10018` | 400 | Scope is unknown or disallowed. |
+| `10024` | 503 | Temporary upstream error; back off and retry. |
+| `10025` | 403 | Route does not accept bot tokens. |
+| `10027` | 403 | Route accepts only bot tokens. |
+| `10028` | 503 | Route temporarily disabled (`retryAfter` in body). |
+| `10030` | 400 | Invalid path parameter. |
+| `10032`-`10034` | 400 | Malformed, invalid, or oversized `Fractura-Audit-Context` header. |
+| `10035` | 403 | Server does not have audit logging enabled. |
+| `20001` | 401 | Bot token is wrong, prefixed, or reset. |
+| `40006` | 404 | User does not exist. |
+| `40008` | 400 | Invalid presence status value. |
+| `40022` | 400 | Cannot open a DM with a bot or webhook. |
+| `50000` | 404 | Server does not exist. |
+| `50004` | 403 | Missing server or channel permission, or OAuth2 scope. |
+| `50005` | 404 | Channel does not exist, bot cannot view it, or DM is blocked. |
+| `50006` | 404/400 | Role does not exist. |
+| `50007` | 404 | User is not a member of the server. |
+| `50033` | 404/400 | Emoji does not exist or is inaccessible. |
+| `50065` | 403 | Server lacks required `feature` (such as `Threads`, `ScheduledMeetings`, `StageChannels`, or `VanityUrl`). |
+| `61000` | 404 | Attachment does not exist. |
+| `80000` | 404 | Message does not exist. |
+| `80001` | 403 | Cannot post in this channel or DM. |
+| `80002` | 400 | Message has no content, components, attachments, or poll. |
+| `80011` | 429 | Channel slowmode active. Read the `Retry-After` header. |
+| `90001` | 403 | Missing required install scope (`scope` field names it). |
+| `90002` | 404 | Interaction unknown or past deadline. |
+| `90003` | 400 | Interaction already answered. |
+| `90007` | 400 | Component tree failed validation. |
+| `90008` | 404 | Application is not installed in the server. |
+| `90009` | 400 | Callback type not allowed for this interaction type. |
+| `90010` | 403 | Workspace scope not approved for this workspace. |
 
 </Accordion>

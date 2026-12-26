@@ -36,13 +36,14 @@ If `channelId` is passed, the bot must also have **Create Invites** in that chan
 
 <CodeGroup>
 
-```javascript
+```typescript
 const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
 
-const invite = await api("POST", `/servers/${serverId}/invites`, {
-  maxUses: 1,
-  expiresAt: tomorrow,
-});
+const invite = await api
+  .post(`servers/${serverId}/invites`, {
+    json: { maxUses: 1, expiresAt: tomorrow },
+  })
+  .json<{ code: string }>();
 
 console.log(`https://app.fractura.org/invite/${invite.code}`);
 ```
@@ -52,10 +53,12 @@ from datetime import datetime, timedelta, timezone
 
 tomorrow = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
 
-invite = await api("POST", f"/servers/{server_id}/invites", {
-    "maxUses": 1,
-    "expiresAt": tomorrow,
-})
+invite = (
+    await api.post(
+        f"/servers/{server_id}/invites",
+        json={"maxUses": 1, "expiresAt": tomorrow},
+    )
+).json()
 
 print(f"https://app.fractura.org/invite/{invite['code']}")
 ```
@@ -91,5 +94,5 @@ Resolves any invite code or vanity URL code (supports `?include=channel,inviter`
 | --- | --- | --- |
 | `50004` | 403 | Missing **Create Invites** or **Manage Invites**. |
 | `50020` | 404 | Invite does not exist. |
-| `50021` | 410 | Invite expired (`InviteExpired`). |
-| `50022` | 410 | Invite reached max uses (`MaxUsesReached`). |
+| `50021` | 410 | Invite expired. |
+| `50022` | 410 | Invite reached max uses. |

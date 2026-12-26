@@ -31,19 +31,19 @@ Returns `{ "id": "1290000000000000000" }`, reusing the existing DM channel if on
 
 <CodeGroup>
 
-```javascript
-async function sendDirectMessage(userId, content) {
-  const { id } = await api("POST", "/users/@me/channels", { recipientId: userId });
-  return api("POST", `/channels/${id}/messages`, { content });
+```typescript
+async function sendDirectMessage(userId: string, content: string) {
+  const { id } = await api.post("users/@me/channels", { json: { recipientId: userId } }).json<{ id: string }>();
+  return api.post(`channels/${id}/messages`, { json: { content } }).json();
 }
 
 await sendDirectMessage(userId, "Your export is ready.");
 ```
 
 ```python
-async def send_direct_message(user_id, content):
-    channel = await api("POST", "/users/@me/channels", {"recipientId": user_id})
-    return await api("POST", f"/channels/{channel['id']}/messages", {"content": content})
+async def send_direct_message(user_id: str, content: str):
+    channel = (await api.post("/users/@me/channels", json={"recipientId": user_id})).json()
+    return (await api.post(f"/channels/{channel['id']}/messages", json={"content": content})).json()
 
 
 await send_direct_message(user_id, "Your export is ready.")
@@ -66,7 +66,7 @@ Hides the DM channel from the bot's list without deleting messages.
 | Code | Status | Cause |
 | --- | --- | --- |
 | `40006` | 404 | Recipient user does not exist. |
-| `40022` | 400 | Recipient is a bot or webhook (`CannotTargetAccount`). |
+| `40022` | 400 | Recipient is a bot or webhook. |
 | `50004` | 403 | No shared server with an active install for this integration. |
 | `50005` | 404 | Sending to an existing DM whose recipient blocked the bot. |
 | `80001` | 403 | Recipient blocked the bot or disables DMs from shared servers. |

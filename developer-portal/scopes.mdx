@@ -42,7 +42,7 @@ Server scopes apply when installing an integration in a server. Every bot data s
 
 ### Behavior when a scope is missing
 
-A missing scope either returns `403` (`90001` `MissingScope`, with a top-level `scope` field) or redacts fields from responses and events:
+A missing scope either returns `403` with code `90001` (including a top-level `scope` field) or redacts fields from responses and events:
 
 | Missing scope | HTTP API | Gateway |
 | --- | --- | --- |
@@ -94,7 +94,7 @@ Workspace scopes authorize OAuth2 access to workspaces the user selects during c
 
 <Note title="Restricted scopes">
 
-All `workspaces.*` scopes work only in workspaces the application owner belongs to unless Fractura support approves the integration. Requesting an unapproved workspace scope for another workspace returns `403` (`90010` `RestrictedScope`).
+All `workspaces.*` scopes work only in workspaces the application owner belongs to unless Fractura support approves the integration. Authorizing an unapproved workspace scope for another workspace will be rejected.
 
 </Note>
 

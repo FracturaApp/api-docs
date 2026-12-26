@@ -47,7 +47,7 @@ The target must be a text channel (not a DM, thread, or category). Each channel 
 
 <Caution title="Omit the Authorization header">
 
-Sending an `Authorization` header to a webhook URL returns `401` (`10007` `Unauthorized`).
+Sending an `Authorization` header to a webhook URL returns `401` (`10007`).
 
 </Caution>
 
@@ -66,27 +66,22 @@ Returns `201 Created` with the created [Message object](/docs/messages#message-o
 
 <CodeGroup>
 
-```javascript
-await fetch(process.env.WEBHOOK_URL, {
-  method: "POST",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({
-    content: "Build #412 of `api` finished in 3m 12s.",
-  }),
+```typescript
+import ky from "ky";
+
+await ky.post(process.env.WEBHOOK_URL!, {
+  json: { content: "Build #412 of `api` finished in 3m 12s." },
 });
 ```
 
 ```python
 import os
-import aiohttp
+import httpx
 
-async def post_notice():
-    async with aiohttp.ClientSession() as http:
-        async with http.post(
-            os.environ["WEBHOOK_URL"],
-            json={"content": "Build #412 of `api` finished in 3m 12s."},
-        ) as response:
-            response.raise_for_status()
+httpx.post(
+    os.environ["WEBHOOK_URL"],
+    json={"content": "Build #412 of `api` finished in 3m 12s."},
+).raise_for_status()
 ```
 
 ```curl

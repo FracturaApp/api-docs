@@ -59,22 +59,20 @@ Callbacks do not accept `attachmentIds` or `allowedMentions` (unknown fields are
 
 <CodeGroup>
 
-```javascript
-await api("POST", `/interactions/${interaction.id}/callback`, {
-  type: 1,
-  data: {
-    content: `Hello, ${interaction.user.displayName}.`,
+```typescript
+await api.post(`interactions/${interaction.id}/callback`, {
+  json: {
+    type: 1,
+    data: { content: `Hello, ${interaction.user.displayName}.` },
   },
 });
 ```
 
 ```python
-await api("POST", f"/interactions/{interaction['id']}/callback", {
-    "type": 1,
-    "data": {
-        "content": f"Hello, {interaction['user']['displayName']}.",
-    },
-})
+await api.post(
+    f"/interactions/{interaction['id']}/callback",
+    json={"type": 1, "data": {"content": f"Hello, {interaction['user']['displayName']}."}},
+)
 ```
 
 </CodeGroup>
@@ -104,30 +102,34 @@ If your handler takes more than a few seconds, send callback type `2` first. Fra
 
 <CodeGroup>
 
-```javascript
-const { messageId } = await api("POST", `/interactions/${interaction.id}/callback`, {
-  type: 2,
-  data: { flags: 128 },
-});
+```typescript
+const { messageId } = await api
+  .post(`interactions/${interaction.id}/callback`, {
+    json: { type: 2, data: { flags: 128 } },
+  })
+  .json<{ messageId: string }>();
 
 const summary = await buildSummary();
 
-await api("PATCH", `/channels/${interaction.channelId}/messages/${messageId}`, {
-  content: summary,
+await api.patch(`channels/${interaction.channelId}/messages/${messageId}`, {
+  json: { content: summary },
 });
 ```
 
 ```python
-ack = await api("POST", f"/interactions/{interaction['id']}/callback", {
-    "type": 2,
-    "data": {"flags": 128},
-})
+ack = (
+    await api.post(
+        f"/interactions/{interaction['id']}/callback",
+        json={"type": 2, "data": {"flags": 128}},
+    )
+).json()
 
 summary = await build_summary()
 
-await api("PATCH", f"/channels/{interaction['channelId']}/messages/{ack['messageId']}", {
-    "content": summary,
-})
+await api.patch(
+    f"/channels/{interaction['channelId']}/messages/{ack['messageId']}",
+    json={"content": summary},
+)
 ```
 
 </CodeGroup>
@@ -144,38 +146,43 @@ On `MessageComponent` (`3`) or `FormSubmit` (`7`), send callback type `3` to edi
 
 <CodeGroup>
 
-```javascript
-await api("POST", `/interactions/${interaction.id}/callback`, {
-  type: 3,
-  data: {
-    content: "Deployment approved.",
-    components: [
-      {
-        type: 1,
-        components: [
-          { type: 2, style: 1, label: "Approved", customId: "deploy_approved", disabled: true },
-        ],
-      },
-    ],
+```typescript
+await api.post(`interactions/${interaction.id}/callback`, {
+  json: {
+    type: 3,
+    data: {
+      content: "Deployment approved.",
+      components: [
+        {
+          type: 1,
+          components: [
+            { type: 2, style: 1, label: "Approved", customId: "deploy_approved", disabled: true },
+          ],
+        },
+      ],
+    },
   },
 });
 ```
 
 ```python
-await api("POST", f"/interactions/{interaction['id']}/callback", {
-    "type": 3,
-    "data": {
-        "content": "Deployment approved.",
-        "components": [
-            {
-                "type": 1,
-                "components": [
-                    {"type": 2, "style": 1, "label": "Approved", "customId": "deploy_approved", "disabled": True},
-                ],
-            }
-        ],
+await api.post(
+    f"/interactions/{interaction['id']}/callback",
+    json={
+        "type": 3,
+        "data": {
+            "content": "Deployment approved.",
+            "components": [
+                {
+                    "type": 1,
+                    "components": [
+                        {"type": 2, "style": 1, "label": "Approved", "customId": "deploy_approved", "disabled": True},
+                    ],
+                }
+            ],
+        },
     },
-})
+)
 ```
 
 </CodeGroup>
@@ -194,11 +201,11 @@ There are no separate follow-up endpoints. Use standard [message routes](/docs/m
 
 ## Errors
 
-| Code | Status | Name | Cause |
-| --- | --- | --- | --- |
-| `10006` | 400 | `InvalidBody` | Schema error, invalid flags, `data` supplied on type `4`, or invalid modal tree. |
-| `80001` | 403 | `CannotSendMessages` | Bot lacks **View Channels** or **Send Messages** in the channel (types `1` and `2`). |
-| `90002` | 404 | `UnknownInteraction` | Interaction does not exist, belongs to another bot, or passed its deadline. |
-| `90003` | 400 | `InteractionAlreadyAcknowledged` | Interaction already has a callback. |
-| `90007` | 400 | `InvalidComponents` | Component tree violates limits, placement rules, or references an unknown attachment. |
-| `90009` | 400 | `InvalidCallbackType` | Callback type is not allowed for this interaction type. |
+| Code | Status | Cause |
+| --- | --- | --- |
+| `10006` | 400 | Schema error, invalid flags, `data` supplied on type `4`, or invalid modal tree. |
+| `80001` | 403 | Bot lacks **View Channels** or **Send Messages** in the channel (types `1` and `2`). |
+| `90002` | 404 | Interaction does not exist, belongs to another bot, or passed its deadline. |
+| `90003` | 400 | Interaction already has a callback. |
+| `90007` | 400 | Component tree violates limits, placement rules, or references an unknown attachment. |
+| `90009` | 400 | Callback type is not allowed for this interaction type. |
