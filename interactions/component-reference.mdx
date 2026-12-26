@@ -143,8 +143,8 @@ Type `3`.
   <Field name="customId" type="string" required constraint="1-100 characters">Your ID for this input. Sent back in the interaction.</Field>
   <Field name="options" type="object[]" required>1-25 options. See [Option](#option).</Field>
   <Field name="placeholder" type="string" optional constraint="up to 150 characters">Placeholder text.</Field>
-  <Field name="minValues" type="integer" optional>`0`-`25` (default `1`). Cannot be higher than `maxValues`.</Field>
-  <Field name="maxValues" type="integer" optional>`1`-`25` (default `1`).</Field>
+  <Field name="minValues" type="integer" optional>Fewest options the user can pick, from 0 to 25. Default 1. Cannot be higher than `maxValues`.</Field>
+  <Field name="maxValues" type="integer" optional>Most options the user can pick, from 1 to 25. Default 1.</Field>
   <Field name="disabled" type="boolean" optional>Disables changes when `true`.</Field>
   <Field name="required" type="boolean" optional>Required inside a modal or form.</Field>
   <Field name="searchable" type="boolean" optional>Adds an inline search box when `true`.</Field>
@@ -157,8 +157,8 @@ Type `3`.
 <Fields>
   <Field name="customId" type="string" required constraint="1-100 characters">Your ID for this input. Sent back in the interaction.</Field>
   <Field name="placeholder" type="string" optional constraint="up to 150 characters">Placeholder text.</Field>
-  <Field name="minValues" type="integer" optional>`0`-`25` (default `1`). Cannot be higher than `maxValues`.</Field>
-  <Field name="maxValues" type="integer" optional>`1`-`25` (default `1`).</Field>
+  <Field name="minValues" type="integer" optional>Fewest options the user can pick, from 0 to 25. Default 1. Cannot be higher than `maxValues`.</Field>
+  <Field name="maxValues" type="integer" optional>Most options the user can pick, from 1 to 25. Default 1.</Field>
   <Field name="defaultValues" type="snowflake[]" optional>Up to 25 preselected IDs.</Field>
   <Field name="disabled" type="boolean" optional>Disables changes when `true`.</Field>
   <Field name="required" type="boolean" optional>Required inside a modal or form.</Field>
@@ -551,8 +551,8 @@ Type `19`. Modal-only. Submitted attachment IDs arrive in `values`, and file met
 
 <Fields>
   <Field name="customId" type="string" required constraint="1-100 characters">Your ID for this input. Sent back in the interaction.</Field>
-  <Field name="minValues" type="integer" optional>`0`-`10`. Cannot be higher than `maxValues`.</Field>
-  <Field name="maxValues" type="integer" optional>`1`-`10` (default `1`).</Field>
+  <Field name="minValues" type="integer" optional>Fewest files the user can upload, from 0 to 10. Cannot be higher than `maxValues`.</Field>
+  <Field name="maxValues" type="integer" optional>Most files the user can upload, from 1 to 10. Default 1.</Field>
   <Field name="accept" type="string[]" optional>1-10 MIME patterns (1-128 characters each): exact MIME types like `"application/pdf"` or wildcards like `"image/*"`. File extensions like `".png"` do not match.</Field>
   <Field name="required" type="boolean" optional>Marks at least one file required.</Field>
 </Fields>
