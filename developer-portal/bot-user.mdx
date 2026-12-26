@@ -1,55 +1,70 @@
 ---
 title: Bot user
-description: Add a bot user to an application, set its profile, and reset its token.
+description: Add a bot identity, configure its profile, manage its token, and understand bot lifecycle.
+keywords: [bot, user, avatar, bio, token, reset, remove bot]
 order: 11
 ---
 
-A bot user is a user account that your application controls. The bot user joins servers, sends messages, and receives events.
+A **bot user** is an automated Fractura user account bound to your integration. It joins servers via install links, maintains a WebSocket gateway connection, and acts via the HTTP API.
 
-## Add a bot user
+## Add a bot identity
 
-1. Open the application in the [developer portal](https://frta.dev).
-2. Open **Bot**.
-3. Select **Add bot**.
+1. Open your integration in the [developer portal](https://frta.dev).
+2. Open the **Bot** tab and select **Add bot** (or turn on the `bot` scope on the **Scopes** tab).
 
-The bot username is the name of the application. If the name has more than 20 characters, shorten it on **General information** first.
+Adding a bot enables the `bot` scope and provisions a user account with:
 
-The user id of the bot is the same as the application id. The discriminator of a bot is always `0`.
+- **User ID** equal to your **Application ID**.
+- **Display name** initialized from the integration's name (if the integration name exceeds 20 characters, shorten it first).
+- **User flag** `8` (`Bot`).
 
-## Profile
+## Bot profile
 
-| Field | Rule |
-| --- | --- |
-| Avatar | Select **Change avatar**. PNG, JPEG, WebP, or GIF. |
-| **Username** | 1 to 20 characters. |
-| **Bio** | At most 190 characters. Read [Markdown](/docs/markdown#bot-bio) for the format. |
+Edit the bot's profile on the **Bot** tab and select **Save Changes**:
 
-Select **Save Changes** to save the profile.
+<Fields title="Bot profile fields">
+  <Field name="Avatar" type="image" optional constraint="PNG, JPEG, WebP, or GIF · ≤10 MiB">
+    Uploaded via **Change avatar**.
+  </Field>
+  <Field name="Username" type="string" required constraint="1–20 characters">
+    The bot's display name (`displayName` in API responses). Independent from the integration's name once created.
+  </Field>
+  <Field name="Bio" type="string" optional constraint="≤190 characters">
+    Shown on the bot's profile. Supports the subset of [Markdown allowed in bios](/docs/markdown#bot-bio).
+  </Field>
+</Fields>
+
+<Note>
+
+A bot cannot edit its own display name, avatar, or bio through the HTTP API. Update them from the **Bot** tab in the developer portal.
+
+</Note>
 
 ## Bot token
 
-The bot token lets your code act as the bot. **Add bot** does not make a token. To get a token:
+Creating a bot identity does not display a token automatically. To generate or rotate a token:
 
-1. Open **Bot**.
-2. Select **Reset token** in the "Bot token" section.
-3. Confirm the reset.
-4. If your account has multi-factor authentication, complete the check.
-5. Copy the token. The portal shows it only one time.
+1. Open the **Bot** tab.
+2. In the **Bot token** card, select **Reset token** and confirm.
+3. Complete the multi-factor authentication prompt if MFA is enabled on your account.
+4. Copy the token immediately — the portal displays it **only once**.
 
-A reset makes a new token and deletes all previous tokens of the bot. Code that uses an old token stops working immediately.
+Bot tokens do not expire on a schedule. Resetting the token immediately invalidates the previous token for HTTP requests and any future gateway `Identify` or resume attempts.
 
-<Caution>
+<Danger title="Never expose your bot token">
 
-Keep the token secret. A person with the token has full control of the bot.
+- Never hardcode a token in source files, browser bundles, or mobile apps.
+- Never commit a token to Git.
+- If a token is leaked, reset it immediately.
 
-- Do not put the token in your source code. Use an environment variable or a secret manager.
-- Do not commit the token to Git.
-- If somebody else gets the token, reset it immediately.
+</Danger>
+
+## Remove the bot identity
+
+You can remove the bot identity without deleting your entire integration by turning off the `bot` scope on the **Scopes** tab and saving.
+
+<Caution title="Turning off the bot scope is destructive">
+
+Removing the `bot` scope also turns off every scope that requires `bot`, deletes the bot user, revokes its bot token, and removes its server installs. If you turn `bot` back on later, Fractura revives the bot with the same user ID (your Application ID), but you must reset the token and reinstall it in servers.
 
 </Caution>
-
-The token does not expire. Read [Authentication](/docs/authentication) to use it.
-
-## Remove the bot user
-
-There is no button to remove only the bot user. To remove the bot, delete the application. Read [Applications](/docs/applications#delete-an-application).

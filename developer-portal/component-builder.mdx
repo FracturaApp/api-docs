@@ -1,64 +1,43 @@
 ---
 title: Component builder
-description: Design messages and modals, check them, and copy the JSON.
+description: Visually design bot messages and modals, validate them against the live schema, and export clean JSON.
+keywords: [component builder, visual editor, preview, json, validate, modal builder]
 order: 15
 ---
 
-The [component builder](/component-builder) is a visual editor for [message components](/docs/components) and [modals](/docs/modals). You do not need to sign in to use it.
+The [Component builder](/component-builder) is a visual editor for [message components](/docs/components) and [modals](/docs/modals). No sign-in is required, and your draft is stored locally in your browser.
 
-## Layout
+## Workspace areas
 
-| Area | Use |
+| Area | Purpose |
 | --- | --- |
-| Tabs | **Message** edits a message. Each other tab edits one modal page. Select **+** to add a modal page. |
-| **Structure** | The tree of components. Use **Add component** to add a component. Drag a row to move it. |
-| Editor | **Preview** shows the result. **JSON** shows the payload. |
-| **Inspector** | The fields of the selected component. |
+| **Tabs** | **Message** edits a message component tree. Each additional tab edits one modal page. Select **+** to add a modal page (and **Delete page** in modal settings to remove one). |
+| **Structure** | Interactive tree of every component. Select **Add component** to insert valid children, or drag rows to reorder. Components with validation errors are highlighted. |
+| **Editor** | Toggle between **Preview** (rendered with the real Fractura component engine) and **JSON** (live payload with **Edit JSON** and **Copy JSON**). |
+| **Inspector** | Properties for the selected component, or **Modal settings** (title, custom ID, size, and **Add/Remove steps**) when nothing is selected on a modal tab. |
 
-On a small screen, a switch at the top shows one area at a time.
+The header displays live counters for **Components** (limit `40`) and **Bytes** (limit `30,720`). A chip turns red when you exceed the budget.
 
-The counters at the top show the number of components (limit 40) and the size of the JSON (limit 30720 bytes). A counter is red when you are over the limit.
+<Note>
 
-## Build a message
+The builder's byte counter measures the full exported object (`{ "components": [...] }` or the full modal object), whereas the API enforces the 30,720-byte limit on the `components` array itself — so the builder counter reads slightly conservative.
 
-1. Open the **Message** tab.
-2. Select **Add component**. The menu shows only the components that are allowed at that place.
-3. Select the component in **Structure**. Set its fields in **Inspector**.
-4. Look at the result in **Preview**.
-5. Select **Copy JSON**.
+</Note>
 
-The JSON for a message has this format:
+## Exporting & importing JSON
 
-```json
-{ "components": [] }
-```
+- **Message export** produces `{ "components": [...] }` (with internal builder `id` values stripped). Pass the `components` array to [Create a message](/docs/messages#create-a-message), [Edit a message](/docs/messages#edit-a-message), [Respond to interactions](/docs/responding), or a [webhook](/docs/webhooks#post-a-message).
+- **Modal export** produces `{ "customId", "title", "size", "steps?", "components" }`. Pass it as `data` in a [callback of type `6`](/docs/modals#open-a-modal).
+- **Import JSON:** switch to the **JSON** tab, select **Edit JSON**, paste a components array, `{ "components": [...] }`, or a modal object, and select **Apply**. Invalid payloads display exact path errors without overwriting your draft.
 
-Put the `components` array in a [message](/docs/messages#create-a-message) or in an [interaction callback](/docs/responding).
+## Validation & advanced fields
 
-## Build a modal
+The builder validates your tree against the exact same schemas used by the Fractura API (except runtime checks like attachment ownership and server emoji access).
 
-1. Select **+** to add a modal page, or open a modal tab.
-2. Make sure that no component is selected. **Inspector** then shows **Modal settings**.
-3. Set **Title**, **Custom ID**, and **Size**. To show steps, select **Add step indicator**.
-4. Add inputs. The builder puts each input in a label for you.
-5. Select **Copy JSON**.
+A few advanced API fields do not have dedicated Inspector controls yet — you can set and preserve all of them through **Edit JSON**:
 
-The JSON for a modal contains `customId`, `title`, `size`, `steps`, and `components`. Use it as the `data` of a [modal callback](/docs/modals#open-a-modal).
-
-In **Preview**, you can fill in the modal and select **Submit**. The preview then shows the fields that your bot would receive.
-
-## Import JSON
-
-1. Open the tab that you want to replace.
-2. Open **JSON**.
-3. Select **Edit JSON**.
-4. Paste a components array, an object with `components`, or the data of a modal.
-5. Select **Apply**.
-
-If the JSON is not valid, the builder shows the errors and does not change the tab.
-
-## Validation
-
-The builder uses the same rules as the API. If the tree is not valid, the builder shows each problem and marks the components with errors in **Structure**.
-
-Your work stays in your browser. Select **Reset** to start again.
+- Conditional visibility (`visibleWhen` on `Label`)
+- Preselected `defaultValues` and `allowedUsers` / `allowedRoles` / `allowedChannels` on entity selects
+- `userId` on `Author`
+- `MediaGallery` nested inside a `Collapsible`
+- Default `value` / `values` on `NumberInput`, `Slider`, `Rating`, `StringListInput`, and `TimePicker` (plus `minTime`, `maxTime`, `minuteStep`, `minLength`, `maxLength`)
