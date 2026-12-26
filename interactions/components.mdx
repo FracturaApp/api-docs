@@ -1,101 +1,126 @@
 ---
 title: Message components
 sidebarTitle: Components
-description: Add buttons, selects, forms, and layout to bot messages.
+description: Build rich interactive messages with buttons, selects, layout containers, progress bars, and inline forms.
+keywords: [components, buttons, select, container, section, fields grid, progress, form, interactive, preview]
 order: 23
 ---
 
-A component is a JSON object that adds layout or controls to a message. Put components in the `components` array of a message or a callback. Only bots can send components.
+**Message components** let bots (and webhooks) build structured, interactive UIs inside chat messages — from simple action buttons to multi-column status cards and inline forms. Pass them in the `components` array of a message, interaction callback, or webhook execution.
 
-To receive clicks and selections, the application must have the **Message actions** capability. Read [Capabilities](/docs/capabilities).
+- **Bots** can send any message component, including interactive buttons, selects, overflow menus, and forms.
+- **Webhooks** can also send components. Webhooks created by a bot can include interactive components; webhooks created by a regular user are limited to non-interactive layout components.
+- Receiving component clicks and form submissions requires only an active server install — no extra scope is needed.
 
-<Note>
+<Tip>
 
-Use the [component builder](/component-builder) to design a message and copy its JSON.
+Try the interactive previews below (click buttons, switch to the **JSON** tab, or test forms), or open the full [Component builder](/component-builder) to design your own trees visually.
 
-</Note>
+</Tip>
 
-## Limits
+## Tree limits
 
 | Limit | Value |
 | --- | --- |
-| Components in one message | 40. Fractura counts each nested component. |
-| Nesting depth | 5 |
-| JSON size of the `components` array | 30720 bytes |
-| `customId` | 1 to 100 characters. Each `customId` in a message must be unique. |
-| Controls in one action row | 10 |
-| `label` | 1 to 80 characters |
+| Total components in one message | **40** (every nested component counts) |
+| Maximum nesting depth | **5** |
+| Serialized JSON size of `components` | **30,720 bytes** |
+| `customId` length | **1–100 characters**, unique across the entire message |
+| Controls in one `ActionRow` | **1–10** |
+| Button / option / field `label` | **1–80 characters** |
+
+<Note>
+
+Every component accepts an optional integer `id` (`≥0`, unique within the tree). If you omit `id`, Fractura assigns one automatically. Unknown fields on components are silently stripped.
+
+</Note>
 
 ## Buttons
 
-Put buttons in an action row (type `1`). A button (type `2`) has one of two styles:
+Place buttons (`type: 2`) inside an `ActionRow` (`type: 1`) or as a `Section` accessory. Buttons have two styles:
 
-| Style | Name | Required fields | Result of a click |
+| Style | Name | Required fields | Behavior |
 | --- | --- | --- | --- |
-| `1` | Standard | `label`, `customId` | Fractura sends a MessageComponent interaction. |
-| `2` | Link | `label`, `url` | The client opens the URL. Fractura does not send an interaction. |
+| `1` | `Standard` | `label`, `customId` | Sends a `MessageComponent` interaction (type `3`). Supports optional RGB `color`. |
+| `2` | `Link` | `label`, `url` | Opens an `http://` or `https://` URL directly in the client. Sends no interaction. |
 
-A Standard button can also have `color`, a background color as an RGB integer. Each button can have `emoji`, `disabled`, and `tooltip` (at most 150 characters).
+Both styles support optional `emoji`, `disabled`, and `tooltip` (≤150 characters).
 
-```json
-{
-  "content": "Delete this file?",
-  "components": [
+<ComponentPreview
+  caption="Buttons in an action row — try clicking them"
+  content="Delete **release-v2.4.tar.gz** from production storage?"
+  components={[
     {
-      "type": 1,
-      "components": [
-        { "type": 2, "style": 1, "label": "Delete", "customId": "delete:4821", "color": 15548997 },
-        { "type": 2, "style": 1, "label": "Cancel", "customId": "cancel:4821" },
-        { "type": 2, "style": 2, "label": "Help", "url": "https://frta.dev/docs/components" }
-      ]
-    }
-  ]
-}
-```
+      type: 1,
+      components: [
+        { type: 2, style: 1, label: "Delete file", customId: "delete:4821", color: 15548997 },
+        { type: 2, style: 1, label: "Cancel", customId: "cancel:4821" },
+        { type: 2, style: 2, label: "Docs", url: "https://frta.dev/docs/components" },
+      ],
+    },
+  ]}
+/>
 
-## Selects
+## Select menus
 
-A select lets a person choose one or more values. Put each select in its own action row.
+Select menus let users pick one or more values from static options or live server entities. Place each select inside an `ActionRow`:
 
-| Type | Name | Values |
+| Type | Name | Values delivered in `componentData.values` |
 | --- | --- | --- |
-| `3` | StringSelect | The `value` of each selected option. |
-| `5` | UserSelect | User ids. |
-| `6` | RoleSelect | Role ids. |
-| `8` | ChannelSelect | Channel ids. |
+| `3` | `StringSelect` | `value` strings from your `options` (1–25 options) |
+| `5` | `UserSelect` | User IDs (filterable by `kind` or `allowedUsers`) |
+| `6` | `RoleSelect` | Role IDs (filterable by `allowedRoles`) |
+| `7` | `MentionableSelect` | User and role IDs (filterable by `allowedUsers` and `allowedRoles`) |
+| `8` | `ChannelSelect` | Channel IDs (filterable by `channelTypes` or `allowedChannels`) |
 
-A StringSelect needs `options`: 1 to 25 objects with `label` and `value`. Fractura fills the choices for the other select types.
+<Caution title="Setting minValues above 1">
 
-`minValues` and `maxValues` set how many values the person can select. The default for both is `1`. The maximum is `25`.
+Both `minValues` and `maxValues` default to `1`. If you set `minValues: 2` without also setting `maxValues` to at least `2`, validation rejects the component because `minValues > maxValues`.
 
-```json
-{
-  "type": 1,
-  "components": [
+</Caution>
+
+<ComponentPreview
+  caption="String select & user select"
+  content="Choose a target deployment region and reviewer:"
+  components={[
     {
-      "type": 3,
-      "customId": "region",
-      "placeholder": "Select a region",
-      "options": [
-        { "label": "Europe", "value": "eu" },
-        { "label": "North America", "value": "na", "description": "US and Canada" },
-        { "label": "Asia", "value": "asia" }
-      ]
-    }
-  ]
-}
-```
+      type: 1,
+      components: [
+        {
+          type: 3,
+          customId: "deploy_region",
+          placeholder: "Select a region",
+          searchable: true,
+          options: [
+            { label: "Europe West", value: "eu-west", description: "Frankfurt & Dublin" },
+            { label: "US East", value: "us-east", description: "Virginia" },
+            { label: "Asia Pacific", value: "ap-east", description: "Tokyo & Singapore" },
+          ],
+        },
+      ],
+    },
+    {
+      type: 1,
+      components: [
+        {
+          type: 5,
+          customId: "deploy_reviewer",
+          placeholder: "Pick a reviewer",
+          kind: 2,
+        },
+      ],
+    },
+  ]}
+/>
 
-The selected values are in `componentData.values`.
+## Handling component interactions
 
-## Handle a click
+Clicks and selections fire a `MessageComponent` interaction (`type: 3`). Inspect `interaction.componentData.customId` (and `values` for selects or overflow menus), then answer with a callback:
 
-A click or a selection sends a MessageComponent interaction (type `3`). Read `componentData.customId` to find the component. Then send a callback:
-
-- Type `3` edits the message that contains the component.
-- Type `1` sends a new message.
-- Type `4` accepts the click without a change.
-- Type `6` opens a modal.
+- **Type `3`** (`UpdateMessage`) — edits the message in place (use `components: []` to strip components).
+- **Type `1`** (`Message`) — sends a new message (add `flags: 128` for ephemeral).
+- **Type `4`** (`DeferredUpdate`) — silently acknowledges without changing the message yet.
+- **Type `6`** (`Modal`) — opens a [modal dialog](/docs/modals).
 
 <CodeGroup>
 
@@ -105,10 +130,16 @@ async function handleComponent(interaction) {
 
   if (action === "delete") {
     await deleteFile(fileId);
-
     await api("POST", `/interactions/${interaction.id}/callback`, {
       type: 3,
       data: { content: "File deleted.", components: [] },
+    });
+  }
+
+  if (action === "cancel") {
+    await api("POST", `/interactions/${interaction.id}/callback`, {
+      type: 3,
+      data: { content: "Deletion cancelled.", components: [] },
     });
   }
 }
@@ -120,96 +151,118 @@ async def handle_component(interaction):
 
     if action == "delete":
         await delete_file(file_id)
-
         await api("POST", f"/interactions/{interaction['id']}/callback", {
             "type": 3,
             "data": {"content": "File deleted.", "components": []},
+        })
+
+    if action == "cancel":
+        await api("POST", f"/interactions/{interaction['id']}/callback", {
+            "type": 3,
+            "data": {"content": "Deletion cancelled.", "components": []},
         })
 ```
 
 </CodeGroup>
 
-## Layout
+## Layout & display components
 
-These components arrange content in a message. They do not send interactions.
+Compose rich cards using layout components inside a `Container` (`type: 17`) or directly at the top level of a message:
 
-| Type | Name | Use |
+| Type | Name | Purpose |
 | --- | --- | --- |
-| `10` | TextDisplay | Markdown text. `content` has at most 4000 characters. |
-| `9` | Section | 1 to 3 text displays with an optional button, file, or overflow menu at the side. |
-| `14` | Separator | A space between components. Set `divider` to show a line. |
-| `17` | Container | A box that groups components. `accentColor` sets the color of its edge. |
-| `28` | FieldsGrid | Name and value pairs in 1 or 2 columns. |
-| `30` | Collapsible | Content that the person can open and close. |
-| `12` | MediaGallery | 1 to 10 images or videos from URLs. |
-| `13` | File | A file that the bot uploaded. |
-| `29` | Progress | A progress bar from 0 to 100. |
-| `40` | Author | A name with an optional link and image. |
+| `10` | `TextDisplay` | Formatted [Markdown](/docs/markdown) block (1–4,000 characters). |
+| `9` | `Section` | 1–3 `TextDisplay` blocks paired with a side accessory (`Button`, `Thumbnail`, `File`, or `Overflow`). |
+| `11` | `Thumbnail` | Compact side image (`url`, `description?`, `spoiler?`) inside a `Section` accessory. |
+| `14` | `Separator` | Vertical spacing (`1` small, `2` large) with optional visible `divider`. |
+| `17` | `Container` | Grouped card with an optional RGB `accentColor`. Cannot nest another `Container`. |
+| `28` | `FieldsGrid` | 1–10 name/value Markdown pairs arranged in 1 or 2 columns. |
+| `29` | `Progress` | Visual progress bar (`0`–`100`) with optional `label`, `color`, and `showValue`. |
+| `30` | `Collapsible` | Expandable section with a toggle `label` and `defaultOpen`. |
+| `31` | `Overflow` | Compact menu button (inside a `Section` accessory) supporting nested submenus up to 5 levels deep. |
+| `12` | `MediaGallery` | 1–10 external images or videos from URLs. |
+| `13` | `File` | Uploaded channel [attachment](/docs/attachments) card or inline media. |
+| `39` | `FileGallery` | Grid of 1–10 `File` components. |
+| `40` | `Author` | Compact header with `name`, optional `url`, `imageUrl`, or live `userId`. |
 
-Message text does not show Markdown tables. Use a fields grid for data in columns.
-
-This example shows a status card:
-
-```json
-{
-  "components": [
+<ComponentPreview
+  caption="Rich deployment card with Container, Author, FieldsGrid, Progress, and Collapsible"
+  components={[
     {
-      "type": 17,
-      "accentColor": 6143310,
-      "components": [
-        { "type": 10, "content": "## Deploy finished\nVersion `2.4.1` is live." },
-        { "type": 14, "divider": true },
+      type: 17,
+      accentColor: 6143310,
+      components: [
+        { type: 40, name: "Deploy Pipeline", url: "https://frta.dev" },
+        { type: 10, content: "## Production deploy succeeded\nVersion `2.4.1` is live across all regions." },
+        { type: 14, divider: true, spacing: 1 },
         {
-          "type": 28,
-          "columns": 2,
-          "fields": [
-            { "name": "Duration", "value": "3 min 12 s" },
-            { "name": "Region", "value": "eu-west" }
-          ]
+          type: 28,
+          columns: 2,
+          fields: [
+            { name: "Duration", value: "3m 12s" },
+            { name: "Region", value: "`eu-west-1`" },
+            { name: "Commit", value: "`8a3c91f`" },
+            { name: "Triggered by", value: "Ada" },
+          ],
         },
-        { "type": 29, "value": 100, "label": "Rollout" }
-      ]
-    }
-  ]
-}
-```
-
-## Forms
-
-A form (type `25`) puts inputs in the message. A person fills in the inputs and clicks the submit button. Fractura then sends one FormSubmit interaction (type `7`) with all values in `formData.fields`.
-
-A form must contain:
-
-- At least one label (type `18`) with an input.
-- Exactly one button with `"submit": true`, in an action row.
-
-```json
-{
-  "type": 25,
-  "customId": "feedback",
-  "components": [
-    {
-      "type": 18,
-      "label": "Your feedback",
-      "component": { "type": 4, "customId": "text", "style": 2, "maxLength": 1000 }
+        { type: 29, value: 100, label: "Rollout traffic", showValue: true },
+        {
+          type: 30,
+          label: "Release notes",
+          defaultOpen: false,
+          components: [
+            { type: 10, content: "- Faster message search indexing\n- Fixed webhook retry backoff" },
+          ],
+        },
+      ],
     },
+  ]}
+/>
+
+## Inline forms
+
+A `Form` (`type: 25`) embeds inputs directly inside a message so users can fill them out without opening a modal. When the user clicks the submit button, Fractura sends a single `FormSubmit` interaction (`type: 7`) with every visible input's value in `interaction.formData.fields`.
+
+A valid `Form` must contain:
+
+- At least **2** children (`Label`, `FieldGroup`, `TextDisplay`, `Separator`, or `ActionRow` with buttons).
+- At least **1** `Label` or `FieldGroup` containing an input.
+- Exactly **1** `Standard` button with `"submit": true` inside an `ActionRow`.
+
+<ComponentPreview
+  caption="Interactive inline form — fill it out and click Send feedback"
+  components={[
     {
-      "type": 18,
-      "label": "Rating",
-      "component": { "type": 34, "customId": "rating", "scale": 5 }
+      type: 25,
+      customId: "quick_feedback",
+      components: [
+        { type: 10, content: "### How was today's support session?" },
+        {
+          type: 18,
+          label: "Rating",
+          component: { type: 34, customId: "rating", scale: 5, required: true },
+        },
+        {
+          type: 18,
+          label: "Comments",
+          description: "Optional note for the team.",
+          component: { type: 4, customId: "comments", style: 2, placeholder: "Tell us what went well...", maxLength: 1000 },
+        },
+        {
+          type: 1,
+          components: [
+            { type: 2, style: 1, label: "Send feedback", customId: "feedback_submit", submit: true },
+          ],
+        },
+      ],
     },
-    {
-      "type": 1,
-      "components": [
-        { "type": 2, "style": 1, "label": "Send", "customId": "feedback_send", "submit": true }
-      ]
-    }
-  ]
-}
-```
+  ]}
+/>
 
-A form cannot contain a radio group or a file upload. Use a [modal](/docs/modals) for these inputs.
+<Note>
 
-A button in a form without `submit` sends a normal MessageComponent interaction.
+`RadioGroup` (`21`) and `FileUpload` (`19`) are **modal-only** and cannot be placed inside an inline `Form`. Any button inside a form without `submit: true` fires a standard `MessageComponent` (`3`) interaction instead of submitting the form.
 
-Read [Component reference](/docs/component-reference) for all fields of each component.
+</Note>
+
+Read the complete [Component reference](/docs/component-reference) for every field, default value, and placement rule.

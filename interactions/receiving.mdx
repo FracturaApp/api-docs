@@ -1,24 +1,86 @@
 ---
 title: Receive interactions
-description: Read the InteractionCreate event that Fractura sends when a person uses your bot.
+description: Handle InteractionCreate events from slash commands, components, forms, modals, and autocomplete.
+keywords: [interactions, InteractionCreate, commandData, componentData, modalData, formData, deadline]
 order: 21
 ---
 
-An interaction starts when a person uses your bot. For example, the person runs a slash command, clicks a button, or submits a modal.
+An **interaction** is created whenever a user runs a slash command, clicks a button, picks from a select menu, submits an inline form, types into an autocomplete option, or submits/cancels a modal.
 
-Fractura sends each interaction to your bot as an `InteractionCreate` event on the [gateway](/docs/connecting). Your bot must keep a gateway connection open to receive them.
+Fractura delivers interactions exclusively over the WebSocket [gateway](/docs/connecting) as `InteractionCreate` events (`data: { interaction }`). There is no HTTP webhook endpoint for receiving interactions — your bot must maintain an active gateway connection.
 
-You must send a [callback](/docs/responding) within **8 seconds**. For an autocomplete interaction, you have **3 seconds**.
+<Caution title="Deadlines & sharding">
 
-<Caution>
-
-If the bot is offline, the interaction fails and the person sees an error.
+- Respond within **8 seconds** of `createdAt` (or **3 seconds** for autocomplete). If your bot is offline or misses the deadline, the user sees an error.
+- If your bot runs multiple shards, **only shard `0` receives `InteractionCreate` events** for all servers. Read [Sharding](/docs/connecting#sharding).
 
 </Caution>
 
-## The event
+## Interaction types
 
-The `data` of the event contains one field, `interaction`:
+| Type | Name | Triggered when | Required scope |
+| --- | --- | --- | --- |
+| `2` | `ApplicationCommand` | A user runs a slash command. | `commands` |
+| `3` | `MessageComponent` | A user clicks a button, overflow item, or select on a message. | Active install (no extra scope) |
+| `4` | `Autocomplete` | A user types into an autocomplete command option. | `commands` |
+| `5` | `ModalSubmit` | A user submits a modal dialog. | Active install |
+| `6` | `ModalCancel` | A user dismisses a modal dialog. **Do not send a callback.** | Active install |
+| `7` | `FormSubmit` | A user submits an inline [form](/docs/components#forms) inside a message. | Active install |
+| `8` | `ModalComponent` | A user clicks a standard button inside an open modal. | Active install |
+
+Interactions occur in server channels where the user has **View Channels** and **Send Messages** (evaluated on the parent channel for threads). On an [ephemeral message](/docs/responding#ephemeral-messages), only the recipient can interact with its components.
+
+## Interaction object
+
+<Fields title="Interaction fields">
+  <Field name="id" type="snowflake" required>
+    Unique interaction ID. Pass this in `POST /interactions/:interactionId/callback`.
+  </Field>
+  <Field name="type" type="integer" required>
+    Interaction type (`2`–`8`).
+  </Field>
+  <Field name="applicationId" type="snowflake" required>
+    Your Application ID.
+  </Field>
+  <Field name="serverId" type="snowflake" required>
+    Server where the interaction occurred.
+  </Field>
+  <Field name="channelId" type="snowflake" required>
+    Channel or thread where the interaction occurred.
+  </Field>
+  <Field name="user" type="User" required>
+    The user who triggered the interaction (`id`, `displayName`, `avatarHash`, `flags`, `privateFlags`).
+  </Field>
+  <Field name="message" type="Message" optional>
+    Present on types `3` (`MessageComponent`) and `7` (`FormSubmit`). The message containing the component.
+  </Field>
+  <Field name="commandData" type="CommandData" optional>
+    Present on types `2` (`ApplicationCommand`) and `4` (`Autocomplete`).
+  </Field>
+  <Field name="componentData" type="ComponentData" optional>
+    Present on types `3` (`MessageComponent`) and `8` (`ModalComponent`).
+  </Field>
+  <Field name="modalData" type="ModalData" optional>
+    Present on types `5` (`ModalSubmit`), `6` (`ModalCancel` with empty `fields`), and `8` (`ModalComponent` with current draft field values).
+  </Field>
+  <Field name="formData" type="FormData" optional>
+    Present on type `7` (`FormSubmit`).
+  </Field>
+  <Field name="attachments" type="Record<snowflake, Attachment>" optional>
+    Present on types `2` and `5` when the user attached files via an `Attachment` command option or a `FileUpload` modal input. Keyed by attachment ID.
+  </Field>
+  <Field name="createdAt" type="string" required>
+    ISO 8601 timestamp when the interaction was created.
+  </Field>
+</Fields>
+
+<Note>
+
+Interactions do **not** include a `member` object, precomputed user permissions, or resolved user/role/channel objects. Every entity option or select value is a raw snowflake ID — fetch details via the resource endpoints (such as [`GET /servers/:serverId/members/:userId`](/docs/members#get-a-member)) or your gateway cache.
+
+</Note>
+
+<Accordion title="Example InteractionCreate frame (slash command)" badge="JSON">
 
 ```json
 {
@@ -33,9 +95,7 @@ The `data` of the event contains one field, `interaction`:
       "channelId": "1270000000000000005",
       "user": {
         "id": "1260000000000000000",
-        "username": "ada",
         "displayName": "Ada",
-        "discriminator": "0",
         "avatarHash": null,
         "flags": "0",
         "privateFlags": "0"
@@ -51,85 +111,52 @@ The `data` of the event contains one field, `interaction`:
 }
 ```
 
-## Interaction object
+</Accordion>
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `id` | string | The interaction id. Use it in the callback path. |
-| `type` | integer | The [interaction type](#interaction-types). |
-| `applicationId` | string | Your application id. |
-| `serverId` | string | The server where the person used the bot. |
-| `channelId` | string | The channel where the person used the bot. |
-| `user` | object | The person who started the interaction. |
-| `message?` | object | The message that contains the component. Only for types `3` and `7`. |
-| `commandData?` | object | Only for types `2` and `4`. |
-| `componentData?` | object | Only for types `3` and `8`. |
-| `modalData?` | object | Only for types `5`, `6`, and `8`. |
-| `formData?` | object | Only for type `7`. |
-| `attachments?` | object | Files from Attachment options and File Upload fields. The keys are attachment ids. |
-| `createdAt` | string | The time of the interaction, in ISO 8601 format. |
+## Payload data objects
 
-The interaction does not contain a member object, the permissions of the person, or a token. To get the member, call [`GET /servers/:serverId/members/:userId`](/docs/members).
+### `commandData`
 
-## Interaction types
+<Fields title="commandData">
+  <Field name="commandId" type="snowflake" required>
+    ID of the invoked command.
+  </Field>
+  <Field name="name" type="string" required>
+    Command name.
+  </Field>
+  <Field name="options" type="CommandOptionValue[]" required>
+    Submitted options. Each entry has `type`, `name`, and one of `value` (scalar), `values` (variadic array), or `options` (nested subcommand/group). On `Autocomplete` (`4`), the active option has `focused: true`.
+  </Field>
+</Fields>
 
-| Value | Name | Starts when | Capability |
-| --- | --- | --- | --- |
-| `2` | ApplicationCommand | A person runs a slash command. | `slash_commands` |
-| `3` | MessageComponent | A person clicks a button or selects a value in a message. | `message_actions` |
-| `4` | Autocomplete | A person types in an autocomplete option. | `slash_commands` |
-| `5` | ModalSubmit | A person submits a modal. | None |
-| `6` | ModalCancel | A person closes a modal. | None |
-| `7` | FormSubmit | A person submits a form in a message. | `message_actions` |
-| `8` | ModalComponent | A person clicks a button in a modal. | None |
+### `componentData`
 
-Interactions occur only in server channels. The person must have the Send Messages permission in the channel.
+<Fields title="componentData">
+  <Field name="componentType" type="integer" required>
+    The [component type](/docs/component-reference) interacted with.
+  </Field>
+  <Field name="customId" type="string" required>
+    The `customId` you assigned to the button, select, or overflow menu.
+  </Field>
+  <Field name="values" type="string[]" optional constraint="≤25 items">
+    Selected values for select menus and overflow menus.
+  </Field>
+</Fields>
 
-Do not send a callback for a ModalCancel interaction.
+### `modalData` and `formData`
 
-## Data objects
+<Fields title="modalData / formData">
+  <Field name="customId" type="string" required>
+    The `customId` of the modal or inline form.
+  </Field>
+  <Field name="fields" type="SubmittedField[]" required>
+    Flat array of `{ type, customId, value? | values? }`. Inputs hidden by `visibleWhen` are omitted. Read [Submitted values](/docs/modals#submitted-values) for the exact value type of every input.
+  </Field>
+</Fields>
 
-### commandData
+## Routing interactions in your bot
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `commandId` | string | The command id. |
-| `name` | string | The command name. |
-| `options` | array | The options that the person entered. |
-
-Each option has these fields:
-
-| Field | Type | Description |
-| --- | --- | --- |
-| `type` | integer | The [option type](/docs/slash-commands#options). |
-| `name` | string | The option name. |
-| `value?` | string, number, or boolean | The value. Not for variadic options and subcommands. |
-| `values?` | array | The values of a variadic option. |
-| `options?` | array | The options of a subcommand or a subcommand group. |
-| `focused?` | boolean | `true` on the option that the person is typing in. Autocomplete only. |
-
-User, Channel, Role, Mentionable, and Attachment values are ids. For an Attachment option, read the file from `interaction.attachments[value]`.
-
-### componentData
-
-| Field | Type | Description |
-| --- | --- | --- |
-| `componentType` | integer | The [component type](/docs/component-reference) that the person used. |
-| `customId` | string | The `customId` of the component. |
-| `values?` | array | The selected values. Only for selects and overflow menus. |
-
-### modalData and formData
-
-| Field | Type | Description |
-| --- | --- | --- |
-| `customId` | string | The `customId` of the modal or form. |
-| `fields` | array | One object for each input. |
-
-Each field has `type`, `customId`, and `value` or `values`. Read [Modals](/docs/modals#submitted-values) for the value of each input type. Fractura does not send an input that is hidden by `visibleWhen`.
-
-## Handle the event
-
-This example sends each interaction to a function for its type.
+Dispatch interactions asynchronously so slow handlers never block your gateway heartbeat loop:
 
 <CodeGroup>
 
@@ -144,12 +171,17 @@ async function handleInteraction(interaction) {
       return handleAutocomplete(interaction);
     case 5:
       return handleModalSubmit(interaction);
+    case 7:
+      return handleFormSubmit(interaction);
+    case 8:
+      return handleModalComponent(interaction);
     default:
+      // Ignore ModalCancel (6) or unrecognized types.
       return;
   }
 }
 
-// In the gateway message listener:
+// Inside your gateway message listener:
 if (payload.event === "InteractionCreate") {
   handleInteraction(payload.data.interaction).catch(console.error);
 }
@@ -162,13 +194,15 @@ async def handle_interaction(interaction):
         3: handle_component,
         4: handle_autocomplete,
         5: handle_modal_submit,
+        7: handle_form_submit,
+        8: handle_modal_component,
     }
     handler = handlers.get(interaction["type"])
     if handler:
         await handler(interaction)
 
 
-# In the gateway loop:
+# Inside your gateway loop:
 if payload["event"] == "InteractionCreate":
     asyncio.create_task(handle_interaction(payload["data"]["interaction"]))
 ```

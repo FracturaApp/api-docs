@@ -1,420 +1,465 @@
 ---
 title: Component reference
-description: The fields and limits of each component type.
+description: Complete field schemas, enum values, defaults, and nesting rules for every Fractura component type.
+keywords: [component reference, types, ActionRow, Button, Select, MentionableSelect, Thumbnail, Overflow, TextInput, FileGallery, Author, Label, visibleWhen]
 order: 25
 ---
 
-Each component has a `type`. Each component can also have `id?`, a unique integer in the tree. Fractura sets `id` if you omit it.
-
-Read [Field notation](/docs/http#field-notation) for the meaning of `?` in the tables.
+Every component has a numeric `type` and an optional unique integer `id` (`≥0`, assigned automatically if omitted). Unknown keys on any component are silently stripped by the API.
 
 ## Component types
 
-| Type | Name | Message | Modal | Form |
+| Type | Name | Message | Modal | Inline Form |
 | --- | --- | --- | --- | --- |
-| `1` | [ActionRow](#actionrow) | Yes | Buttons only | Buttons only |
-| `2` | [Button](#button) | Yes | Yes | Yes |
-| `3` | [StringSelect](#stringselect) | Yes | Yes | Yes |
-| `4` | [TextInput](#textinput) | No | Yes | Yes |
-| `5` | [UserSelect](#userselect-roleselect-channelselect) | Yes | Yes | Yes |
-| `6` | [RoleSelect](#userselect-roleselect-channelselect) | Yes | Yes | Yes |
-| `8` | [ChannelSelect](#userselect-roleselect-channelselect) | Yes | Yes | Yes |
+| `1` | [ActionRow](#actionrow) | Controls | Buttons only | Buttons only |
+| `2` | [Button](#button) | Yes | Yes (no `submit`) | Yes |
+| `3` | [StringSelect](#stringselect) | Yes | In Label | In Label |
+| `4` | [TextInput](#textinput) | No | In Label | In Label |
+| `5` | [UserSelect](#userselect-roleselect-mentionableselect-channelselect) | Yes | In Label | In Label |
+| `6` | [RoleSelect](#userselect-roleselect-mentionableselect-channelselect) | Yes | In Label | In Label |
+| `7` | [MentionableSelect](#userselect-roleselect-mentionableselect-channelselect) | Yes | In Label | In Label |
+| `8` | [ChannelSelect](#userselect-roleselect-mentionableselect-channelselect) | Yes | In Label | In Label |
 | `9` | [Section](#section) | Yes | No | No |
 | `10` | [TextDisplay](#textdisplay) | Yes | Yes | Yes |
-| `12` | [MediaGallery](#mediagallery) | Yes | No | No |
+| `11` | [Thumbnail](#thumbnail) | Section accessory | No | No |
+| `12` | [MediaGallery](#mediagallery) | Yes | In Collapsible | No |
 | `13` | [File](#file) | Yes | Yes | No |
-| `14` | [Separator](#separator) | Yes | No | Yes |
+| `14` | [Separator](#separator) | Yes | In Collapsible | Yes |
 | `17` | [Container](#container) | Yes | No | No |
 | `18` | [Label](#label) | No | Yes | Yes |
-| `19` | [FileUpload](#fileupload) | No | Yes | No |
-| `21` | [RadioGroup](#radiogroup-and-checkboxgroup) | No | Yes | No |
-| `22` | [CheckboxGroup](#radiogroup-and-checkboxgroup) | No | Yes | Yes |
-| `23` | [Checkbox](#checkbox) | No | Yes | Yes |
-| `24` | [DatePicker](#datepicker) | No | Yes | Yes |
+| `19` | [FileUpload](#fileupload) | No | In Label | No |
+| `21` | [RadioGroup](#radiogroup-and-checkboxgroup) | No | In Label | No |
+| `22` | [CheckboxGroup](#radiogroup-and-checkboxgroup) | No | In Label | In Label |
+| `23` | [Checkbox](#checkbox) | No | In Label | In Label |
+| `24` | [DatePicker](#datepicker) | No | In Label | In Label |
 | `25` | [Form](#form) | Yes | No | No |
 | `28` | [FieldsGrid](#fieldsgrid) | Yes | Yes | No |
 | `29` | [Progress](#progress) | Yes | Yes | No |
 | `30` | [Collapsible](#collapsible) | Yes | Yes | No |
-| `31` | [Overflow](#overflow) | In a section | No | No |
-| `32` | [NumberInput](#numberinput) | No | Yes | Yes |
-| `33` | [Slider](#slider) | No | Yes | Yes |
-| `34` | [Rating](#rating) | No | Yes | Yes |
-| `35` | [TimePicker](#timepicker) | No | Yes | Yes |
+| `31` | [Overflow](#overflow) | Section accessory | No | No |
+| `32` | [NumberInput](#numberinput) | No | In Label | In Label |
+| `33` | [Slider](#slider) | No | In Label | In Label |
+| `34` | [Rating](#rating) | No | In Label | In Label |
+| `35` | [TimePicker](#timepicker) | No | In Label | In Label |
 | `36` | [FieldGroup](#fieldgroup) | No | Yes | Yes |
-| `37` | [StringListInput](#stringlistinput) | No | Yes | Yes |
-| `38` | [ColorPicker](#colorpicker) | No | Yes | Yes |
+| `37` | [StringListInput](#stringlistinput) | No | In Label | In Label |
+| `38` | [ColorPicker](#colorpicker) | No | In Label | In Label |
 | `39` | [FileGallery](#filegallery) | Yes | Yes | No |
 | `40` | [Author](#author) | Yes | No | No |
 
-In a modal or a form, put each input in a [Label](#label).
+<Accordion title="Parent-to-child placement matrix" badge="Validation rules">
+
+| Container / Parent | Allowed child component types |
+| --- | --- |
+| **Message root** | `1`, `9`, `10`, `12`, `13`, `14`, `17`, `25`, `28`, `29`, `30`, `39`, `40` |
+| **Modal root** (1–10 items) | `1`, `10`, `13`, `18`, `28`, `29`, `30`, `36`, `39` |
+| `Container` (`17`) | Same as Message root, minus `17` |
+| `ActionRow` (`1`) in Message | 1–10 of `2`, `3`, `5`, `6`, `7`, `8` |
+| `ActionRow` (`1`) in Modal / Form | 1–10 `Button` (`2`) |
+| `Section` (`9`) | `components`: 1–3 `TextDisplay` (`10`); `accessory`: `2`, `11`, `13`, or `31` |
+| `Collapsible` (`30`) | ≥1 of `10`, `12`, `13`, `14`, `28`, `39` (in both messages and modals) |
+| `FileGallery` (`39`) | 1–10 `File` (`13`) |
+| `Form` (`25`) | ≥2 of `1`, `10`, `14`, `18`, `36`; ≥1 `Label` or `FieldGroup`; exactly 1 submit button |
+| `FieldGroup` (`36`) | 1–9 `Label` (`18`) |
+| `Label` (`18`) in Modal | One of `3`–`8`, `19`, `21`–`24`, `32`–`35`, `37`, `38` |
+| `Label` (`18`) in Form | Same as Modal `Label`, minus `19` (`FileUpload`) and `21` (`RadioGroup`) |
+
+</Accordion>
 
 ## Shared objects
 
 ### Emoji
 
+Used by `Button`, `StringSelect` options, and `Overflow` options. To use a custom emoji, the bot must be a member of the emoji's server.
+
 | Field | Type | Description |
 | --- | --- | --- |
-| `id?` | ?string | The id of a custom emoji. |
-| `name` | string | The name of a custom emoji, or one Unicode emoji when there is no `id`. 1 to 64 characters. |
-| `animated?` | boolean | `true` for an animated custom emoji. |
+| `id?` | `?snowflake` | Custom emoji ID. Omit or set `null` for a Unicode emoji. |
+| `name` | `string` | Custom emoji name, or a single Unicode emoji when `id` is absent (1–64 chars). |
+| `animated?` | `boolean` | `true` for an animated custom emoji. |
 
 ### Option
 
-Used by StringSelect, RadioGroup, and CheckboxGroup.
+Used by `StringSelect`, `RadioGroup`, and `CheckboxGroup`.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `label` | string | 1 to 80 characters. |
-| `value` | string | 1 to 100 characters. Must be unique in the component. |
-| `description?` | string | At most 150 characters. |
-| `emoji?` | object | An [emoji](#emoji). StringSelect only. |
-| `default?` | boolean | `true` selects the option at the start. |
+| `label` | `string` | Display text (1–80 chars). |
+| `value` | `string` | Value returned on selection (1–100 chars). Must be unique within the component. |
+| `description?` | `string` | Secondary text (≤150 chars). |
+| `emoji?` | `Emoji` | `StringSelect` only. |
+| `default?` | `boolean` | Preselects this option. `RadioGroup` allows at most one default. |
 
 ## Controls
 
 ### ActionRow
 
-A row of 1 to 10 controls. In a message, a row holds buttons and selects. In a modal or a form, a row holds only buttons.
+Type `1`. Horizontal row of **1 to 10** controls. In a message, holds buttons and selects; in a modal or form, holds buttons only.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `components` | array | The controls in the row. |
+| `components` | `Component[]` | 1–10 child controls. |
 
 ### Button
 
+Type `2`.
+
 | Field | Type | Description |
 | --- | --- | --- |
-| `style` | integer | `1` Standard or `2` Link. |
-| `label` | string | 1 to 80 characters. |
-| `customId?` | string | Required for Standard. Not allowed for Link. |
-| `url?` | string | Required for Link. An `http` or `https` URL of at most 512 characters. |
-| `color?` | integer | A background color as an RGB integer. Standard only. |
-| `emoji?` | object | An [emoji](#emoji). |
-| `disabled?` | boolean | `true` shows the button but blocks clicks. |
-| `submit?` | boolean | `true` for the submit button of a [form](#form). |
-| `tooltip?` | string | At most 150 characters. |
+| `style` | `integer` | `1` Standard or `2` Link. |
+| `label` | `string` | Button text (1–80 chars). |
+| `customId?` | `string` | 1–100 chars. Required for Standard (`1`), forbidden for Link (`2`). |
+| `url?` | `string` | `http://` or `https://` URL (≤512 chars). Required for Link (`2`), forbidden for Standard (`1`). |
+| `color?` | `integer` | Background color as RGB integer (`0`–`16777215`). Standard only. |
+| `emoji?` | `Emoji` | Leading emoji. |
+| `disabled?` | `boolean` | Disables interaction when `true`. |
+| `submit?` | `boolean` | Marks the submit button of an inline [Form](#form). Rejected in modals. |
+| `tooltip?` | `string` | Hover tooltip (≤150 chars). |
 
 ### StringSelect
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `customId` | string | 1 to 100 characters. |
-| `options` | array | 1 to 25 [options](#option). |
-| `placeholder?` | string | At most 150 characters. |
-| `minValues?` | integer | 0 to 25. The default is 1. |
-| `maxValues?` | integer | 1 to 25. The default is 1. |
-| `disabled?` | boolean | `true` blocks changes. |
-| `required?` | boolean | In a modal or a form, `true` makes a selection necessary. |
-| `searchable?` | boolean | `true` adds a search box. |
-
-### UserSelect, RoleSelect, ChannelSelect
+Type `3`.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `customId` | string | 1 to 100 characters. |
-| `placeholder?` | string | At most 150 characters. |
-| `minValues?` | integer | 0 to 25. The default is 1. |
-| `maxValues?` | integer | 1 to 25. The default is 1. |
-| `defaultValues?` | array | At most 25 ids to select at the start. |
-| `disabled?` | boolean | `true` blocks changes. |
-| `required?` | boolean | In a modal or a form, `true` makes a selection necessary. |
-| `kind?` | integer | UserSelect only. `1` all users, `2` people only, `3` bots only. |
-| `allowedUsers?` | array | UserSelect only. 1 to 100 user ids. |
-| `allowedRoles?` | array | RoleSelect only. The role ids that the person can select. |
-| `channelTypes?` | array | ChannelSelect only. The [channel types](/docs/channels#channel-types) to show. |
-| `allowedChannels?` | array | ChannelSelect only. The channel ids that the person can select. |
+| `customId` | `string` | 1–100 chars. |
+| `options` | `Option[]` | 1–25 options. |
+| `placeholder?` | `string` | Placeholder text (≤150 chars). |
+| `minValues?` | `integer` | 0–25 (default `1`). Must be `≤ maxValues`. |
+| `maxValues?` | `integer` | 1–25 (default `1`). |
+| `disabled?` | `boolean` | Disables changes when `true`. |
+| `required?` | `boolean` | Required when used inside a modal or form. |
+| `searchable?` | `boolean` | Adds an inline search filter when `true`. |
 
-The values are ids. To get the objects, call the API.
+### UserSelect, RoleSelect, MentionableSelect, ChannelSelect
+
+Types `5` (`UserSelect`), `6` (`RoleSelect`), `7` (`MentionableSelect`), and `8` (`ChannelSelect`).
+
+| Field | Type | Applies to | Description |
+| --- | --- | --- | --- |
+| `customId` | `string` | All | 1–100 chars. |
+| `placeholder?` | `string` | All | Placeholder text (≤150 chars). |
+| `minValues?` | `integer` | All | 0–25 (default `1`). Must be `≤ maxValues`. |
+| `maxValues?` | `integer` | All | 1–25 (default `1`). |
+| `defaultValues?` | `snowflake[]` | All | Up to 25 preselected IDs. |
+| `disabled?` | `boolean` | All | Disables changes when `true`. |
+| `required?` | `boolean` | All | Required when used inside a modal or form. |
+| `kind?` | `integer` | `5` | `1` All users, `2` Humans only, `3` Bots only. |
+| `allowedUsers?` | `snowflake[]` | `5`, `7` | 1–100 user IDs permitted for selection. |
+| `allowedRoles?` | `snowflake[]` | `6`, `7` | 1–100 role IDs permitted for selection. |
+| `channelTypes?` | `integer[]` | `8` | ≥1 [channel types](/docs/channels#channel-types) to show. |
+| `allowedChannels?` | `snowflake[]` | `8` | 1–100 channel IDs permitted for selection. |
+
+On `MentionableSelect` (`7`), `allowedUsers` and `allowedRoles` each restrict only their own kind, and selected IDs arrive mixed in `values` without a kind marker.
 
 ### Overflow
 
-A menu button with a list of actions. Put it in the `accessory` of a [Section](#section).
+Type `31`. Compact action menu placed exclusively in a [`Section`](#section) `accessory`. Selected item value arrives in `componentData.values[0]`.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `customId` | string | 1 to 100 characters. |
-| `options` | array | 1 to 10 items. See below. |
-| `emoji?` | object | An [emoji](#emoji). |
-| `emojiPosition?` | string | `"start"` or `"end"`. |
-| `disabled?` | boolean | `true` blocks clicks. |
-| `tooltip?` | string | At most 150 characters. |
+| `customId` | `string` | 1–100 chars. |
+| `options` | `OverflowOption[]` | 1–10 items at the root (and 1–10 per nested level, up to **5 levels**). |
+| `disabled?` | `boolean` | Disables clicks when `true`. |
+| `tooltip?` | `string` | Hover tooltip (1–150 chars). |
 
-Each item has these fields. Menus can nest 5 levels.
+#### Overflow option fields
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `label` | string | 1 to 80 characters. |
-| `value?` | string | 1 to 100 characters. Required when the item has no `options`. |
-| `options?` | array | A nested menu. Not allowed when the item has a `value`. |
-| `destructive?` | boolean | `true` shows the item in red. |
+| `label` | `string` | Display text (1–80 chars). |
+| `value?` | `string` | Leaf action value (1–100 chars, unique across the entire menu). Provide either `value` or `options`, never both. |
+| `options?` | `OverflowOption[]` | Nested submenu (1–10 items). Cannot be combined with `value` or `destructive`. |
+| `emoji?` | `Emoji` | Optional icon for this option. |
+| `emojiPosition?` | `string` | `"start"` (default) or `"end"`. |
+| `destructive?` | `boolean` | Highlights a leaf option in red. Forbidden on parent submenu items. |
 
-The selected item `value` is in `componentData.values[0]`.
-
-## Layout
+## Layout & media
 
 ### TextDisplay
 
+Type `10`.
+
 | Field | Type | Description |
 | --- | --- | --- |
-| `content` | string | 1 to 4000 characters of [Markdown](/docs/markdown). |
+| `content` | `string` | 1–4,000 characters of [Markdown](/docs/markdown). |
 
 ### Section
 
+Type `9`. Message-only horizontal layout pairing text with an optional right-side accessory.
+
 | Field | Type | Description |
 | --- | --- | --- |
-| `components` | array | 1 to 3 TextDisplay components. |
-| `accessory?` | object | One Button, File, or Overflow at the side. |
+| `components` | `TextDisplay[]` | 1–3 `TextDisplay` components. |
+| `accessory?` | `Component` | One `Button` (`2`), `Thumbnail` (`11`), `File` (`13`), or `Overflow` (`31`). |
+
+### Thumbnail
+
+Type `11`. Compact image displayed as a [`Section`](#section) accessory.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `url` | `string` | Image URL (≤2,048 chars). |
+| `description?` | `string` | Alt text (≤80 chars). |
+| `spoiler?` | `boolean` | Blurs the thumbnail until clicked. |
 
 ### Separator
 
+Type `14`. Allowed in messages, inline forms, and inside a modal `Collapsible`.
+
 | Field | Type | Description |
 | --- | --- | --- |
-| `divider?` | boolean | `true` shows a line. |
-| `spacing?` | integer | `1` small or `2` large. |
+| `divider?` | `boolean` | Draws a horizontal rule when `true`. |
+| `spacing?` | `integer` | `1` Small or `2` Large. |
 
 ### Container
 
+Type `17`. Message-only grouped card.
+
 | Field | Type | Description |
 | --- | --- | --- |
-| `components` | array | At least 1 component. All message components are allowed except Container. |
-| `accentColor?` | ?integer | An RGB integer from `0` to `16777215`. |
+| `components` | `Component[]` | ≥1 message component (cannot nest another `Container`). |
+| `accentColor?` | `?integer` | RGB integer (`0`–`16777215`). |
 
 ### Collapsible
 
+Type `30`. Allowed in messages and modals.
+
 | Field | Type | Description |
 | --- | --- | --- |
-| `label` | string | 1 to 80 characters. |
-| `components` | array | At least 1 TextDisplay, MediaGallery, Separator, FieldsGrid, File, or FileGallery. |
-| `defaultOpen?` | boolean | `true` shows the content at the start. |
+| `label` | `string` | Toggle header text (1–80 chars). |
+| `components` | `Component[]` | ≥1 of `TextDisplay`, `MediaGallery`, `File`, `Separator`, `FieldsGrid`, or `FileGallery`. |
+| `defaultOpen?` | `boolean` | Expanded initially when `true`. |
 
 ### FieldsGrid
 
+Type `28`. Allowed in messages and modals.
+
 | Field | Type | Description |
 | --- | --- | --- |
-| `fields` | array | 1 to 10 objects. Each has `name` (1 to 80 characters) and `value` (1 to 500 characters of Markdown). |
-| `columns?` | integer | `1` or `2`. |
+| `fields` | `object[]` | 1–10 items with `name` (1–80 chars) and `value` (1–500 chars of Markdown). |
+| `columns?` | `integer` | `1` or `2` (default `2`). |
 
 ### Progress
 
+Type `29`. Allowed in messages and modals.
+
 | Field | Type | Description |
 | --- | --- | --- |
-| `value` | integer | 0 to 100. |
-| `label?` | string | Text above the bar. |
-| `color?` | integer | An RGB integer. |
-| `showValue?` | boolean | `true` shows the percentage. |
+| `value` | `integer` | `0`–`100`. |
+| `label?` | `string` | Caption above the bar (1–80 chars). |
+| `color?` | `integer` | Bar color as RGB integer (`0`–`16777215`). |
+| `showValue?` | `boolean` | Displays the numeric percentage when `true`. |
 
 ### Author
 
+Type `40`. Message-only attribution header.
+
 | Field | Type | Description |
 | --- | --- | --- |
-| `name` | string | 1 to 80 characters. |
-| `url?` | string | A link for the name. |
-| `imageUrl?` | string | An image URL of at most 2048 characters. |
+| `name` | `string` | Display name (1–80 chars). |
+| `url?` | `string` | Clickable link URL (≤2,048 chars). |
+| `imageUrl?` | `string` | Avatar image URL (≤2,048 chars). |
+| `userId?` | `snowflake` | Links to a Fractura user — clients that know the user display their live display name and avatar. |
 
 ### MediaGallery
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `items` | array | 1 to 10 media items. See below. |
+Type `12`. Allowed in messages and inside a modal `Collapsible`.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `url` | string | At most 2048 characters. |
-| `alt?` | string | At most 80 characters. |
-| `width?` | integer | The width in pixels. |
-| `height?` | integer | The height in pixels. |
+| `items` | `MediaItem[]` | 1–10 items with `url` (≤2,048 chars), `alt?` (≤80 chars), `width?`, `height?`. |
 
 ### File
 
-Shows a file that the bot uploaded to the same channel. Read [Attachments](/docs/attachments).
+Type `13`. Renders an [attachment](/docs/attachments) uploaded to the same channel. Allowed in messages and modals.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `attachmentId` | string | The attachment id. |
-| `width?` | integer | 64 to 640 pixels. |
-| `radius?` | integer | Corner radius, 0 to 32 pixels. |
-| `align?` | integer | `1` left, `2` center, or `3` right. |
-| `compact?` | boolean | `true` shows a small card. |
+| `attachmentId` | `snowflake` | Uploaded attachment ID. |
+| `width?` | `integer` | Display width in pixels (`64`–`640`). |
+| `radius?` | `integer` | Corner radius in pixels (`0`–`32`). |
+| `align?` | `integer` | `1` Left, `2` Center, or `3` Right. |
+| `compact?` | `boolean` | Compact file card when `true`. |
 
 ### FileGallery
 
+Type `39`. Allowed in messages and modals.
+
 | Field | Type | Description |
 | --- | --- | --- |
-| `components` | array | 1 to 10 File components. |
-| `columns?` | integer | 1 to 4. |
+| `components` | `File[]` | 1–10 `File` components. |
 
-## Inputs
+## Inputs & forms
 
 ### Label
 
-A label holds one input and its name.
+Type `18`. Wraps a single input inside a modal or inline form.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `label` | string | 1 to 80 characters. |
-| `description?` | string | At most 150 characters. |
-| `component` | object | One input. |
-| `visibleWhen?` | object | Shows the label only when another input has a value. See below. |
-
-`visibleWhen` has `customId` and exactly one of these fields:
-
-| Field | Type | Description |
-| --- | --- | --- |
-| `equals?` | string | The value of the other input. |
-| `in?` | array | A list of 1 to 25 values. |
-| `checked?` | boolean | The state of a checkbox. |
-
-```json
-{
-  "type": 18,
-  "label": "Other reason",
-  "visibleWhen": { "customId": "reason", "equals": "other" },
-  "component": { "type": 4, "customId": "reason_text", "style": 1 }
-}
-```
+| `label` | `string` | Field title (1–80 chars). |
+| `description?` | `string` | Helper text (≤150 chars). |
+| `component` | `Component` | One input component. |
+| `visibleWhen?` | `object` | Conditional visibility rule: `{ customId }` plus **exactly one** of `equals` (`string`), `in` (`string[]`, 1–25 items), or `checked` (`boolean`). Hidden inputs are omitted on submit. |
 
 ### FieldGroup
 
-Shows labels side by side.
+Type `36`. Groups **1 to 9** `Label` components into columns inside a modal or form.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `components` | array | 1 to 9 Label components. |
-| `label?` | string | A heading for the group. |
-| `description?` | string | Text under the heading. |
-| `columns?` | integer | 1 to 3. |
+| `components` | `Label[]` | 1–9 `Label` components. |
+| `label?` | `string` | Group heading (1–80 chars). |
+| `description?` | `string` | Group helper text (≤150 chars). |
+| `columns?` | `integer` | `1`, `2`, or `3` (default `2`). |
 
 ### TextInput
 
+Type `4`.
+
 | Field | Type | Description |
 | --- | --- | --- |
-| `customId` | string | 1 to 100 characters. |
-| `style` | integer | `1` one line, or `2` paragraph. |
-| `placeholder?` | string | At most 150 characters. |
-| `value?` | string | Text at the start. At most 4000 characters. |
-| `minLength?` | integer | 0 to 4000. |
-| `maxLength?` | integer | 1 to 4000. |
-| `required?` | boolean | `true` makes the input necessary. |
-| `pattern?` | string | A regular expression of at most 200 characters. Fractura does not check the submitted value against it, so check the value in your bot. |
-| `patternError?` | string | The error text for `pattern`. At most 150 characters. |
+| `customId` | `string` | 1–100 chars. |
+| `style` | `integer` | `1` Short (single line) or `2` Paragraph (multi-line). |
+| `placeholder?` | `string` | ≤150 chars. |
+| `value?` | `string` | Initial text (≤4,000 chars). |
+| `minLength?` | `integer` | `0`–`4000`. |
+| `maxLength?` | `integer` | `1`–`4000`. |
+| `required?` | `boolean` | Marks the field required. |
+| `slate?` | `boolean` | Enables a rich Markdown editor. Allowed only when `style` is `2` (Paragraph). |
+| `pattern?` | `string` | Client-side full-match regex (≤200 chars). **Not enforced server-side** — validate in your bot too. |
+| `patternError?` | `string` | Custom error message for `pattern` (≤150 chars). |
+
+<Caution title="Safe regex rules for pattern">
+
+To prevent catastrophic backtracking, Fractura rejects unsafe patterns containing lookarounds (`(?=...)`), backreferences (`\1`), quantified groups (`(ab)+`), quantified dots (`.*`), more than one unbounded quantifier (`+` / `*`), or more than 8 variable quantifiers. Fixed-shape patterns like `^\d{3}-\d{4}$` are accepted.
+
+</Caution>
 
 ### NumberInput
 
+Type `32`.
+
 | Field | Type | Description |
 | --- | --- | --- |
-| `customId` | string | 1 to 100 characters. |
-| `value?` | number | The start value. |
-| `minValue?` | number | The smallest value. |
-| `maxValue?` | number | The largest value. |
-| `step?` | number | Greater than 0. |
-| `placeholder?` | string | At most 150 characters. |
-| `required?` | boolean | `true` makes a value necessary. |
+| `customId` | `string` | 1–100 chars. |
+| `value?` | `number` | Initial value. |
+| `minValue?`, `maxValue?` | `number` | Inclusive numeric bounds. |
+| `step?` | `number` | Increment step (`>0`, default `1`). |
+| `placeholder?` | `string` | ≤150 chars. |
+| `required?` | `boolean` | Marks the field required. |
 
 ### Slider
 
+Type `33`.
+
 | Field | Type | Description |
 | --- | --- | --- |
-| `customId` | string | 1 to 100 characters. |
-| `minValue` | number | The smallest value. Must be less than `maxValue`. |
-| `maxValue` | number | The largest value. |
-| `step?` | number | Greater than 0. |
-| `value?` | number | The start value. |
-| `unit?` | string | Text after the value. At most 10 characters. |
+| `customId` | `string` | 1–100 chars. |
+| `minValue` | `number` | Minimum value (must be `< maxValue`). |
+| `maxValue` | `number` | Maximum value. |
+| `step?` | `number` | Increment step (`>0`, default `1`). |
+| `value?` | `number` | Initial value (default `minValue`). |
+| `unit?` | `string` | Suffix shown after the value (≤10 chars, e.g. `"%"` or `"ms"`). |
 
 ### Rating
 
+Type `34`.
+
 | Field | Type | Description |
 | --- | --- | --- |
-| `customId` | string | 1 to 100 characters. |
-| `scale?` | integer | 2 to 10. The default is 5. |
-| `value?` | integer | The start value. |
-| `required?` | boolean | `true` makes a rating necessary. |
+| `customId` | `string` | 1–100 chars. |
+| `scale?` | `integer` | `2`–`10` (default `5`). |
+| `value?` | `integer` | Initial rating. |
+| `required?` | `boolean` | Marks the field required. |
 
 ### Checkbox
 
+Type `23`.
+
 | Field | Type | Description |
 | --- | --- | --- |
-| `customId` | string | 1 to 100 characters. |
-| `label?` | string | At most 150 characters. |
-| `defaultChecked?` | boolean | `true` checks the box at the start. |
-| `required?` | boolean | `true` means the person must check the box. |
+| `customId` | `string` | 1–100 chars. |
+| `label?` | `string` | Inline label beside the box (≤150 chars). |
+| `defaultChecked?` | `boolean` | Checked initially when `true`. |
+| `required?` | `boolean` | Requires the user to check the box. |
 
 ### RadioGroup and CheckboxGroup
 
+Types `21` (`RadioGroup`, **modal-only**) and `22` (`CheckboxGroup`, modal or form).
+
 | Field | Type | Description |
 | --- | --- | --- |
-| `customId` | string | 1 to 100 characters. |
-| `options` | array | 1 to 25 [options](#option). A RadioGroup can have only 1 default. |
-| `minValues?` | integer | CheckboxGroup only. |
-| `maxValues?` | integer | CheckboxGroup only. |
-| `required?` | boolean | `true` makes a selection necessary. |
-| `layout?` | integer | `1` list, `2` cards, or `3` grid. |
+| `customId` | `string` | 1–100 chars. |
+| `options` | `Option[]` | 1–25 options. `RadioGroup` allows at most one `default: true`. |
+| `minValues?`, `maxValues?` | `integer` | `CheckboxGroup` only. |
+| `required?` | `boolean` | Marks selection required. |
+| `layout?` | `integer` | `1` List, `2` Cards, or `3` Grid. |
 
 ### DatePicker
 
+Type `24`. Dates use ISO format `YYYY-MM-DD`.
+
 | Field | Type | Description |
 | --- | --- | --- |
-| `customId` | string | 1 to 100 characters. |
-| `value?` | string | The start date, as `YYYY-MM-DD`. |
-| `minDate?` | string | The earliest date, as `YYYY-MM-DD`. |
-| `maxDate?` | string | The latest date, as `YYYY-MM-DD`. |
-| `placeholder?` | string | At most 150 characters. |
-| `required?` | boolean | `true` makes a date necessary. |
+| `customId` | `string` | 1–100 chars. |
+| `value?`, `minDate?`, `maxDate?` | `string` | `YYYY-MM-DD`. |
+| `placeholder?` | `string` | ≤150 chars. |
+| `required?` | `boolean` | Marks a date required. |
 
 ### TimePicker
 
+Type `35`. Times use 24-hour `HH:MM`.
+
 | Field | Type | Description |
 | --- | --- | --- |
-| `customId` | string | 1 to 100 characters. |
-| `value?` | string | The start time, as `HH:MM` on a 24-hour clock. |
-| `minTime?` | string | The earliest time, as `HH:MM`. |
-| `maxTime?` | string | The latest time, as `HH:MM`. |
-| `minuteStep?` | integer | `1`, `5`, `10`, `15`, `30`, or `60`. |
-| `placeholder?` | string | At most 150 characters. |
-| `required?` | boolean | `true` makes a time necessary. |
+| `customId` | `string` | 1–100 chars. |
+| `value?`, `minTime?`, `maxTime?` | `string` | `HH:MM`. |
+| `minuteStep?` | `integer` | `1`, `5`, `10`, `15` (default), `30`, or `60`. |
+| `placeholder?` | `string` | ≤150 chars. |
+| `required?` | `boolean` | Marks a time required. |
 
 ### StringListInput
 
-The person enters a list of short texts.
+Type `37`. Tag/chip list input for entering multiple short strings.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `customId` | string | 1 to 100 characters. |
-| `values?` | array | At most 25 unique start values. Each has 1 to 100 characters. |
-| `minValues?` | integer | 0 to 25. |
-| `maxValues?` | integer | 1 to 25. |
-| `minLength?` | integer | The smallest length of each value, 1 to 100. |
-| `maxLength?` | integer | The largest length of each value, 1 to 100. |
-| `placeholder?` | string | At most 150 characters. |
-| `required?` | boolean | `true` makes a value necessary. |
+| `customId` | `string` | 1–100 chars. |
+| `values?` | `string[]` | Up to 25 unique initial values (1–100 chars each). |
+| `minValues?`, `maxValues?` | `integer` | `0`–`25` / `1`–`25`. |
+| `minLength?`, `maxLength?` | `integer` | Per-item length (`1`–`100`). |
+| `placeholder?` | `string` | ≤150 chars. |
+| `required?` | `boolean` | Marks at least one entry required. |
 
 ### ColorPicker
 
+Type `38`.
+
 | Field | Type | Description |
 | --- | --- | --- |
-| `customId` | string | 1 to 100 characters. |
-| `value?` | integer | An RGB integer from `0` to `16777215`. |
-| `required?` | boolean | `true` makes a color necessary. |
+| `customId` | `string` | 1–100 chars. |
+| `value?` | `integer` | Initial RGB integer (`0`–`16777215`). |
+| `required?` | `boolean` | Marks a color required. |
 
 ### FileUpload
 
-Modal only.
+Type `19`. **Modal-only.** Submitted attachment IDs arrive in `values`, and file metadata arrives in `interaction.attachments`.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `customId` | string | 1 to 100 characters. |
-| `minValues?` | integer | 0 to 10. |
-| `maxValues?` | integer | 1 to 10. The default is 1. |
-| `accept?` | array | 1 to 10 MIME types, for example `image/*`. |
-| `required?` | boolean | `true` makes a file necessary. |
-
-The submit contains attachment ids in `values`. The files are in `interaction.attachments`.
+| `customId` | `string` | 1–100 chars. |
+| `minValues?` | `integer` | `0`–`10`. |
+| `maxValues?` | `integer` | `1`–`10` (default `1`). |
+| `accept?` | `string[]` | 1–10 MIME patterns (1–128 chars each): exact MIME types like `"application/pdf"` or wildcards like `"image/*"`. File extensions like `".png"` are not matched. |
+| `required?` | `boolean` | Marks at least one file required. |
 
 ### Form
 
+Type `25`. Message-only inline form container.
+
 | Field | Type | Description |
 | --- | --- | --- |
-| `customId` | string | 1 to 100 characters. |
-| `components` | array | At least 2 components: Label, FieldGroup, TextDisplay, Separator, or an ActionRow with buttons. |
-
-A form needs at least one input and exactly one button with `"submit": true`. Read [Forms](/docs/components#forms).
+| `customId` | `string` | 1–100 chars. |
+| `components` | `Component[]` | ≥2 children (`Label`, `FieldGroup`, `TextDisplay`, `Separator`, or `ActionRow` with buttons). Must contain ≥1 input and exactly 1 button with `"submit": true`. |
