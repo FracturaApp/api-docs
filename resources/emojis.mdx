@@ -5,15 +5,15 @@ keywords: [emojis, custom emoji, animated, upload, 250 limit]
 order: 67
 ---
 
-Each server supports up to **250 custom emojis**. Reference custom emojis in messages and text components as `<:name:id>` (static) or `<a:name:id>` (animated). Serve emoji images from the CDN at `https://fracturacdn.org/icons/emoji/{emojiId}/{name}.{webp|gif}`.
+Each server supports up to **250 custom emojis**. Write custom emojis in messages as `<:name:id>` (static) or `<a:name:id>` (animated). Emoji images are served from `https://fracturacdn.org/icons/emoji/{emojiId}/{name}.{webp|gif}`.
 
 ## Emoji object
 
 <Fields title="Emoji fields">
   <Field name="id" type="snowflake" required>Emoji ID.</Field>
-  <Field name="name" type="string" required constraint="2–32 chars · ^[a-zA-Z0-9_]+$">Emoji shortcode name.</Field>
+  <Field name="name" type="string" required constraint="2-32 chars · ^[a-zA-Z0-9_]+$">Emoji name.</Field>
   <Field name="animated" type="boolean" required>`true` for animated emojis.</Field>
-  <Field name="creatorId" type="snowflake" required>User ID of the creator.</Field>
+  <Field name="creatorId" type="snowflake" required>Creator user ID.</Field>
   <Field name="user" type="User" optional>Creator user object. Present in list, create, and rename responses (omitted in `GET /servers/:serverId`).</Field>
 </Fields>
 
@@ -27,10 +27,10 @@ Returns all custom emojis in the server.
 
 <Endpoint method="POST" path="/servers/:serverId/emojis" auth="Bot token" permissions={["Create Emojis"]} status={200} />
 
-First upload the image via [`POST /attachments`](/docs/attachments) with `type: 2` (Emoji), `contextType: 1` (Server), and `contextId: serverId`. Accepted formats: **PNG, GIF, or WebP**, up to **256 KiB**.
+Upload the image first via [`POST /attachments`](/docs/attachments) with `type: 2` (Emoji), `contextType: 1` (Server), and `contextId: serverId`. Accepted formats: PNG, GIF, or WebP, up to **256 KiB**.
 
 <Fields title="Create emoji body">
-  <Field name="name" type="string" required constraint="2–32 chars · ^[a-zA-Z0-9_]+$">Unique emoji name within the server.</Field>
+  <Field name="name" type="string" required constraint="2-32 chars · ^[a-zA-Z0-9_]+$">Unique emoji name in the server.</Field>
   <Field name="attachmentId" type="snowflake" required>Attachment ID from the upload step.</Field>
 </Fields>
 
@@ -44,7 +44,7 @@ Send `{ "name": "new_name" }`. Returns the updated Emoji object.
 
 <Endpoint method="DELETE" path="/servers/:serverId/emojis/:emojiId" auth="Bot token" permissions={["Delete Emojis"]} status={204} />
 
-Deletes the custom emoji permanently.
+Deletes the custom emoji.
 
 ## Errors
 
@@ -52,9 +52,9 @@ Deletes the custom emoji permanently.
 | --- | --- | --- |
 | `50033` | 404 | Emoji does not exist. |
 | `50034` | 400 | An emoji with this name already exists in the server. |
-| `50035` | 400 | Server has reached the 250-emoji limit. |
+| `50035` | 400 | Server reached the 250-emoji limit. |
 | `61000` | 404 | Attachment does not exist. |
 | `61003` | 400 | Attachment has already been used. |
-| `61005` | 403 | Attachment was uploaded by another user. |
+| `61005` | 403 | Attachment belongs to another user. |
 | `61006` | 400 | Attachment was not uploaded with `type: 2` (Emoji). |
 | `61013` | 400 / 408 | Image processing failed or timed out. |

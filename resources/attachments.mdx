@@ -1,21 +1,21 @@
 ---
 title: Attachments
-description: Upload files, server icons, webhook avatars, and custom emojis via presigned URLs.
+description: Upload files, server icons, webhook avatars, and custom emojis with presigned URLs.
 keywords: [attachments, upload, presigned url, contextType, uploadLimitBytes, 61007]
 order: 55
 ---
 
-Fractura uploads files through a **three-step presigned URL flow** (there is no direct multipart upload endpoint on message routes):
+File uploads use a three-step presigned URL flow (there is no direct multipart upload on message routes):
 
 <Steps>
   <Step title="Request an upload URL">
-    Call `POST /attachments` with the file's name, size, MIME type, attachment `type`, and `contextType` / `contextId`. Fractura returns an attachment `id` and a presigned `uploadUrl` valid for **1 hour**.
+    Call `POST /attachments` with the filename, byte size, MIME type, attachment `type`, and `contextType`/`contextId`. Fractura returns an attachment `id` and a presigned `uploadUrl` valid for **1 hour**.
   </Step>
-  <Step title="PUT the raw bytes to uploadUrl">
-    Upload the raw file bytes with an HTTP `PUT` request to `uploadUrl`. Set `Content-Type` to the exact `mimeType` declared in step 1 (it is part of the URL signature), and **do not** include your `Authorization` header.
+  <Step title="PUT the raw bytes">
+    Send an HTTP `PUT` to `uploadUrl` with the raw file bytes. Set `Content-Type` to the exact `mimeType` from step 1 (it is part of the URL signature), and omit `Authorization`.
   </Step>
-  <Step title="Reference the attachment ID">
-    Pass the returned `id` to `attachmentIds` on [`POST /channels/:channelId/messages`](/docs/messages#create-a-message), a [`File` component](/docs/component-reference#file), [`PATCH /servers/:serverId`](/docs/servers#update-a-server), [`POST /servers/:serverId/emojis`](/docs/emojis#add-an-emoji), or webhook creation/editing.
+  <Step title="Attach the ID">
+    Pass `id` in `attachmentIds` on [`POST /channels/:channelId/messages`](/docs/messages#create-a-message), a [`File` component](/docs/component-reference#file), [`PATCH /servers/:serverId`](/docs/servers#update-a-server), [`POST /servers/:serverId/emojis`](/docs/emojis#add-an-emoji), or webhook create/edit.
   </Step>
 </Steps>
 
@@ -24,9 +24,9 @@ Fractura uploads files through a **three-step presigned URL flow** (there is no 
 <Endpoint method="POST" path="/attachments" auth="Bot token" status={200} />
 
 <Fields title="Request body">
-  <Field name="name" type="string" required constraint="1–256 chars">Original filename (for example `"report.pdf"`).</Field>
-  <Field name="size" type="integer" required>Exact file size in bytes.</Field>
-  <Field name="mimeType" type="string" required constraint="1–128 chars">MIME type (for example `"image/png"` or `"application/pdf"`).</Field>
+  <Field name="name" type="string" required constraint="1-256 chars">Filename (for example `"report.pdf"`).</Field>
+  <Field name="size" type="integer" required>File size in bytes.</Field>
+  <Field name="mimeType" type="string" required constraint="1-128 chars">MIME type (for example `"image/png"` or `"application/pdf"`).</Field>
   <Field name="type" type="integer" required>`0` Icon, `1` File, or `2` Emoji.</Field>
   <Field name="contextType" type="integer" required>`0` User, `1` Server, or `2` Message.</Field>
   <Field name="contextId" type="snowflake" optional>Required for `contextType: 1` (server ID) and `contextType: 2` (channel ID). Omit for `contextType: 0`.</Field>
@@ -34,16 +34,16 @@ Fractura uploads files through a **three-step presigned URL flow** (there is no 
 
 ### Choosing `type` and `contextType`
 
-Using the wrong combination succeeds at upload time but fails with `400` (`61007`) when attached:
+Using the wrong pair succeeds at upload time but fails with `400` (`61007`) when attached:
 
-| Use case | `type` | `contextType` | `contextId` | Required permission | Max size & formats |
+| Use case | `type` | `contextType` | `contextId` | Permission | Max size and formats |
 | --- | --- | --- | --- | --- | --- |
-| Message file / `File` component | `1` (File) | `2` (Message) | Channel ID | View Channels, Send Messages | Server's `uploadLimitBytes` (default 25 MiB; up to 500 MiB / 1 GiB / custom) |
+| Message file / `File` component | `1` (File) | `2` (Message) | Channel ID | View Channels, Send Messages | Server `uploadLimitBytes` (default 25 MiB; up to 500 MiB, 1 GiB, or custom) |
 | Server icon | `0` (Icon) | `1` (Server) | Server ID | Manage Server | 10 MiB · PNG, JPEG, WebP, GIF |
-| Webhook avatar | `0` (Icon) | `0` (User) | *(omit)* | — | 10 MiB · PNG, JPEG, WebP, GIF |
+| Webhook avatar | `0` (Icon) | `0` (User) | Omit | None | 10 MiB · PNG, JPEG, WebP, GIF |
 | Custom emoji | `2` (Emoji) | `1` (Server) | Server ID | Create Emojis | 256 KiB · PNG, GIF, WebP |
 
-**Response (`200 OK`):**
+Response (`200 OK`):
 
 ```json
 {
@@ -55,7 +55,7 @@ Using the wrong combination succeeds at upload time but fails with `400` (`61007
 
 ## 2. Upload and attach
 
-Each message accepts up to **10 attachments**, and each attachment ID can be used **once**. If media processing is still finishing when you attach the ID, Fractura waits up to **30 seconds** before returning `408` (`61013`).
+A message accepts up to **10 attachments**, and each attachment ID can be attached once. If processing is still finishing when you send the message, Fractura waits up to **30 seconds** before returning `408` (`61013`).
 
 <CodeGroup>
 
@@ -75,14 +75,13 @@ async function sendFile(channelId, filePath, mimeType, content) {
     contextId: channelId,
   });
 
-  // Do NOT send Authorization to the presigned storage URL.
   const putRes = await fetch(upload.uploadUrl, {
     method: "PUT",
     headers: { "Content-Type": mimeType },
     body: bytes,
   });
   if (!putRes.ok) {
-    throw new Error(`Storage upload failed: ${putRes.status}`);
+    throw new Error(`Upload failed: ${putRes.status}`);
   }
 
   return api("POST", `/channels/${channelId}/messages`, {
@@ -91,7 +90,7 @@ async function sendFile(channelId, filePath, mimeType, content) {
   });
 }
 
-await sendFile(channelId, "./quarterly-metrics.pdf", "application/pdf", "Q3 metrics attached.");
+await sendFile(channelId, "./report.pdf", "application/pdf", "Report attached.");
 ```
 
 ```python
@@ -112,7 +111,6 @@ async def send_file(channel_id, file_path, mime_type, content):
         "contextId": channel_id,
     })
 
-    # Do NOT send Authorization to the presigned storage URL.
     async with aiohttp.ClientSession() as http:
         async with http.put(upload["uploadUrl"], data=data, headers={"Content-Type": mime_type}) as res:
             res.raise_for_status()
@@ -123,14 +121,14 @@ async def send_file(channel_id, file_path, mime_type, content):
     })
 
 
-await send_file(channel_id, "./quarterly-metrics.pdf", "application/pdf", "Q3 metrics attached.")
+await send_file(channel_id, "./report.pdf", "application/pdf", "Report attached.")
 ```
 
 </CodeGroup>
 
 ## Attachment object
 
-Returned inside `message.attachments` and `interaction.attachments`:
+Returned on `message.attachments` and `interaction.attachments`:
 
 <Fields title="Attachment fields">
   <Field name="id" type="snowflake" required>Attachment ID.</Field>
@@ -149,7 +147,7 @@ Returned inside `message.attachments` and `interaction.attachments`:
 
 <Endpoint method="DELETE" path="/attachments/:attachmentId" auth="Bot token" status={204} />
 
-Deletes an upload that has not yet been attached to a message. Only the uploader can delete it (`400` `61014` if already attached).
+Deletes an upload that has not been attached to a message. Only the uploader can delete it (`400` `61014` if already attached).
 
 ## Errors
 

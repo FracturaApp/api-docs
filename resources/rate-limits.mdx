@@ -1,15 +1,15 @@
 ---
 title: Rate limits
-description: Read rate-limit headers, handle 429 responses using Retry-After, and avoid throttling.
+description: Read rate-limit headers, handle 429 responses with Retry-After, and pace requests per bucket.
 keywords: [rate limits, 429, Retry-After, X-RateLimit-Bucket, slowmode, backoff]
 order: 41
 ---
 
-Fractura enforces fixed-window per-resource rate limits to protect service stability. Related routes share a **bucket**, identified dynamically by the `X-RateLimit-Bucket` response header.
+Fractura applies fixed-window rate limits per resource. Related routes share a bucket identified by the `X-RateLimit-Bucket` response header.
 
-## Handling `429` responses
+## `429` responses
 
-When a request exceeds its bucket limit, Fractura responds with status **`429 Too Many Requests`**, a `Retry-After` header, and this JSON body:
+When a request exceeds its bucket limit, Fractura returns status `429`, a `Retry-After` header, and this body:
 
 ```json
 {
@@ -18,48 +18,48 @@ When a request exceeds its bucket limit, Fractura responds with status **`429 To
 }
 ```
 
-<Danger title="Read Retry-After from the HTTP header, not the body">
+<Danger title="Use the Retry-After header">
 
-The `429` JSON body contains **only** `message` and `code` — there is no `retryAfter` field in the JSON body (for either `10013` rate limits or `80011` slowmode). Always read the wait duration in seconds from the **`Retry-After`** HTTP response header.
+The `429` JSON body contains only `message` and `code`. There is no `retryAfter` field in the JSON body for `10013` rate limits or `80011` slowmode. Read the wait duration in seconds from the `Retry-After` HTTP header.
 
 </Danger>
 
-## Rate-limit headers
+## Headers
 
 Bot-token responses include these headers on rate-limited endpoints:
 
 | Header | Format | Meaning |
 | --- | --- | --- |
-| `X-RateLimit-Bucket` | 16-char hex string | Opaque identifier for the shared bucket. Group your client queues by this value (plus the major resource ID like channel/server). |
-| `X-RateLimit-Limit` | integer | Maximum requests allowed in the current window. |
-| `X-RateLimit-Remaining` | integer | Requests remaining before hitting `429`. |
-| `X-RateLimit-Reset` | float (Unix seconds, 3 decimals) | Epoch timestamp when the window resets. |
-| `X-RateLimit-Reset-After` | float (seconds) | Seconds remaining until the window resets. |
+| `X-RateLimit-Bucket` | 16-char hex string | Opaque bucket identifier. Group queues by this value and the major resource ID (channel or server). |
+| `X-RateLimit-Limit` | integer | Max requests in the current window. |
+| `X-RateLimit-Remaining` | integer | Requests left in the current window. |
+| `X-RateLimit-Reset` | float (Unix seconds, 3 decimals) | Epoch time when the window resets. |
+| `X-RateLimit-Reset-After` | float (seconds) | Seconds until the window resets. |
 | `Retry-After` | float (seconds) | Sent on `429` responses (including `80011` slowmode): seconds to wait before retrying. |
 
 <Note>
 
-Always obey the headers dynamically rather than hardcoding limits in your client — exact limits can change over time. OAuth2 user tokens and unauthenticated callers (such as webhook execution) generally do not receive `X-RateLimit-*` headers except on certain `429` responses.
+Follow response headers dynamically instead of hardcoding limits. OAuth2 user tokens and unauthenticated callers (such as webhook execution) do not receive `X-RateLimit-*` headers except on some `429` responses.
 
 </Note>
 
-## Typical base limits
+## Base limits
 
-To help you size your queues, here are the base per-bot limits for common route groups (subject to change — always follow the headers):
+Base per-bot limits for common route groups (subject to change; always follow headers):
 
-| Route group | Base limit | Scope |
+| Route group | Base limit | Key |
 | --- | --- | --- |
 | `POST /interactions/:interactionId/callback` | 120 / 1 min | Per bot |
 | `GET /gateway/bot` | 30 / 1 min | Per bot |
 | `/applications/:appId/commands*` | 30 / 5 min | Per app + caller |
-| Channel & message reads (`GET /messages`, `/pins`, `/reactions`, `/webhooks`, `/permissions`) | 180 / 1 min | Per channel |
+| Channel and message reads (`GET /messages`, `/pins`, `/reactions`, `/webhooks`, `/permissions`) | 180 / 1 min | Per channel |
 | Channel message writes, reactions, pins, threads, poll votes | 60 / 1 min | Per channel |
-| Thread listings & counts (`GET /threads`, `/threads/counts`, `/thread`) | 240 / 1 min | Per channel |
-| Typing indicator & voice moderation | 120 / 1 min | Per channel |
+| Thread lists and counts (`GET /threads`, `/threads/counts`, `/thread`) | 240 / 1 min | Per channel |
+| Typing indicator and voice moderation | 120 / 1 min | Per channel |
 | Channel search / server search | 40 / 1 min (channel) · 60 / 1 min (server) | Per channel / per bot |
 | Channel settings, delete, restore, permission overrides | 30 / 5 min | Per channel |
-| Server list & get (`GET /servers`, `GET /servers/:serverId`) | 60 / 1 min | Per bot |
-| Server settings & leave (`PATCH /servers/:id`, `POST /leave`) | 15 / 10 min | Per server |
+| Server list and get (`GET /servers`, `GET /servers/:serverId`) | 60 / 1 min | Per bot |
+| Server settings and leave (`PATCH /servers/:id`, `POST /leave`) | 15 / 10 min | Per server |
 | Server resource reads (members, roles, bans, emojis, invites, meetings, channels) | 120 / 1 min | Per server |
 | Server resource writes (roles, members, kicks/bans, emojis, invites, meetings, channels) | 60 / 5 min | Per server (separate from reads) |
 | Member search (`GET /members?query=...`) | 90 / 1 min | Per bot |
@@ -68,11 +68,11 @@ To help you size your queues, here are the base per-bot limits for common route 
 | Webhook management (`PATCH`/`DELETE`/`regenerate-token`) | 30 / 5 min | Per bot |
 | Webhook execute (`POST /webhooks/:id/:token`) | 60 / 1 min | Per webhook (shared across senders) |
 | Presence updates (`PATCH /users/@me/presence`) | 120 / 1 min | Per bot |
-| Default fallback for other routes | 180 `GET` / 1 min · 45 writes / 5 min | Per route |
+| Fallback for other routes | 180 `GET` / 1 min · 45 writes / 5 min | Per route |
 
-## Automatic retry helper
+## Retry helper
 
-This helper reads the `Retry-After` header (falling back to `X-RateLimit-Reset-After` or `1` second) and retries `429` responses cleanly:
+This helper reads `Retry-After` (falling back to `X-RateLimit-Reset-After` or `1` second) and retries `429` responses:
 
 <CodeGroup>
 
@@ -130,8 +130,8 @@ async def api_with_retry(method, path, body=None, max_attempts=4):
 
 </CodeGroup>
 
-## Best practices
+## Avoiding limits
 
-- **Proactively pace requests:** track `X-RateLimit-Remaining` and `X-RateLimit-Reset-After` per `X-RateLimit-Bucket` so you pause *before* hitting `429`.
-- **Cache gateway state:** channels, roles, and server metadata are pushed on `ServerCreate` and update events — avoid polling REST endpoints on every command.
-- **Avoid invalid unauthenticated floods:** an IP address that triggers **10,000** `401`, `403`, or `429` responses within 1 hour without a valid token is automatically blocked for **6 hours**.
+- Track `X-RateLimit-Remaining` and `X-RateLimit-Reset-After` per `X-RateLimit-Bucket` so your client pauses before hitting `429`.
+- Cache channels, roles, and server metadata from gateway events instead of polling HTTP routes.
+- An IP address that causes **10,000** `401`, `403`, or `429` responses in 1 hour without a valid token is blocked for **6 hours**.

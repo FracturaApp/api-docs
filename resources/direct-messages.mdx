@@ -1,19 +1,19 @@
 ---
 title: Direct messages
-description: Open private 1-on-1 channels with teammates and understand bot DM restrictions.
+description: Open 1-on-1 channels with users and understand bot DM restrictions.
 keywords: [direct messages, dm, private channels, recipientId, 40022]
 order: 54
 ---
 
-A bot can open a direct message (DM) with any human user who shares **at least one server where the bot's integration is installed**. No extra scope is required.
+A bot can open a direct message (DM) with any human user who shares at least one server where the integration is installed. No extra scope is needed.
 
-Users cannot initiate a DM with a bot themselves, and a user must accept direct messages from shared server members (and not have blocked the bot).
+Users cannot start a DM with a bot themselves. The recipient must accept DMs from shared server members and must not have blocked the bot.
 
 <Caution title="Bots cannot read DM replies or history">
 
-- Bots can **never** list DM history (`GET /channels/:id/messages`, `/messages/at`, and search fail in DMs).
-- On `MessageCreate` / `MessageUpdate` in a DM, **other users' message content is always redacted to empty** regardless of server scopes. Only messages sent by the bot itself are readable.
-- Use DMs for **outbound notifications** (alerts, scheduled digests, approval links), and use [slash commands](/docs/slash-commands) or [ephemeral replies](/docs/responding#ephemeral-messages) in server channels when you need user input.
+- Bots cannot list DM history (`GET /channels/:id/messages`, `/messages/at`, and search fail in DMs).
+- On `MessageCreate` and `MessageUpdate` in a DM, other users' message content is always redacted to empty regardless of server scopes. Only messages sent by the bot itself are readable.
+- Use DMs for outbound alerts or notifications, and use [slash commands](/docs/slash-commands) or [ephemeral replies](/docs/responding#ephemeral-messages) in server channels when you need user input.
 
 </Caution>
 
@@ -27,7 +27,7 @@ Users cannot initiate a DM with a bot themselves, and a user must accept direct 
   </Field>
 </Fields>
 
-Returns `{ "id": "1290000000000000000" }` (reusing the existing DM channel if one is already open). Then send messages with [`POST /channels/:channelId/messages`](/docs/messages#create-a-message).
+Returns `{ "id": "1290000000000000000" }`, reusing the existing DM channel if one already exists. Send messages to it with [`POST /channels/:channelId/messages`](/docs/messages#create-a-message).
 
 <CodeGroup>
 
@@ -37,7 +37,7 @@ async function sendDirectMessage(userId, content) {
   return api("POST", `/channels/${id}/messages`, { content });
 }
 
-await sendDirectMessage(userId, "Your quarterly audit export is ready for review.");
+await sendDirectMessage(userId, "Your export is ready.");
 ```
 
 ```python
@@ -46,20 +46,20 @@ async def send_direct_message(user_id, content):
     return await api("POST", f"/channels/{channel['id']}/messages", {"content": content})
 
 
-await send_direct_message(user_id, "Your quarterly audit export is ready for review.")
+await send_direct_message(user_id, "Your export is ready.")
 ```
 
 </CodeGroup>
 
-## List & close direct messages
+## List and close direct messages
 
 <Endpoint method="GET" path="/users/@me/channels" auth="Bot token" status={200} />
 
-Returns the bot's open DM channels (`type: 2`, with `recipients`). `lastMessage` is `null` unless the bot authored it.
+Returns the bot's open DM channels (`type: 2`, with `recipients`). `lastMessage` is `null` unless the bot sent it.
 
 <Endpoint method="DELETE" path="/users/@me/channels/:channelId" auth="Bot token" status={204} />
 
-Hides the DM channel from the bot's list without deleting its messages.
+Hides the DM channel from the bot's list without deleting messages.
 
 ## Errors
 

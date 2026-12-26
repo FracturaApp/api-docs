@@ -1,17 +1,18 @@
 ---
 title: Members
-description: Fetch and search server members, update nicknames and timeouts, and assign or remove roles.
+description: Fetch and search server members, update nicknames and timeouts, and manage member roles.
 keywords: [members, membership id, query, members.read, nickname, roles, outOfOffice]
 order: 61
 ---
 
-A **member** represents a user's membership in a specific server.
+A member represents a user's membership in one server.
 
 <Caution title="Membership id vs. user.id">
 
-`member.id` is the **membership record ID**, not the user's account ID.
-- Use **`user.id`** in path parameters (`/servers/:serverId/members/:userId`).
-- Use **`member.id`** for pagination cursors (`after` and `before`) on `GET /servers/:serverId/members`.
+`member.id` is the membership record ID, not the user's account ID.
+
+- Use `user.id` in path parameters (`/servers/:serverId/members/:userId`).
+- Use `member.id` for `after` and `before` pagination cursors on `GET /servers/:serverId/members`.
 
 </Caution>
 
@@ -27,7 +28,7 @@ A **member** represents a user's membership in a specific server.
   <Field name="joinedAt" type="string" required>ISO 8601 join timestamp.</Field>
   <Field name="timeoutUntil" type="string" nullable>ISO 8601 timeout expiry. Redacted to `null` for other members unless the bot holds **Timeout Members**.</Field>
   <Field name="outOfOffice" type="object" nullable>
-    Active out-of-office status: `{ kind, message, startsAt, endsAt }` where `kind` is `0` OutOfOffice, `1` Vacation, or `2` Sick. Requires the `presence.read` scope for other members.
+    Out-of-office status: `{ kind, message, startsAt, endsAt }` where `kind` is `0` OutOfOffice, `1` Vacation, or `2` Sick. Requires `presence.read` for other members.
   </Field>
 </Fields>
 
@@ -35,23 +36,23 @@ A **member** represents a user's membership in a specific server.
 
 <Endpoint method="GET" path="/servers/:serverId/members/:userId" auth="Bot token" status={200} />
 
-Returns a single member by their `userId`. Does not require `members.read`.
+Returns one member by `userId`. Does not require `members.read`.
 
-## List & search members
+## List and search members
 
 <Endpoint method="GET" path="/servers/:serverId/members" auth="Bot token" scopes={["members.read"]} status={200} />
 
-- **Full directory listing** (without `query`) also requires **Kick Members**, **Ban Members**, or **Timeout Members**.
-- **Searching** (with `query`) requires only `members.read` — no moderation permission is needed.
+- Listing all members (without `query`) also requires **Kick Members**, **Ban Members**, or **Timeout Members**.
+- Searching (with `query`) requires only `members.read`, with no moderation permission.
 
 | Query | Description |
 | --- | --- |
-| `query?` | Search by display name or server nickname (1–100 chars). |
-| `limit?` | `1`–`1000` (default `100`). |
+| `query?` | Search by display name or server nickname (1-100 chars). |
+| `limit?` | `1`-`1000` (default `100`). |
 | `after?` | Return members with membership `id` greater than this cursor. |
 | `before?` | Return members with membership `id` less than this cursor. |
 
-Members are returned in ascending order by membership `id`:
+Members return in ascending order by membership `id`:
 
 <CodeGroup>
 
@@ -94,27 +95,25 @@ async def all_members(server_id):
 Send at least one field. Returns `{ serverId, userId, nickname?, timeoutUntil? }`.
 
 <Fields title="Update member body">
-  <Field name="nickname" type="string" optional nullable constraint="1–32 chars">
-    Requires **Change Nickname** for the bot itself, or **Manage Nicknames** plus [role hierarchy](/docs/permissions#role-hierarchy--grant-rule) for another member. `null` clears the nickname.
+  <Field name="nickname" type="string" optional nullable constraint="1-32 chars">
+    Requires **Change Nickname** for the bot itself, or **Manage Nicknames** plus [role hierarchy](/docs/permissions#role-hierarchy-and-grant-rule) for another member. `null` clears the nickname.
   </Field>
   <Field name="timeoutUntil" type="string" optional nullable>
-    ISO 8601 timestamp (`null` clears the timeout). Requires **Timeout Members** plus role hierarchy. Read [Timeouts](/docs/moderation#timeouts).
+    ISO 8601 timestamp (`null` clears the timeout). Requires **Timeout Members** plus role hierarchy. See [Timeouts](/docs/moderation#timeouts).
   </Field>
 </Fields>
 
 <CodeGroup>
 
 ```javascript
-// Update the bot's own nickname (bot user ID === APPLICATION_ID).
 await api("PATCH", `/servers/${serverId}/members/${APPLICATION_ID}`, {
-  nickname: "Release Bot",
+  nickname: "Deploy Bot",
 });
 ```
 
 ```python
-# Update the bot's own nickname (bot user ID === APPLICATION_ID).
 await api("PATCH", f"/servers/{server_id}/members/{APPLICATION_ID}", {
-    "nickname": "Release Bot",
+    "nickname": "Deploy Bot",
 })
 ```
 
@@ -122,23 +121,23 @@ await api("PATCH", f"/servers/{server_id}/members/{APPLICATION_ID}", {
 
 ## Manage member roles
 
-All three role-assignment endpoints require **Assign Roles** and accept a bare JSON array of up to **100 role IDs**.
+All three routes require **Assign Roles** and take a bare JSON array of up to **100 role IDs**.
 
-- Every role being added or removed must rank **strictly below** the bot's highest role (the target member's own highest role is not checked).
+- Every role being added or removed must rank below the bot's highest role (the target member's own rank is not checked).
 - You cannot add or remove `@everyone` or a managed role (`400` `50011`).
 - Returns `{ "roleIds": [...] }` with the member's full resulting role list.
 
 <Endpoint method="POST" path="/servers/:serverId/members/:userId/roles" auth="Bot token" permissions={["Assign Roles"]} status={200} />
 
-Adds the listed role IDs to the member.
+Adds the listed role IDs.
 
 <Endpoint method="DELETE" path="/servers/:serverId/members/:userId/roles" auth="Bot token" permissions={["Assign Roles"]} status={200} />
 
-Removes the listed role IDs from the member.
+Removes the listed role IDs.
 
 <Endpoint method="PUT" path="/servers/:serverId/members/:userId/roles" auth="Bot token" permissions={["Assign Roles"]} status={200} />
 
-Replaces the member's assignable roles with the listed IDs while automatically preserving `@everyone` and managed roles. Refused with `403` if the replacement would drop a role at or above the bot's highest role.
+Replaces the member's assignable roles while keeping `@everyone` and managed roles. Rejected with `403` if it would remove a role at or above the bot's highest role.
 
 <CodeGroup>
 

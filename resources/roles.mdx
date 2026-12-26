@@ -1,22 +1,22 @@
 ---
 title: Roles
-description: List, create, update, reorder, and delete server roles and inspect member counts.
+description: List, create, update, reorder, and delete server roles, and read role member counts.
 keywords: [roles, permissions, position, hoist, mentionable, reorder, managed role, 50050]
 order: 62
 ---
 
-Roles group permissions, visual colors, and mention targets for server members. A server can have up to **250 roles** (counting `@everyone`, excluding bot managed roles; exceeding this limit returns `400` `50050` `MaxRolesReached`).
+Roles group permissions, colors, and mention targets for server members. A server supports up to **250 roles** (counting `@everyone`, excluding managed bot roles; exceeding this returns `400` `50050` `MaxRolesReached`).
 
 ## Role object
 
 <Fields title="Role fields">
   <Field name="id" type="snowflake" required>Role ID. For `@everyone`, `id` equals `serverId`.</Field>
-  <Field name="name" type="string" required>Role name (1–100 characters).</Field>
-  <Field name="color" type="integer" required>RGB integer (`0`–`16777215`; `0` means default/no color).</Field>
+  <Field name="name" type="string" required>Role name (1-100 chars).</Field>
+  <Field name="color" type="integer" required>RGB integer (`0`-`16777215`; `0` means no color).</Field>
   <Field name="permissions" type="PermissionArray" required>Permissions in [wire format](/docs/permissions#wire-format).</Field>
   <Field name="position" type="integer" required>Hierarchy rank (`@everyone` is `0`; higher numbers rank higher).</Field>
   <Field name="hoist" type="boolean" required>Displays role members in a separate sidebar group when `true`.</Field>
-  <Field name="mentionable" type="boolean" required>Allows any member to mention the role via `<@&ROLE_ID>`.</Field>
+  <Field name="mentionable" type="boolean" required>Lets any member mention the role with `<@&ROLE_ID>`.</Field>
   <Field name="deletable" type="boolean" optional>Present on create/update responses and role events (`false` for `@everyone` and managed roles).</Field>
   <Field name="flags" type="string" optional>Decimal bitfield string. Present on create/update responses and role events.</Field>
 </Fields>
@@ -29,7 +29,7 @@ Returns all roles in the server sorted from highest `position` to lowest.
 
 <Endpoint method="GET" path="/servers/:serverId/roles/:roleId" auth="Bot token" status={200} />
 
-Returns a single role.
+Returns one role.
 
 <Endpoint method="GET" path="/servers/:serverId/roles/:roleId/member-count" auth="Bot token" permissions={["View Roles"]} status={200} />
 
@@ -39,11 +39,11 @@ Returns `{ "count": 42 }`.
 
 <Endpoint method="POST" path="/servers/:serverId/roles" auth="Bot token" permissions={["Create Roles"]} status={200} />
 
-New roles are inserted at `position: 1` (directly above `@everyone`). Per the [grant rule](/docs/permissions#role-hierarchy--grant-rule), every permission bit included in `permissions` must already be held by the bot.
+New roles start at `position: 1` (just above `@everyone`). Per the [grant rule](/docs/permissions#role-hierarchy-and-grant-rule), every permission bit included in `permissions` must already be held by the bot.
 
 <Fields title="Create role body">
-  <Field name="name" type="string" required constraint="1–100 chars">Role name.</Field>
-  <Field name="color" type="integer" optional defaultValue="0" constraint="0–16777215">RGB integer.</Field>
+  <Field name="name" type="string" required constraint="1-100 chars">Role name.</Field>
+  <Field name="color" type="integer" optional defaultValue="0" constraint="0-16777215">RGB integer.</Field>
   <Field name="hoist" type="boolean" optional defaultValue="false">Display separately in the member list.</Field>
   <Field name="mentionable" type="boolean" optional defaultValue="false">Allow all members to mention.</Field>
   <Field name="permissions" type="PermissionArray" optional defaultValue="[]">Initial permissions.</Field>
@@ -56,7 +56,7 @@ const role = await api("POST", `/servers/${serverId}/roles`, {
   name: "On-Call",
   color: 0x5dbd4e,
   mentionable: true,
-  permissions: [["1", "2"], ["2", "129"]], // View Channels + Send Messages + Add Reactions
+  permissions: [["1", "2"], ["2", "129"]],
 });
 ```
 
@@ -65,28 +65,28 @@ role = await api("POST", f"/servers/{server_id}/roles", {
     "name": "On-Call",
     "color": 0x5DBD4E,
     "mentionable": True,
-    "permissions": [["1", "2"], ["2", "129"]],  # View Channels + Send Messages + Add Reactions
+    "permissions": [["1", "2"], ["2", "129"]],
 })
 ```
 
 </CodeGroup>
 
-## Update & reorder roles
+## Update and reorder roles
 
 ### Update a role
 
 <Endpoint method="PATCH" path="/servers/:serverId/roles/:roleId" auth="Bot token" permissions={["Edit Roles"]} status={200} />
 
-Accepts the same fields as create (send at least one). The target role must rank **strictly below** the bot's highest role, and any newly added permission bit must satisfy the grant rule.
+Accepts the same fields as create (send at least one). The target role must rank below the bot's highest role, and any newly added permission bit must satisfy the grant rule.
 
-- For `@everyone`, only `permissions` and `mentionable` may be changed (`400` `50010` otherwise).
+- On `@everyone`, only `permissions` and `mentionable` can be changed (`400` `50010` otherwise).
 - A bot can edit its own managed role only if it also holds another role ranked higher than the managed role.
 
 ### Reorder roles
 
 <Endpoint method="PATCH" path="/servers/:serverId/roles/reorder" auth="Bot token" permissions={["Edit Roles"]} status={200} />
 
-Both the current and new positions of every moved role must rank strictly below the bot's highest role. Do not include `@everyone` (always position `0`). Returns `{ "serverId", "roles" }`.
+Both the current and new positions of each moved role must rank below the bot's highest role. Omit `@everyone` (always position `0`). Returns `{ "serverId", "roles" }`.
 
 ```json
 {
@@ -103,9 +103,9 @@ Both the current and new positions of every moved role must rank strictly below 
 
 The role must rank below the bot's highest role. `@everyone` and managed roles cannot be deleted (`400` `50008`).
 
-<Note title="Cache update on RoleDelete">
+<Note title="Cache updates on RoleDelete">
 
-Deleting a role emits `RoleDelete` but does **not** emit individual `MemberUpdate` events for every member who held it. Remove the deleted role ID from your local member cache when handling `RoleDelete`.
+Deleting a role emits `RoleDelete` without sending individual `MemberUpdate` events for every member who held it. Remove the deleted role ID from cached members when handling `RoleDelete`.
 
 </Note>
 

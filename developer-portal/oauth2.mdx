@@ -274,7 +274,7 @@ Workspace scopes work only in workspaces the app owner belongs to unless approve
 | `GET` | `/oauth2/workspaces` | `workspaces.read` | Workspaces approved on consent: `{ id, name, iconHash, status, tier, role }`. |
 | `GET` | `/workspaces/:workspaceId` | `workspaces.read` | Workspace details. |
 | `GET` | `/workspaces/:workspaceId/audit-log` | `workspaces.audit` | Workspace audit log entries. |
-| `GET` | `/workspaces/:workspaceId/members` | `workspaces.members` | Supports `query` (<=100 chars) and `limit` (1-100, default 25). |
+| `GET` | `/workspaces/:workspaceId/members` | `workspaces.members` | Supports `query` (up to 100 chars) and `limit` (1-100, default 25). |
 | `POST` | `/workspaces/:workspaceId/members` | `workspaces.members.manage` | Body `{ email, role }` (`"admin"`, `"teams"`, or `"member"`). |
 | `PATCH` | `/workspaces/:workspaceId/members/:userId` | `workspaces.members.manage` | Body `{ role }`. |
 | `DELETE` | `/workspaces/:workspaceId/members/:userId` | `workspaces.members.manage` | Removes a workspace member. |

@@ -33,7 +33,7 @@ Answer each interaction (except `ModalCancel` `6`) by sending one HTTP callback 
 | `2` | `DeferredMessage` | `flags?` (optional object) | `{ "messageId": "..." }` | Posts a loading placeholder (`flags` includes `64`) that you edit later via `PATCH`. |
 | `3` | `UpdateMessage` | `content?`, `components?`, `flags?` | `{ "messageId": "..." }` | Edits the message containing the component or form. |
 | `4` | `DeferredUpdate` | Omit `data` | `{ "messageId": "..." }` (or `{}` for `ModalComponent`) | Acknowledges a component, form, or modal button without changing the message yet. |
-| `5` | `AutocompleteResult` | `choices` (<=25) | `{}` | Returns autocomplete suggestions. See [Autocomplete](/docs/autocomplete). |
+| `5` | `AutocompleteResult` | `choices` (up to 25) | `{}` | Returns autocomplete suggestions. See [Autocomplete](/docs/autocomplete). |
 | `6` | `Modal` | Modal object | `{}` | Opens or replaces a modal. See [Modals](/docs/modals). |
 | `7` | `ModalError` | `message?`, `fields?` | `{}` | Keeps the modal open and displays validation errors. |
 

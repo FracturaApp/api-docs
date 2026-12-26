@@ -1,11 +1,11 @@
 ---
 title: Markdown
-description: Format text in messages, TextDisplay components, FieldsGrid values, and bot bios.
+description: Supported Markdown syntax in messages, TextDisplay components, FieldsGrid values, and bot bios.
 keywords: [markdown, formatting, tables, mentions, timestamps, code blocks, spoilers, bio]
 order: 43
 ---
 
-Fractura renders Markdown across message `content` (up to 4,000 characters), [`TextDisplay`](/docs/component-reference#textdisplay) components, and [`FieldsGrid`](/docs/component-reference#fieldsgrid) values.
+Fractura parses Markdown in message `content` (up to 4,000 characters), [`TextDisplay`](/docs/component-reference#textdisplay) components, and [`FieldsGrid`](/docs/component-reference#fieldsgrid) values.
 
 ## Inline formatting
 
@@ -19,11 +19,11 @@ Fractura renders Markdown across message `content` (up to 4,000 characters), [`T
 | `` `code` `` | Inline code (use `` `` a`b `` `` to include a literal backtick) |
 | `***bold italic***` | Bold and italic |
 
-- Underscores inside words (`snake_case_name`) do not trigger italics.
-- Inline styles can span multiple lines, but stop at a blank line.
+- Underscores inside words (`snake_case_name`) do not start italics.
+- Inline styles can span lines, but end at a blank line.
 - Escape formatting characters with a backslash: `\*`, `\_`, `\#`, `\>`.
 
-## Headings & subtext
+## Headings and subtext
 
 ```text
 # Large heading
@@ -32,7 +32,7 @@ Fractura renders Markdown across message `content` (up to 4,000 characters), [`T
 -# Small muted subtext
 ```
 
-Three heading levels (`#`, `##`, `###`) are supported; `####` renders as plain text. Always place a space after the marker at the start of the line.
+Three heading levels (`#`, `##`, `###`) are supported; `####` renders as plain text. Put a space after the marker at the start of the line.
 
 ## Block quotes
 
@@ -44,7 +44,7 @@ Three heading levels (`#`, `##`, `###`) are supported; `####` renders as plain t
 of the message is quoted.
 ```
 
-Quotes do not nest. GitHub-style `> [!NOTE]` callouts render as regular block quotes.
+Quotes do not nest. `> [!NOTE]` renders as a regular block quote.
 
 ## Lists
 
@@ -57,11 +57,11 @@ Quotes do not nest. GitHub-style `> [!NOTE]` callouts render as regular block qu
 2. Second item
 ```
 
-Use `-` or `*` for unordered lists (`+` does not create a list) and `1.` for ordered lists (`1)` does not). Ordered lists preserve their starting number.
+Use `-` or `*` for bullet lists (`+` does not make a list) and `1.` for ordered lists (`1)` does not). Ordered lists preserve their starting number.
 
 ## Tables
 
-Fractura renders Markdown tables in messages with optional column alignment:
+Messages render Markdown tables with column alignment:
 
 ```markdown
 | Service | Status | Latency |
@@ -74,11 +74,11 @@ Fractura renders Markdown tables in messages with optional column alignment:
 
 ````text
 ```typescript
-console.log("Hello, Fractura!");
+console.log("Hello");
 ```
 ````
 
-Syntax highlighting supports common languages and aliases including `bash`, `c`, `cpp`, `csharp`, `css`, `diff`, `dockerfile`, `go`, `graphql`, `html`, `ini`, `java`, `javascript` (`js`), `json`, `jsx`, `kotlin`, `lua`, `markdown`, `php`, `python` (`py`), `ruby`, `rust`, `scala`, `shell`, `sql`, `swift`, `toml`, `tsx`, `typescript` (`ts`), `xml`, and `yaml`.
+Syntax highlighting covers `bash`, `c`, `cpp`, `csharp`, `css`, `diff`, `dockerfile`, `go`, `graphql`, `html`, `ini`, `java`, `javascript` (`js`), `json`, `jsx`, `kotlin`, `lua`, `markdown`, `php`, `python` (`py`), `ruby`, `rust`, `scala`, `shell`, `sql`, `swift`, `toml`, `tsx`, `typescript` (`ts`), `xml`, and `yaml`.
 
 ## Links
 
@@ -88,8 +88,8 @@ https://frta.dev
 <https://frta.dev>
 ```
 
-- Masked links (`[label](url)`) must use `http://` or `https://`; the label cannot be empty, a bare URL, or contain a mention.
-- Wrap a bare URL in angle brackets (`<https://...>`) to suppress its [link preview](/docs/link-previews).
+- Masked links (`[label](url)`) must use `http://` or `https://`. The label cannot be empty, a bare URL, or contain a mention.
+- Wrap a URL in angle brackets (`<https://...>`) to suppress its [link preview](/docs/link-previews).
 
 ## Mentions
 
@@ -100,23 +100,23 @@ https://frta.dev
 | `<#CHANNEL_ID>` | Links to a channel. |
 | `@everyone` | Notifies channel members (requires **Mention Everyone**). |
 | `@here` | Notifies active channel members (requires **Mention Everyone**). |
-| `</name:COMMAND_ID>` | Clickable slash command mention (`</name sub:ID>` and `</name group sub:ID>` also supported). |
+| `</name:COMMAND_ID>` | Clickable slash command mention (`</name sub:ID>` and `</name group sub:ID>` also work). |
 
-<Caution title="Mentions inside code blocks still notify">
+<Caution title="Mentions inside code blocks notify">
 
-Server-side mention parsing scans raw message text (as well as `TextDisplay` and `FieldsGrid` component text). A mention written inside a fenced code block or inline code can still trigger notifications unless you restrict it with [`allowedMentions`](/docs/messages#allowed-mentions).
+Mention parsing scans raw message text (including inside code blocks, `TextDisplay`, and `FieldsGrid` values). Set [`allowedMentions`](/docs/messages#allowed-mentions) whenever you echo untrusted text.
 
 </Caution>
 
 ## Emoji
 
-- Use literal Unicode characters (`👋`) — `:shortcodes:` are not converted automatically.
+- Use literal Unicode characters (`👋`); `:shortcodes:` are not converted.
 - Custom emojis: `<:name:EMOJI_ID>` (static) or `<a:name:EMOJI_ID>` (animated).
-- Messages containing only 1–10 emojis render larger.
+- Messages containing only 1-10 emojis render larger.
 
-## Dynamic timestamps
+## Timestamps
 
-Format Unix timestamps (in **seconds**) so every reader sees the date/time in their own time zone and locale:
+Format Unix timestamps (in seconds) in the reader's local time zone and locale:
 
 ```text
 <t:1790000000>
@@ -129,15 +129,15 @@ Format Unix timestamps (in **seconds**) so every reader sees the date/time in th
 | `T` | Time with seconds |
 | `d` | Short date |
 | `D` | Long date |
-| `f` | Date and time (default when style is omitted) |
+| `f` | Date and time (default) |
 | `F` | Day of week, date, and time |
 | `s` | Short date and short time |
 | `S` | Short date and time with seconds |
-| `R` | Relative time (e.g. `in 5 minutes`) |
+| `R` | Relative time (for example `in 5 minutes`) |
 
-## Bot bio restrictions
+## Bot bio
 
-Bot bios (≤190 characters) support a narrower subset of Markdown:
+Bot bios (`<=190` characters) allow a smaller subset:
 
-- **Allowed:** inline text styles, inline code, subtext (`-#`), quotes, links, emoji, and timestamps.
-- **Not allowed:** headings, lists, tables, code blocks, and mentions.
+- Allowed: inline text styles, inline code, subtext (`-#`), quotes, links, emoji, and timestamps.
+- Not allowed: headings, lists, tables, code blocks, and mentions.

@@ -1,13 +1,13 @@
 ---
 title: Webhooks
-description: Create incoming webhooks, post messages and components without a bot token, and integrate Slack-compatible payloads.
+description: Create incoming webhooks, post messages and components without a bot token, and accept Slack payloads.
 keywords: [webhooks, incoming webhook, slack webhook, components, regenerate-token, 50032]
 order: 56
 ---
 
-An **incoming webhook** provides a secret URL that external services (CI pipelines, monitoring tools, billing alerts) can POST to in order to deliver messages into a single text channel — without holding a bot token.
+An incoming webhook gives external services (CI pipelines, monitoring tools, alert routers) a secret URL that posts into one text channel without needing a bot token.
 
-Managing webhooks via the bot API requires **Manage Webhooks** in the channel (no extra install scope is needed). Users can also create a webhook during an OAuth2 authorization using the `webhook.incoming` scope ([OAuth2](/docs/oauth2#3-exchange-the-code-for-tokens)).
+Managing webhooks with a bot token requires **Manage Webhooks** in the channel, with no extra install scope. Users can also create a webhook during an OAuth2 flow with the `webhook.incoming` scope ([OAuth2](/docs/oauth2#3-exchange-the-code-for-tokens)).
 
 ## Webhook object
 
@@ -15,13 +15,13 @@ Managing webhooks via the bot API requires **Manage Webhooks** in the channel (n
   <Field name="id" type="snowflake" required>Webhook ID.</Field>
   <Field name="channelId" type="snowflake" required>Target text channel ID.</Field>
   <Field name="serverId" type="snowflake" required>Server ID.</Field>
-  <Field name="user" type="User" required>The webhook's display user (flag `16` `Webhook`), shown as message author.</Field>
+  <Field name="user" type="User" required>Webhook display user (flag `16` `Webhook`), shown as message author.</Field>
   <Field name="creator" type="User" required>User or bot that created the webhook.</Field>
   <Field name="flags" type="string" required>Decimal bitfield (`"1"` if created by a bot).</Field>
   <Field name="createdAt" type="string" required>ISO 8601 creation timestamp.</Field>
   <Field name="updatedAt" type="string" required>ISO 8601 last update timestamp.</Field>
-  <Field name="token" type="string" optional>Secret token (`frac_whk_...`). Returned **only** on create and regenerate.</Field>
-  <Field name="url" type="string" optional>Full execution URL. Returned **only** on create and regenerate.</Field>
+  <Field name="token" type="string" optional>Secret token (`frac_whk_...`). Returned only on create and regenerate.</Field>
+  <Field name="url" type="string" optional>Full execution URL. Returned only on create and regenerate.</Field>
 </Fields>
 
 ## Create a webhook
@@ -31,13 +31,13 @@ Managing webhooks via the bot API requires **Manage Webhooks** in the channel (n
 The target must be a text channel (not a DM, thread, or category). Each channel supports up to **15 webhooks** (`400` `50030`).
 
 <Fields title="Create webhook body">
-  <Field name="name" type="string" required constraint="1–80 chars">Display name. Cannot be `"everyone"` or `"here"` (`400` `50027`).</Field>
-  <Field name="avatarAttachmentId" type="snowflake" optional nullable>Icon uploaded via [`POST /attachments`](/docs/attachments) with `type: 0` and **`contextType: 0`**.</Field>
+  <Field name="name" type="string" required constraint="1-80 chars">Display name. Cannot be `"everyone"` or `"here"` (`400` `50027`).</Field>
+  <Field name="avatarAttachmentId" type="snowflake" optional nullable>Icon uploaded via [`POST /attachments`](/docs/attachments) with `type: 0` and `contextType: 0`.</Field>
 </Fields>
 
-<Danger title="Store the webhook URL immediately">
+<Danger title="Store the webhook URL right away">
 
-`token` and `url` are returned only when creating the webhook or regenerating its token. `GET /channels/:channelId/webhooks` never exposes secrets.
+`token` and `url` are returned only when creating the webhook or regenerating its token. `GET /channels/:channelId/webhooks` omits secrets.
 
 </Danger>
 
@@ -47,22 +47,22 @@ The target must be a text channel (not a DM, thread, or category). Each channel 
 
 <Caution title="Omit the Authorization header">
 
-Sending an `Authorization` header to a webhook execution URL fails immediately with `401` (`10007` `Unauthorized`).
+Sending an `Authorization` header to a webhook URL returns `401` (`10007` `Unauthorized`).
 
 </Caution>
 
-Pass optional `?threadId=<snowflake>` to post into a thread belonging to the webhook's channel. Rate limit: **60 requests per minute** per webhook, shared across all senders.
+Pass optional `?threadId=<snowflake>` to post in a thread of the webhook's channel. Rate limit: **60 requests per minute** per webhook, shared across all senders.
 
 <Fields title="Execute webhook body">
-  <Field name="content" type="string" optional constraint="1–4,000 chars">Message Markdown. Optional when `components` is provided.</Field>
+  <Field name="content" type="string" optional constraint="1-4,000 chars">Message Markdown. Optional when `components` is provided.</Field>
   <Field name="components" type="Component[]" optional>
-    [Message components](/docs/components). Webhooks **created by a bot** can include interactive components (buttons, selects, forms); webhooks created by a regular user are restricted to non-interactive layout components.
+    [Message components](/docs/components). Webhooks created by a bot can send interactive components; webhooks created by a regular user are limited to non-interactive layout components.
   </Field>
-  <Field name="allowedMentions" type="object" optional>Same format as [Allowed mentions](/docs/messages#allowed-mentions).</Field>
+  <Field name="allowedMentions" type="object" optional>Same shape as [Allowed mentions](/docs/messages#allowed-mentions).</Field>
   <Field name="flags" type="integer" optional>Only `16` (`SuppressLinkPreviews`).</Field>
 </Fields>
 
-Returns `201 Created` with the created [Message object](/docs/messages#message-object). Webhook posts do not support file attachments, message replies, polls, per-message username/avatar overrides, or editing/deleting posted messages through the webhook token.
+Returns `201 Created` with the created [Message object](/docs/messages#message-object). Webhook posts do not support file attachments, message replies, polls, per-message username/avatar overrides, or editing/deleting messages via the webhook token.
 
 <CodeGroup>
 
@@ -71,7 +71,7 @@ await fetch(process.env.WEBHOOK_URL, {
   method: "POST",
   headers: { "Content-Type": "application/json" },
   body: JSON.stringify({
-    content: "Production deploy of `api` completed in 3m 12s.",
+    content: "Build #412 of `api` finished in 3m 12s.",
   }),
 });
 ```
@@ -80,11 +80,11 @@ await fetch(process.env.WEBHOOK_URL, {
 import os
 import aiohttp
 
-async def post_deploy_notice():
+async def post_notice():
     async with aiohttp.ClientSession() as http:
         async with http.post(
             os.environ["WEBHOOK_URL"],
-            json={"content": "Production deploy of `api` completed in 3m 12s."},
+            json={"content": "Build #412 of `api` finished in 3m 12s."},
         ) as response:
             response.raise_for_status()
 ```
@@ -92,7 +92,7 @@ async def post_deploy_notice():
 ```curl
 curl -X POST "$WEBHOOK_URL" \
   -H "Content-Type: application/json" \
-  -d '{"content":"Production deploy of `api` completed in 3m 12s."}'
+  -d '{"content":"Build #412 of `api` finished in 3m 12s."}'
 ```
 
 </CodeGroup>
@@ -101,39 +101,39 @@ curl -X POST "$WEBHOOK_URL" \
 
 <Endpoint method="POST" path="/webhooks/:webhookId/:token/slack" auth="Webhook URL token (no Authorization header)" status={200} />
 
-Accepts standard Slack incoming webhook JSON payloads (or `application/x-www-form-urlencoded` with a `payload` field) so existing monitoring tools (PagerDuty, Grafana, Sentry, Datadog) can post to Fractura with zero code changes.
+Accepts standard Slack incoming webhook JSON payloads (or `application/x-www-form-urlencoded` with a `payload` field) for tools like PagerDuty, Grafana, Sentry, or Datadog.
 
-- Supports `text` (up to 40,000 chars, truncated to 4,000), up to 100 `blocks` and 100 `attachments`, and `username` / `icon_url` (exposed on the message as `webhookAuthor`).
-- Link previews are suppressed by default unless an unfurl flag is enabled.
-- Responds with `200 OK` and `"ok"`.
+- Supports `text` (up to 40,000 chars, truncated to 4,000), up to 100 `blocks` and 100 `attachments`, and `username` / `icon_url` (stored on the message as `webhookAuthor`).
+- Link previews default to off unless an unfurl flag is true.
+- Returns `200 OK` with `"ok"`.
 
 ## Manage webhooks
 
 <Endpoint method="GET" path="/channels/:channelId/webhooks" auth="Bot token" permissions={["Manage Webhooks"]} status={200} />
 
-Lists all webhooks in the channel (without secret tokens).
+Lists all webhooks in the channel (without tokens).
 
 <Endpoint method="PATCH" path="/webhooks/:webhookId" auth="Bot token" permissions={["Manage Webhooks"]} status={200} />
 
-Updates `name` (1–80 chars) and/or `avatarAttachmentId` (`null` removes the avatar). Only a bot can modify a webhook created by a bot.
+Updates `name` (1-80 chars) and/or `avatarAttachmentId` (`null` removes the avatar). Only a bot can edit a webhook created by a bot.
 
 <Endpoint method="POST" path="/webhooks/:webhookId/regenerate-token" auth="Bot token" permissions={["Manage Webhooks"]} status={200} />
 
-Rotates the webhook secret, invalidating the previous URL immediately. Returns the webhook with the new `token` and `url`.
+Rotates the webhook token, invalidating the old URL immediately. Returns the webhook with the new `token` and `url`.
 
 <Endpoint method="DELETE" path="/webhooks/:webhookId" auth="Bot token" permissions={["Manage Webhooks"]} status={204} />
 
-Deletes the webhook permanently (existing messages remain).
+Deletes the webhook. Messages already posted stay in the channel.
 
 ## Errors
 
 | Code | Status | Cause |
 | --- | --- | --- |
-| `10007` | 401 | Invalid webhook token in URL, or an `Authorization` header was included. |
+| `10007` | 401 | Wrong webhook token in URL, or an `Authorization` header was sent. |
 | `50019` | 400 | Unsupported channel type for webhooks. |
 | `50026` | 404 | Webhook does not exist. |
 | `50027` | 400 | Disallowed webhook name. |
-| `50028` / `50029` | 400 | Cannot create a webhook in a DM / thread. |
+| `50028` / `50029` | 400 | Cannot create a webhook in a DM or thread. |
 | `50030` | 400 | Channel already has 15 webhooks. |
 | `50031` | 400 | `threadId` does not belong to the webhook's channel. |
 | `50032` | 403 | Non-bot caller attempted to modify a bot-created webhook. |

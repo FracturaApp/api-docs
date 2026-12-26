@@ -1,29 +1,29 @@
 ---
 title: Permissions
-description: Encode Fractura's categorized permission bitfields, compute channel overrides, and follow role hierarchy rules.
+description: Encode categorized permission bitfields, compute channel overrides, and follow role hierarchy rules.
 keywords: [permissions, bitfield, calculator, overrides, hierarchy, administrator, grant rule, 50004]
 order: 42
 ---
 
-Permissions control which actions a member or bot can perform inside a server and its channels. Fractura organizes permissions into **six categories**, each represented as its own bitfield.
+Permissions control which actions a member or bot can take in a server and its channels. Fractura splits permissions into **six categories**, each with its own bitfield.
 
-Bots are evaluated by the exact same permission engine as human members — there is no separate permission cap on bots. (Data visibility and feature access like reading message content or member lists are controlled separately by [Scopes](/docs/scopes).)
+Bots go through the same permission checks as human members. Data visibility and feature access (such as reading message content or member lists) are governed separately by [Scopes](/docs/scopes).
 
 ## Permission calculator
 
-Select permissions below to generate the exact JSON value and OAuth2 install parameter:
+Select permissions below to generate the JSON array and OAuth2 install parameter:
 
 <PermissionsCalculator />
 
 ## Wire format
 
-A permission value is a JSON array of `[category, bits]` pairs where **both values are decimal strings** (max 64 entries per request, max 20 characters per string):
+A permission value is a JSON array of `[category, bits]` pairs with both values as decimal strings (up to 64 entries per request, up to 20 characters per string):
 
 ```json
 [["1", "2"], ["2", "33"]]
 ```
 
-This example grants **View Channels** (category `1`, bit `2`) plus **Send Messages** and **Read Message History** (category `2`, bits `1 | 32 = 33`). Repeated categories in input arrays are bitwise OR-ed together; responses omit empty categories.
+This grants **View Channels** (category `1`, bit `2`) plus **Send Messages** and **Read Message History** (category `2`, bits `1 | 32 = 33`). Duplicate categories in input arrays are OR-ed together; responses omit empty categories.
 
 <CodeGroup>
 
@@ -51,7 +51,6 @@ function toPermissions(grants) {
     .filter(([, bits]) => bits !== "0");
 }
 
-// [["1","2"],["2","33"]]
 const perms = toPermissions({
   [PermissionCategory.General]: [2],
   [PermissionCategory.Text]: [1, 32],
@@ -80,13 +79,12 @@ def to_permissions(grants):
     return result
 
 
-# [["1", "2"], ["2", "33"]]
 perms = to_permissions({GENERAL: [2], TEXT: [1, 32]})
 ```
 
 </CodeGroup>
 
-## Permission categories & bits
+## Categories and bits
 
 | Category | Value |
 | --- | --- |
@@ -101,10 +99,10 @@ perms = to_permissions({GENERAL: [2], TEXT: [1, 32]})
 
 | Permission | Bit | Description |
 | --- | --- | --- |
-| `Administrator` | `1` | Grants all permissions and bypasses channel overrides and timeouts. Does **not** bypass role hierarchy. |
+| `Administrator` | `1` | Grants all permissions and skips channel overrides and timeouts. Does not bypass role hierarchy. |
 | `ViewChannels` | `2` | View channels and access their content. |
 | `ManageChannels` | `4` | Create, edit, reorder, and delete channels and permission overrides. |
-| `ManageServer` | `8` | Edit server metadata, icon, and vanity URL. |
+| `ManageServer` | `8` | Edit server settings, icon, and vanity URL. |
 | `CreateInvites` | `16` | Create invites and delete own invites. |
 | `ManageInvites` | `32` | View and revoke all server invites. |
 | `ChangeNickname` | `64` | Change own server nickname. |
@@ -115,22 +113,22 @@ perms = to_permissions({GENERAL: [2], TEXT: [1, 32]})
 | `CreateMeetings` | `2048` | Schedule public meetings. |
 | `CreatePrivateMeetings` | `4096` | Schedule private meetings. |
 | `EditMeetings` | `8192` | Edit, start, and end meetings created by others. |
-| `DeleteMeetings` | `16384` | Cancel/delete meetings created by others. |
+| `DeleteMeetings` | `16384` | Cancel or delete meetings created by others. |
 
 ### Text (`2`)
 
 | Permission | Bit | Description |
 | --- | --- | --- |
-| `SendMessages` | `1` | Post messages, send typing indicators, and reply to interactions with messages. |
-| `DeleteMessages` | `2` | Delete messages sent by other users and export public polls. |
+| `SendMessages` | `1` | Send messages, typing indicators, and interaction message replies. |
+| `DeleteMessages` | `2` | Delete messages sent by others and export public polls. |
 | `CreatePolls` | `4` | Create poll messages in server channels. |
-| `EmbedLinks` | `8` | Display link previews. |
+| `EmbedLinks` | `8` | Show link previews. |
 | `AttachFiles` | `16` | Upload files and media. |
 | `ReadMessageHistory` | `32` | Read message history, pins, reaction users, poll voters, and search results. |
 | `MentionEveryone` | `64` | Notify `@everyone`, `@here`, and non-mentionable roles. |
-| `AddReactions` | `128` | Add emoji reactions to messages. |
+| `AddReactions` | `128` | Add reactions to messages. |
 | `PinMessages` | `256` | Pin and unpin messages. |
-| `BypassSlowmode` | `512` | Post and pin without waiting for channel slowmode. |
+| `BypassSlowmode` | `512` | Post and pin without waiting for slowmode. |
 | `CreateThreads` | `1024` | Start threads from messages. |
 | `ManageThreads` | `2048` | Archive, unarchive, lock, edit, and delete any thread. |
 
@@ -140,16 +138,16 @@ perms = to_permissions({GENERAL: [2], TEXT: [1, 32]})
 | --- | --- | --- |
 | `Connect` | `1` | Join voice and stage channels. |
 | `Speak` | `2` | Speak in voice channels. |
-| `Video` | `4` | Enable camera video in voice channels. |
+| `Video` | `4` | Enable video in voice channels. |
 | `Stream` | `8` | Share screen in voice channels. |
 | `UseVoiceActivity` | `16` | Speak without push-to-talk. |
-| `PrioritySpeaker` | `32` | Be heard clearly over other speakers. |
+| `PrioritySpeaker` | `32` | Be heard over other speakers. |
 | `MuteMembers` | `64` | Server-mute members in voice channels. |
 | `DeafenMembers` | `128` | Server-deafen members in voice channels. |
 | `MoveMembers` | `256` | Move members between voice channels or disconnect them. |
 | `ManageStage` | `512` | Host stage channels and manage speakers. |
 | `RequestToSpeak` | `1024` | Raise hand to speak in stage channels. |
-| `BecomeSpeaker` | `2048` | Promote self to speaker in stage channels without host approval. |
+| `BecomeSpeaker` | `2048` | Become a speaker on stage without host approval. |
 
 ### Moderation (`8`)
 
@@ -157,7 +155,7 @@ perms = to_permissions({GENERAL: [2], TEXT: [1, 32]})
 | --- | --- | --- |
 | `KickMembers` | `1` | Kick members from the server. |
 | `BanMembers` | `2` | Ban/unban users, list bans, and receive `MemberBan`/`MemberUnban`. |
-| `TimeoutMembers` | `4` | Set/clear timeouts and view other members' `timeoutUntil`. |
+| `TimeoutMembers` | `4` | Set or clear timeouts and read other members' `timeoutUntil`. |
 | `ViewAuditLog` | `8` | Read and export the server audit log (workspace servers). |
 | `ManageReports` | `16` | Handle server reports (no bot routes). |
 
@@ -166,7 +164,7 @@ perms = to_permissions({GENERAL: [2], TEXT: [1, 32]})
 | Permission | Bit | Description |
 | --- | --- | --- |
 | `ViewRoles` | `1` | View role member counts (`GET /servers/:id/roles/:roleId/member-count`). |
-| `CreateRoles` | `2` | Create new roles. |
+| `CreateRoles` | `2` | Create roles. |
 | `EditRoles` | `4` | Edit and reorder roles below the bot's highest role. |
 | `DeleteRoles` | `8` | Delete roles below the bot's highest role. |
 | `AssignRoles` | `16` | Add, replace, or remove roles below the bot's highest role on members. |
@@ -180,54 +178,54 @@ perms = to_permissions({GENERAL: [2], TEXT: [1, 32]})
 | `CreateEmojis` | `4` | Upload and rename custom emojis. |
 | `DeleteEmojis` | `8` | Delete custom emojis. |
 
-<Accordion title="Default @everyone permissions on new servers">
+<Accordion title="Default @everyone permissions">
 
-- **General (`1`):** `ViewChannels`, `CreateInvites`, `ChangeNickname`
-- **Text (`2`):** `SendMessages`, `EmbedLinks`, `AttachFiles`, `ReadMessageHistory`, `AddReactions`, `CreateThreads`, `CreatePolls`
-- **Voice (`4`):** `Connect`, `Speak`, `Video`, `Stream`, `UseVoiceActivity`
-- **Emojis (`32`):** `UseEmojis`, `UseExternalEmojis`
+- General (`1`): `ViewChannels`, `CreateInvites`, `ChangeNickname`
+- Text (`2`): `SendMessages`, `EmbedLinks`, `AttachFiles`, `ReadMessageHistory`, `AddReactions`, `CreateThreads`, `CreatePolls`
+- Voice (`4`): `Connect`, `Speak`, `Video`, `Stream`, `UseVoiceActivity`
+- Emojis (`32`): `UseEmojis`, `UseExternalEmojis`
 
 </Accordion>
 
 ## Permission calculation order
 
-Fractura computes effective permissions in this exact order:
+Fractura evaluates effective permissions in this order:
 
 <Steps>
-  <Step title="Membership & server owner">
-    Non-members have no permissions. The **server owner** holds every permission unconditionally.
+  <Step title="Membership and owner">
+    Non-members have no permissions. The server owner has all permissions.
   </Step>
   <Step title="Base server permissions">
-    Combine `@everyone` (whose role ID equals `serverId`) with every role assigned to the member via bitwise OR.
+    Combine `@everyone` (role ID equals `serverId`) with all roles assigned to the member via bitwise OR.
   </Step>
   <Step title="Administrator short-circuit">
-    If General bit `1` (`Administrator`) is present, the member holds every permission and skips channel overrides and timeouts.
+    If General bit `1` (`Administrator`) is present, the member gets every permission and skips channel overrides and timeouts.
   </Step>
   <Step title="Channel overrides">
-    In a channel (threads inherit their parent channel's permissions), apply overrides in order — each applying `deny` then `allow`:
+    In a channel (threads inherit their parent channel's permissions), apply overrides in order, each applying `deny` then `allow`:
     1. `@everyone` override
     2. All overrides for the member's roles combined (all `deny` bits first, then all `allow` bits)
     3. Member-specific override
   </Step>
   <Step title="ViewChannels gate">
-    If `ViewChannels` is missing after overrides, **all** permissions in that channel are cleared to empty.
+    If `ViewChannels` is missing after overrides, all permissions in that channel are cleared.
   </Step>
-  <Step title="Active timeout (applied last)">
-    If the member has an active timeout, all permissions are stripped except `ViewChannels` and `ReadMessageHistory` — and only if the member already held them.
+  <Step title="Active timeout">
+    Applied last. Strips every permission except `ViewChannels` and `ReadMessageHistory`, keeping them only if the member already held them.
   </Step>
 </Steps>
 
 Direct message participants hold full permissions inside their DM channel.
 
-## Role hierarchy & grant rule
+## Role hierarchy and grant rule
 
-- **Role hierarchy:** every role has an integer `position` (`@everyone` is `0`; higher numbers rank higher). To moderate a member, edit/delete/reorder a role, set a channel override on a target, or assign a role, the target's highest role position must be **strictly lower** than the actor's highest role position. The server owner is exempt; **`Administrator` is NOT exempt from role hierarchy**.
-- **Grant rule:** when creating or editing a role, or setting a channel override's `allow` list, the actor can only **add** permission bits that the actor itself already holds. Keeping existing bits or removing bits is always allowed.
-- **Bot managed role:** installing a bot creates its managed role at position `1`. A server admin can move it higher in Server Settings to let the bot manage roles and members below it.
+- Every role has an integer `position` (`@everyone` is `0`; higher numbers rank higher). To moderate a member, edit/delete/reorder a role, write a channel override on a target, or assign a role, the target's highest role position must be strictly lower than the actor's highest role position. The server owner is exempt; `Administrator` is not.
+- When creating or editing a role, or setting a channel override's `allow` list, the actor can only add permission bits it already holds. Keeping existing bits or removing bits is allowed.
+- Installing a bot places its managed role at position `1`. A server admin must move it higher if the bot needs to manage roles or moderate members.
 
 ## Missing permission error (`50004`)
 
-When a permission check fails, Fractura returns `403` with code `50004` and lists the exact missing category/bits under `errors.permissions.missing`:
+Failed permission checks return `403` with code `50004` and list missing category/bit pairs under `errors.permissions.missing`:
 
 ```json
 {

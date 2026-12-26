@@ -1,18 +1,18 @@
 ---
 title: Users
-description: Read user accounts and profiles, inspect user flags, and update your bot's online status and custom status.
+description: Read user accounts and profiles, check user flags, and update bot presence.
 keywords: [users, displayName, user flags, presence, customStatus, notificationsPaused, profile]
 order: 69
 ---
 
-Every human account, bot, and webhook in Fractura is represented as a **User** object.
+Human accounts, bots, and webhooks all share the User object shape.
 
 ## User object
 
 <Fields title="User fields">
   <Field name="id" type="snowflake" required>User ID. For a bot, this equals the Application ID.</Field>
-  <Field name="displayName" type="string" required>User's display name (always a non-null string).</Field>
-  <Field name="avatarHash" type="string" nullable>Avatar hash (serve via [CDN](/docs/http#cdn--media-urls)).</Field>
+  <Field name="displayName" type="string" required>Display name (always a non-null string).</Field>
+  <Field name="avatarHash" type="string" nullable>Avatar hash (serve via [CDN](/docs/http#cdn-and-media-urls)).</Field>
   <Field name="flags" type="string" required>Decimal string bitfield of [user flags](#user-flags).</Field>
   <Field name="privateFlags" type="string" required>Decimal string bitfield (for other users, only bit `32` `Quarantined` is exposed).</Field>
 </Fields>
@@ -27,10 +27,10 @@ Every human account, bot, and webhook in Fractura is represented as a **User** o
 | `8` | `Bot` | Bot account. |
 | `16` | `Webhook` | Incoming webhook author. |
 | `32` | `GitHub` | GitHub integration author. |
-| `64` | `SlackImport` | Historical author created by a Slack import. |
-| `128` | `External` | External federated/shared-channel user. |
+| `64` | `SlackImport` | Author imported from Slack. |
+| `128` | `External` | External federated or shared-channel user. |
 
-Test whether a user is a bot by checking bit `8`:
+Check whether a user is a bot by testing bit `8`:
 
 <CodeGroup>
 
@@ -44,15 +44,15 @@ is_bot = (int(user["flags"]) & 8) != 0
 
 </CodeGroup>
 
-## Read users & profiles
+## Read users and profiles
 
 ### Get the bot user
 
 <Endpoint method="GET" path="/users/@me" auth="Bot token" status={200} />
 
-Returns the bot's user object along with `name` (`?string`) and `bannerHash` (`?string`).
+Returns the bot user object plus `name` (`?string`) and `bannerHash` (`?string`).
 
-### Get the bot's profile
+### Get the bot profile
 
 <Endpoint method="GET" path="/users/@me/profile" auth="Bot token" status={200} />
 
@@ -68,11 +68,11 @@ Returns the [User object](#user-object) for `:userId`, or `404` (`40006` `UserNo
 
 <Endpoint method="GET" path="/users/:userId/profile" auth="Bot token" scopes={["presence.read"]} status={200} />
 
-For bot callers, returns `{ bannerHash: ?string, outOfOffice: ?OutOfOffice }`. Reading another user's `outOfOffice` requires the `presence.read` scope in a shared server (otherwise `outOfOffice` is `null`).
+For bots, returns `{ bannerHash: ?string, outOfOffice: ?OutOfOffice }`. Reading another user's `outOfOffice` requires `presence.read` in a shared server; otherwise `outOfOffice` is `null`.
 
 ## Set bot presence
 
-Bot presence is updated **exclusively via HTTP** (the gateway does not accept `PresenceUpdate` frames from bots). Presence settings persist across reconnects, and other users see the bot's status while it has an active gateway connection. Bots cannot publish activities and never transition to Idle automatically.
+Bot presence is updated over HTTP only (the gateway rejects `PresenceUpdate` frames from bots). Presence persists across reconnects and is shown to other users while the bot has an active gateway connection. Bots cannot publish activities and do not go away automatically.
 
 <Endpoint method="PATCH" path="/users/@me/presence" auth="Bot token" status={200} />
 
@@ -80,10 +80,10 @@ Rate limit: **120 requests per minute** per bot.
 
 <Fields title="Presence body">
   <Field name="status" type="integer" optional>
-    `0` Appear offline, `1` Online, `2` Away / Idle, or `4` Active. (Value `3` is invalid and returns `400` `40008` `InvalidPresenceStatus`.)
+    `0` Appear offline, `1` Online, `2` Away / Idle, or `4` Active. Value `3` is rejected with `400` (`40008` `InvalidPresenceStatus`).
   </Field>
   <Field name="customStatus" type="object" optional nullable>
-    Pass `null` to clear, or `{ text?: string (≤128 chars), emoji?: { id?: ?snowflake, name?: string (≤64 chars) }, expiresAt?: string (ISO 8601, within 1 year) }`. Custom emojis must belong to a server the bot is a member of.
+    Pass `null` to clear, or `{ text?: string (up to 128 chars), emoji?: { id?: ?snowflake, name?: string (up to 64 chars) }, expiresAt?: string (ISO 8601, within 1 year) }`. Custom emojis must belong to a server the bot is in.
   </Field>
   <Field name="notificationsPaused" type="object" optional nullable>
     Pass `null` to clear, or `{ until: string | null }` (ISO 8601).
@@ -98,7 +98,7 @@ Returns `{ status, statusUntil, customStatus, notificationsPaused }`.
 await api("PATCH", "/users/@me/presence", {
   status: 1,
   customStatus: {
-    text: "Monitoring deploys · /status",
+    text: "Run /deploy for builds",
     emoji: { name: "🟢" },
   },
 });
@@ -108,7 +108,7 @@ await api("PATCH", "/users/@me/presence", {
 await api("PATCH", "/users/@me/presence", {
     "status": 1,
     "customStatus": {
-        "text": "Monitoring deploys · /status",
+        "text": "Run /deploy for builds",
         "emoji": {"name": "🟢"},
     },
 })
@@ -116,6 +116,6 @@ await api("PATCH", "/users/@me/presence", {
 
 </CodeGroup>
 
-## Updating the bot's display name, avatar, or bio
+## Editing the bot profile
 
-Bots cannot modify their own profile via HTTP (`PATCH /users/@me` and `PATCH /users/@me/profile` reject bot tokens with `403` `10025`). Manage the bot's display name, avatar, and bio on the **Bot** tab of the [developer portal](/docs/bot-user).
+Bots cannot edit their display name, avatar, or bio via HTTP (`PATCH /users/@me` and `PATCH /users/@me/profile` return `403` `10025`). Edit them on the **Bot** tab of the [developer portal](/docs/bot-user).

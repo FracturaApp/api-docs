@@ -1,11 +1,11 @@
 ---
 title: Polls
-description: Create public, anonymous, or sealed polls, cast or withdraw votes, inspect voters, end polls early, and export results as CSV.
+description: Create public, anonymous, or sealed polls, vote, list voters, end polls early, and export results as CSV.
 keywords: [polls, vote, voters, export, csv, MessagePollUpdate, CreatePolls]
 order: 51
 ---
 
-Polls let teams gather structured decisions directly inside a channel or DM. A poll is created as a standalone message (`type: 7`) through [`POST /channels/:channelId/messages`](/docs/messages#create-a-message) and broadcasts live tallies via the `MessagePollUpdate` gateway event.
+A poll is a standalone message (`type: 7`) created via [`POST /channels/:channelId/messages`](/docs/messages#create-a-message). Live vote changes are broadcast over the gateway as `MessagePollUpdate`.
 
 ## Visibility modes
 
@@ -13,42 +13,42 @@ Polls let teams gather structured decisions directly inside a channel or DM. A p
 | --- | --- | --- |
 | `0` | `Public` | Vote counts and voter lists are visible to everyone. |
 | `1` | `Anonymous` | Vote counts are visible, but individual voters are hidden from non-creators. |
-| `2` | `Sealed` | `voteCount` is `null` for everyone except the creator until the poll ends. |
+| `2` | `Sealed` | `voteCount` is `null` for non-creators until the poll ends. |
 
 ## Poll object
 
-Returned inside `message.poll` and from the vote/end endpoints:
+Returned on `message.poll` and from the vote and end endpoints:
 
 <Fields title="Poll fields">
-  <Field name="title" type="string" required>Poll question (1–300 characters).</Field>
-  <Field name="description" type="string" nullable>Optional context (≤1,000 characters).</Field>
+  <Field name="title" type="string" required>Poll question (1-300 chars).</Field>
+  <Field name="description" type="string" nullable>Optional details (up to 1,000 chars).</Field>
   <Field name="options" type="PollOption[]" required>Array of `{ id, text, emoji: ?Emoji, voteCount: ?integer }`. `voteCount` is `null` on an open `Sealed` poll for non-creators.</Field>
-  <Field name="maxSelections" type="integer" required>Maximum options each voter may pick (`1`–`20`, ≤ option count).</Field>
+  <Field name="maxSelections" type="integer" required>Max options each voter can select (`1`-`20`, up to option count).</Field>
   <Field name="visibility" type="integer" required>`0` Public, `1` Anonymous, or `2` Sealed.</Field>
   <Field name="expiresAt" type="string" required>ISO 8601 automatic closing time.</Field>
-  <Field name="endedAt" type="string" nullable>ISO 8601 time when the poll ended, or `null` while open.</Field>
-  <Field name="totalVoters" type="integer" required>Total unique participants who have voted.</Field>
-  <Field name="selectedOptionIds" type="integer[]" optional>Option IDs currently selected by the caller.</Field>
+  <Field name="endedAt" type="string" nullable>ISO 8601 close time, or `null` while open.</Field>
+  <Field name="totalVoters" type="integer" required>Unique users who voted.</Field>
+  <Field name="selectedOptionIds" type="integer[]" optional>Option IDs selected by the caller.</Field>
 </Fields>
 
 ## Create a poll
 
 <Endpoint method="POST" path="/channels/:channelId/messages" auth="Bot token" permissions={["View Channels", "Send Messages", "Create Polls"]} status={200} />
 
-Pass a `poll` object in the message body. `poll` **cannot** be combined with `content`, `attachments`, or `components`. (**Create Polls** is required in servers, not in DMs.)
+Send a `poll` object in the message body. `poll` cannot be combined with `content`, `attachments`, or `components`. **Create Polls** is required in servers, not in DMs.
 
 <Fields title="poll input">
-  <Field name="title" type="string" required constraint="1–300 chars">
+  <Field name="title" type="string" required constraint="1-300 chars">
     Question text.
   </Field>
-  <Field name="description" type="string" optional nullable constraint="≤1,000 chars">
-    Additional details shown below the question.
+  <Field name="description" type="string" optional nullable constraint="up to 1,000 chars">
+    Extra details under the question.
   </Field>
-  <Field name="options" type="object[]" required constraint="2–20 options">
-    Each option has `text` (1–100 chars) and optional `emoji` (`{ id?: ?snowflake, name: string } | null`).
+  <Field name="options" type="object[]" required constraint="2-20 options">
+    Each option has `text` (1-100 chars) and optional `emoji` (`{ id?: ?snowflake, name: string } | null`).
   </Field>
-  <Field name="maxSelections" type="integer" optional defaultValue="1" constraint="1–20 · ≤ options.length">
-    Maximum choices a voter can select simultaneously.
+  <Field name="maxSelections" type="integer" optional defaultValue="1" constraint="1-20 · max options.length">
+    Maximum choices per voter.
   </Field>
   <Field name="durationHours" type="integer" required>
     Allowed values: `1`, `4`, `8`, `24`, `72`, `168` (7 days), or `336` (14 days).
@@ -63,8 +63,7 @@ Pass a `poll` object in the message body. `poll` **cannot** be combined with `co
 ```javascript
 const message = await api("POST", `/channels/${channelId}/messages`, {
   poll: {
-    title: "When should we cut the v2.5 release branch?",
-    description: "Vote before end of day so QA can schedule regression runs.",
+    title: "Release cut day for v2.5?",
     options: [
       { text: "Tuesday 10:00 UTC" },
       { text: "Wednesday 10:00 UTC" },
@@ -80,8 +79,7 @@ const message = await api("POST", `/channels/${channelId}/messages`, {
 ```python
 message = await api("POST", f"/channels/{channel_id}/messages", {
     "poll": {
-        "title": "When should we cut the v2.5 release branch?",
-        "description": "Vote before end of day so QA can schedule regression runs.",
+        "title": "Release cut day for v2.5?",
         "options": [
             {"text": "Tuesday 10:00 UTC"},
             {"text": "Wednesday 10:00 UTC"},
@@ -100,7 +98,7 @@ message = await api("POST", f"/channels/{channel_id}/messages", {
 
 <Endpoint method="PUT" path="/channels/:channelId/messages/:messageId/poll/votes/@me" auth="Bot token" scopes={["messages.read"]} permissions={["View Channels"]} status={200} />
 
-Replaces the bot's vote with `{ "optionIds": [1, 2] }` and returns the updated [Poll object](#poll-object). (`messages.read` is not required if the bot created the poll.)
+Replaces the bot's vote with `{ "optionIds": [1, 2] }` and returns the updated [Poll object](#poll-object). `messages.read` is not required if the bot created the poll.
 
 <Endpoint method="DELETE" path="/channels/:channelId/messages/:messageId/poll/votes/@me" auth="Bot token" scopes={["messages.read"]} permissions={["View Channels"]} status={200} />
 
@@ -110,7 +108,7 @@ Withdraws the bot's vote and returns the updated Poll object.
 
 <Endpoint method="POST" path="/channels/:channelId/messages/:messageId/poll/end" auth="Bot token" permissions={["View Channels"]} status={200} />
 
-Closes the poll immediately. **Only the poll's creator** can call this route (`403` `80025` otherwise). Ending a poll posts a `PollResult` message (`type: 8`) referencing the poll and returns the final Poll object.
+Closes the poll immediately. Only the poll's creator can call this route (`403` `80025` otherwise). Ending a poll posts a `PollResult` message (`type: 8`) referencing the poll and returns the final Poll object.
 
 ## List voters
 
@@ -118,21 +116,21 @@ Closes the poll immediately. **Only the poll's creator** can call this route (`4
 
 Returns `[{ "user": User, "votedAt": "2026-10-02T12:00:00.000Z" }]`. Available on `Public` polls or to the poll's creator (`messages.read` is waived for the creator).
 
-- `limit?`: `1`–`100` (default `50`).
-- `after?`: user ID cursor for pagination.
+- `limit?`: `1`-`100` (default `50`).
+- `after?`: user ID cursor.
 
 ## Export results as CSV
 
 <Endpoint method="GET" path="/channels/:channelId/messages/:messageId/poll/export" auth="Bot token" scopes={["messages.read"]} permissions={["View Channels", "Read Message History"]} status={200} />
 
-Returns `text/csv` containing the poll's results. Available to the poll's creator, or to a bot with **Delete Messages** on a `Public` poll.
+Returns `text/csv` with poll results. Available to the poll's creator, or to a bot with **Delete Messages** on a `Public` poll.
 
 ## Errors
 
 | Code | Status | Cause |
 | --- | --- | --- |
 | `50004` | 403 | Missing **Create Polls** (on create) or required visibility/export permission. |
-| `80024` | 400 | Poll has already ended. |
+| `80024` | 400 | Poll already ended. |
 | `80025` | 403 | Only the poll creator can end this poll. |
 | `80026` | 404 | Unknown `optionId`. |
 | `90001` | 403 | Missing `messages.read` scope on another user's poll. |

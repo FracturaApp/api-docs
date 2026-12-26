@@ -1,23 +1,23 @@
 ---
 title: Link previews
-description: Understand how Fractura unfurls URLs, suppress previews in bot messages, and optimize Open Graph metadata.
+description: How Fractura unfurls URLs, how to suppress previews in bot messages, and which HTML tags are read.
 keywords: [link previews, unfurl, open graph, SuppressLinkPreviews, flag 16, FracturaLinkPreview, link previewer]
 order: 44
 ---
 
-A **link preview** is a rich card rendered beneath a message containing one or more URLs. Fractura unfurls up to **10 URLs** per message asynchronously; once ready, servers dispatch a `MessageUpdate` gateway event containing `linkPreviews` (with `linkPreviewsOnly: true`).
+Fractura unfurls up to **10 URLs** per message asynchronously. When previews finish loading, servers send a `MessageUpdate` gateway event with `linkPreviews` and `linkPreviewsOnly: true`.
 
-Fractura skips unfurling for:
+Previews are skipped for:
 
-- URLs wrapped in angle brackets (`<https://example.com>`).
-- URLs inside inline code or fenced code blocks.
-- Fractura invite URLs (which render an invite card instead).
+- URLs inside angle brackets (`<https://example.com>`).
+- URLs inside inline code or code blocks.
+- Fractura invite URLs (which render an invite card).
 - Ephemeral messages and poll messages.
-- Messages carrying flag `16` (`SuppressLinkPreviews`).
+- Messages with flag `16` (`SuppressLinkPreviews`).
 
 ## Suppressing previews in bot messages
 
-Set `flags: 16` when [creating a message](/docs/messages#create-a-message), [editing a message](/docs/messages#edit-a-message), sending an [interaction callback](/docs/responding), or posting to a [webhook](/docs/webhooks#post-a-message):
+Set `flags: 16` when [creating a message](/docs/messages#create-a-message), [editing a message](/docs/messages#edit-and-delete-messages), answering an [interaction](/docs/responding), or executing a [webhook](/docs/webhooks#post-a-message):
 
 <CodeGroup>
 
@@ -37,33 +37,33 @@ await api("POST", f"/channels/{channel_id}/messages", {
 
 </CodeGroup>
 
-To re-enable previews later, edit the message with `flags` excluding bit `16`. To suppress only one URL while keeping others, wrap that URL in `<...>`.
+Edit the message with `flags` excluding bit `16` to show previews again. To suppress a single URL, wrap it in `<...>`.
 
-## Crawler behavior & blocking
+## Crawler behavior and blocking
 
-Fractura fetches web pages with the user agent:
+Fractura fetches web pages with this user agent:
 
 ```text
 FracturaLinkPreview/1.0 (https://fractura.org/developer/docs/link-previews)
 ```
 
-- **Protocol rules:** sends a `HEAD` request followed by `GET` (uncompressed), follows up to **5 redirects**, allows only ports `80` and `443`, rejects embedded credentials and private/reserved IP ranges, enforces a **2 MiB** body cap and a **10-second** per-request socket timeout.
-- **Caching:** previews are cached for up to **12 hours**. Use the [Link previewer](/link-previewer) tool in the developer portal to inspect a live, uncached unfurl and its raw JSON.
-- **Blocking:** Fractura does not read `robots.txt`. Return `403` for the `FracturaLinkPreview` user agent to prevent previews on your domain.
+- Sends `HEAD` followed by uncompressed `GET`, follows up to **5 redirects**, permits only ports `80` and `443`, rejects embedded credentials and private/reserved IPs, caps response bodies at **2 MiB**, and enforces a **10-second** per-request socket timeout.
+- Previews are cached for up to **12 hours**. Use the [Link previewer](/link-previewer) tool in the portal to inspect an uncached fetch and its raw JSON.
+- Fractura does not read `robots.txt`. Return `403` for the `FracturaLinkPreview` user agent to block previews on your site.
 
-## Recommended HTML metadata
+## HTML metadata tags
 
 ```html
 <head>
   <title>Release notes 2.4</title>
   <meta property="og:site_name" content="Example" />
   <meta property="og:title" content="Release notes 2.4" />
-  <meta property="og:description" content="Faster search and improved dark theme." />
+  <meta property="og:description" content="Faster search and dark theme updates." />
   <meta property="og:type" content="article" />
   <meta property="og:image" content="https://example.com/cards/release-2-4.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
-  <meta property="og:image:alt" content="Search page preview" />
+  <meta property="og:image:alt" content="Search page screenshot" />
   <meta property="article:published_time" content="2026-10-02T12:00:00Z" />
   <meta name="theme-color" content="#5dbd4e" />
   <link rel="icon" href="/favicon.png" />
@@ -75,27 +75,27 @@ FracturaLinkPreview/1.0 (https://fractura.org/developer/docs/link-previews)
 | Title | `og:title`, `twitter:title`, `<title>` | 256 chars |
 | Description | `og:description`, `twitter:description`, `meta[name="description"]` | 600 chars |
 | Site name | `og:site_name`, `application-name` | 120 chars |
-| Accent color | `theme-color`, `msapplication-tilecolor` | — |
-| Published date | `article:published_time` | — |
+| Accent color | `theme-color`, `msapplication-tilecolor` | None |
+| Published date | `article:published_time` | None |
 | Image | `og:image:secure_url`, `og:image`, `twitter:image` | 1 media item per card |
 | Image alt | `og:image:alt`, `twitter:image:alt` | 180 chars |
 | Video / Audio | `og:video:secure_url`, `og:video`, `twitter:player`, `og:audio:secure_url`, `og:audio` | 1 media item per card |
-| Icon | `<link rel="icon">` (falls back to `/favicon.ico`) | — |
+| Icon | `<link rel="icon">` (falls back to `/favicon.ico`) | None |
 
-Direct links to image, video, or audio files render inline media cards automatically.
+Direct links to image, video, or audio files render inline media cards.
 
 ### Rich providers
 
-Fractura provides specialized cards/players for **YouTube** (oEmbed video player), **Spotify** (oEmbed music player), **X**, and **Bluesky** (post cards). Because those four providers use dedicated APIs rather than direct HTML crawling, blocking the generic crawler user agent does not affect them.
+YouTube (oEmbed player), Spotify (oEmbed player), X, and Bluesky use dedicated provider lookups rather than direct HTML crawling, so blocking `FracturaLinkPreview` does not affect them.
 
 ## Link preview object
 
 <Fields title="LinkPreview">
-  <Field name="id" type="string" required>Preview identifier.</Field>
+  <Field name="id" type="string" required>Preview ID.</Field>
   <Field name="url" type="string" required>Normalized URL.</Field>
   <Field name="type" type="string" required>`"website"`, `"article"`, `"video"`, `"audio"`, or `"social"`.</Field>
   <Field name="provider" type="string" required>`"generic"`, `"youtube"`, `"spotify"`, `"twitter"`, or `"bluesky"`.</Field>
-  <Field name="providerId" type="string" nullable>Provider-specific item ID (e.g. YouTube video ID).</Field>
+  <Field name="providerId" type="string" nullable>Provider item ID (for example a YouTube video ID).</Field>
   <Field name="siteName" type="string" nullable>Site display name.</Field>
   <Field name="title" type="string" nullable>Card title.</Field>
   <Field name="description" type="string" nullable>Card description.</Field>

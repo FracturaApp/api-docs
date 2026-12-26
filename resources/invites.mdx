@@ -1,37 +1,37 @@
 ---
 title: Invites
-description: Create, list, resolve, and revoke server invites and vanity URL codes.
+description: Create, list, resolve, and delete server invites and vanity URL codes.
 keywords: [invites, invite code, vanity, maxUses, expiresAt, 50020, 50021, 50022]
 order: 68
 ---
 
-An **invite** grants access to join a server via `https://app.fractura.org/invite/<CODE>`.
+An invite lets users join a server at `https://app.fractura.org/invite/<CODE>`.
 
 ## Invite object
 
 <Fields title="Invite fields">
-  <Field name="code" type="string" required>Invite code string.</Field>
+  <Field name="code" type="string" required>Invite code.</Field>
   <Field name="serverId" type="snowflake" required>Server ID.</Field>
   <Field name="channelId" type="snowflake" nullable>Landing channel ID.</Field>
-  <Field name="inviterId" type="snowflake" nullable>Creator's user ID.</Field>
-  <Field name="uses" type="integer" required>Number of times redeemed.</Field>
-  <Field name="maxUses" type="integer" required>Maximum redemptions (`0` means unlimited).</Field>
-  <Field name="expiresAt" type="string" nullable>ISO 8601 expiry time (`null` means never expires).</Field>
+  <Field name="inviterId" type="snowflake" nullable>Creator user ID.</Field>
+  <Field name="uses" type="integer" required>Times redeemed.</Field>
+  <Field name="maxUses" type="integer" required>Max redemptions (`0` means unlimited).</Field>
+  <Field name="expiresAt" type="string" nullable>ISO 8601 expiry time (`null` means no expiry).</Field>
   <Field name="createdAt" type="string" required>ISO 8601 creation time.</Field>
-  <Field name="channel" type="Channel" optional nullable>Included when `?include=channel` is requested (`null` if the bot cannot view the channel).</Field>
-  <Field name="inviter" type="User" optional nullable>Included when `?include=inviter` is requested.</Field>
+  <Field name="channel" type="Channel" optional nullable>Included with `?include=channel` (`null` if the bot cannot view the channel).</Field>
+  <Field name="inviter" type="User" optional nullable>Included with `?include=inviter`.</Field>
 </Fields>
 
 ## Create an invite
 
 <Endpoint method="POST" path="/servers/:serverId/invites" auth="Bot token" permissions={["Create Invites"]} status={200} />
 
-If `channelId` is provided, the bot must also hold **Create Invites** in that specific channel.
+If `channelId` is passed, the bot must also have **Create Invites** in that channel.
 
 <Fields title="Create invite body">
   <Field name="channelId" type="snowflake" optional>Landing channel in the server.</Field>
-  <Field name="expiresAt" type="string" optional nullable>Future ISO 8601 expiry timestamp.</Field>
-  <Field name="maxUses" type="integer" optional defaultValue="0">Maximum number of uses (`0` = unlimited).</Field>
+  <Field name="expiresAt" type="string" optional nullable>Future ISO 8601 expiry time.</Field>
+  <Field name="maxUses" type="integer" optional defaultValue="0">Max uses (`0` = unlimited).</Field>
 </Fields>
 
 <CodeGroup>
@@ -62,27 +62,27 @@ print(f"https://app.fractura.org/invite/{invite['code']}")
 
 </CodeGroup>
 
-## List & read server invites
+## List and read server invites
 
 <Endpoint method="GET" path="/servers/:serverId/invites" auth="Bot token" status={200} />
 
-Returns active (non-expired) invites. Bots holding **Manage Invites** receive all server invites; otherwise only invites created by the bot itself are returned. Supports `?include=channel,inviter`.
+Returns active (non-expired) invites. Bots with **Manage Invites** see all server invites; otherwise only the bot's own invites are returned. Supports `?include=channel,inviter`.
 
 <Endpoint method="GET" path="/servers/:serverId/invites/:inviteCode" auth="Bot token" status={200} />
 
 Returns one server invite (requires **Manage Invites** unless created by the bot).
 
-## Resolve any invite or vanity code
+## Resolve an invite or vanity code
 
 <Endpoint method="GET" path="/invites/:code" auth="Bot token or public" status={200} />
 
-Publicly resolves an invite code or server vanity URL code (supports `?include=channel,inviter`). Returns `{ code, server: { id, name, iconHash, memberCount, official }, expiresAt, uses, maxUses, createdAt, channel?, inviter? }`. Rate limit: **60 requests per minute**.
+Resolves any invite code or vanity URL code (supports `?include=channel,inviter`). Returns `{ code, server: { id, name, iconHash, memberCount, official }, expiresAt, uses, maxUses, createdAt, channel?, inviter? }`. Rate limit: **60 requests per minute**.
 
 ## Delete an invite
 
 <Endpoint method="DELETE" path="/servers/:serverId/invites/:inviteCode" auth="Bot token" status={204} />
 
-- Deleting an invite created by the bot itself requires **Create Invites**.
+- Deleting the bot's own invite requires **Create Invites**.
 - Deleting another member's invite requires **Manage Invites**.
 
 ## Errors
@@ -91,5 +91,5 @@ Publicly resolves an invite code or server vanity URL code (supports `?include=c
 | --- | --- | --- |
 | `50004` | 403 | Missing **Create Invites** or **Manage Invites**. |
 | `50020` | 404 | Invite does not exist. |
-| `50021` | 410 | Invite has expired (`InviteExpired`). |
-| `50022` | 410 | Invite reached its maximum uses (`MaxUsesReached`). |
+| `50021` | 410 | Invite expired (`InviteExpired`). |
+| `50022` | 410 | Invite reached max uses (`MaxUsesReached`). |

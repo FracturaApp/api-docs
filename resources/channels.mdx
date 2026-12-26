@@ -1,27 +1,27 @@
 ---
 title: Channels
-description: List, create, update, reorder, delete, restore channels, and manage channel permission overrides.
+description: List, create, update, reorder, delete, and restore channels, and manage permission overrides.
 keywords: [channels, categories, slowmode, bitrate, hidden channels, restore, permission overrides]
 order: 52
 ---
 
-Channels organize conversations into text, voice, stage, GitHub, and category containers within a server.
+Channels group conversations into text, voice, stage, GitHub, and category containers within a server.
 
 ## Channel object
 
 <Fields title="Channel fields">
   <Field name="id" type="snowflake" required>Channel ID.</Field>
   <Field name="serverId" type="snowflake" optional nullable>Server ID (`null` in DMs).</Field>
-  <Field name="name" type="string" required>Channel name (or `"__HIDDEN__"` on hidden channel stand-ins).</Field>
+  <Field name="name" type="string" required>Channel name, or `"__HIDDEN__"` on hidden channel stand-ins.</Field>
   <Field name="type" type="integer" required>One of the [channel types](#channel-types).</Field>
   <Field name="position" type="integer" required>Sort order within its category.</Field>
   <Field name="parentId" type="snowflake" nullable>Category ID (or parent channel ID for threads).</Field>
-  <Field name="description" type="string" nullable>Channel topic/description.</Field>
+  <Field name="description" type="string" nullable>Channel topic.</Field>
   <Field name="flags" type="string" required>Decimal string bitfield of [channel flags](#channel-flags).</Field>
-  <Field name="slowmode" type="integer" nullable>Per-message cooldown in seconds (`0`–`21600`).</Field>
-  <Field name="bitrate" type="integer" nullable>Audio bitrate (`32`–`128`, voice and stage channels only).</Field>
-  <Field name="permissionOverrides" type="PermissionOverride[]" required>Channel-specific [permission overrides](#permission-overrides).</Field>
-  <Field name="meetingId" type="snowflake" optional nullable>Associated scheduled meeting ID, if any.</Field>
+  <Field name="slowmode" type="integer" nullable>Per-message cooldown in seconds (`0`-`21600`).</Field>
+  <Field name="bitrate" type="integer" nullable>Audio bitrate (`32`-`128`, voice and stage channels only).</Field>
+  <Field name="permissionOverrides" type="PermissionOverride[]" required>Channel [permission overrides](#permission-overrides).</Field>
+  <Field name="meetingId" type="snowflake" optional nullable>Linked scheduled meeting ID, if any.</Field>
   <Field name="activityThreadId" type="snowflake" optional nullable>Activity thread ID on GitHub channels.</Field>
   <Field name="uploadLimitBytes" type="integer" optional>File upload limit in bytes (DMs only).</Field>
 </Fields>
@@ -34,7 +34,7 @@ Channels organize conversations into text, voice, stage, GitHub, and category co
 | `1` | `Category` | `6` | `Voice` |
 | `2` | `DM` | `7` | `Stage` |
 | `3` | `GroupDM` | `8` | `GitHub` |
-| `4` | `Thread` | — | — |
+| `4` | `Thread` | None | None |
 
 ### Channel flags
 
@@ -49,28 +49,28 @@ Channels organize conversations into text, voice, stage, GitHub, and category co
 
 <Note title="Hidden channel stand-ins">
 
-When listing server channels (`GET /servers/:serverId/channels`, `GET /servers/:serverId`, or `ServerCreate`), channels the bot lacks **View Channels** for are returned as minimal stand-ins with `name: "__HIDDEN__"`, `flags` containing bit `128`, and empty `permissionOverrides`. Only `id`, `type`, `position`, and `parentId` reflect real values. Check `(BigInt(channel.flags) & 128n) !== 0n` to detect inaccessible channels.
+In `GET /servers/:serverId/channels`, `GET /servers/:serverId`, and `ServerCreate`, channels the bot lacks **View Channels** for appear as stand-ins with `name: "__HIDDEN__"`, `flags` containing bit `128`, and empty `permissionOverrides`. Only `id`, `type`, `position`, and `parentId` are real. Check `(BigInt(channel.flags) & 128n) !== 0n` to detect hidden channels.
 
 </Note>
 
-## List & read channels
+## List and read channels
 
 <Endpoint method="GET" path="/servers/:serverId/channels" auth="Bot token" permissions={["View Channels"]} status={200} />
 
-Returns all channels in the server sorted by `position` (including hidden stand-ins and accessible threads without `threadMetadata`).
+Returns all channels in the server sorted by `position`, including hidden stand-ins and accessible threads (without `threadMetadata`).
 
 <Endpoint method="GET" path="/channels/:channelId" auth="Bot token" permissions={["View Channels"]} status={200} />
 
-Returns a single channel.
+Returns one channel.
 
 ## Create a channel
 
 <Endpoint method="POST" path="/servers/:serverId/channels" auth="Bot token" permissions={["Manage Channels"]} status={200} />
 
-A server can have up to **500 channels** (categories, text, voice, stage, and GitHub channels; threads and meeting channels do not count). Creating a `Stage` (`7`) channel requires the server's `StageChannels` feature (`403` `50065`).
+A server supports up to **500 channels** (categories, text, voice, stage, and GitHub channels; threads and meeting channels do not count). Creating a `Stage` (`7`) channel requires the server's `StageChannels` feature (`403` `50065`).
 
 <Fields title="Create channel body">
-  <Field name="name" type="string" required constraint="1–100 chars">
+  <Field name="name" type="string" required constraint="1-100 chars">
     Letters, numbers, emoji, spaces, `-`, and `_` (cannot start or end with a space).
   </Field>
   <Field name="type" type="integer" required>
@@ -79,10 +79,10 @@ A server can have up to **500 channels** (categories, text, voice, stage, and Gi
   <Field name="parentId" type="snowflake" optional>
     Category ID in the same server (`400` `50002` if invalid).
   </Field>
-  <Field name="position" type="integer" optional constraint="0–500">
+  <Field name="position" type="integer" optional constraint="0-500">
     Sort index; defaults to appending at the end.
   </Field>
-  <Field name="description" type="string" optional constraint="≤1,000 chars">
+  <Field name="description" type="string" optional constraint="up to 1,000 chars">
     Channel topic.
   </Field>
 </Fields>
@@ -91,38 +91,38 @@ A server can have up to **500 channels** (categories, text, voice, stage, and Gi
 
 ```javascript
 const channel = await api("POST", `/servers/${serverId}/channels`, {
-  name: "incident-2026-10",
+  name: "incident-412",
   type: 0,
   parentId: incidentsCategoryId,
-  description: "Active incident coordination room.",
+  description: "Incident coordination channel.",
 });
 ```
 
 ```python
 channel = await api("POST", f"/servers/{server_id}/channels", {
-    "name": "incident-2026-10",
+    "name": "incident-412",
     "type": 0,
     "parentId": incidents_category_id,
-    "description": "Active incident coordination room.",
+    "description": "Incident coordination channel.",
 })
 ```
 
 </CodeGroup>
 
-## Update & reorder channels
+## Update and reorder channels
 
 ### Update a channel
 
 <Endpoint method="PATCH" path="/channels/:channelId" auth="Bot token" permissions={["Manage Channels"]} status={200} />
 
-Send at least one field (`400` `10008` if empty). For thread-specific updates, see [Threads](/docs/threads#edit-a-thread).
+Send at least one field (`400` `10008` if empty). For thread updates, see [Threads](/docs/threads#edit-and-delete-a-thread).
 
 <Fields title="Update channel body">
-  <Field name="name" type="string" optional constraint="1–100 chars">New channel name.</Field>
-  <Field name="description" type="string" optional nullable constraint="≤1,000 chars">Channel topic (`null` clears it).</Field>
-  <Field name="slowmode" type="integer" optional nullable constraint="0–21,600 s">Seconds between messages (`null` removes slowmode).</Field>
-  <Field name="bitrate" type="integer" optional nullable constraint="32–128">Bitrate for voice and stage channels.</Field>
-  <Field name="flags" type="string" optional>Decimal bitfield string — only bit `2` (`SyncWithParent`) is applied.</Field>
+  <Field name="name" type="string" optional constraint="1-100 chars">New channel name.</Field>
+  <Field name="description" type="string" optional nullable constraint="up to 1,000 chars">Channel topic (`null` clears it).</Field>
+  <Field name="slowmode" type="integer" optional nullable constraint="0-21,600 s">Seconds between messages (`null` removes slowmode).</Field>
+  <Field name="bitrate" type="integer" optional nullable constraint="32-128">Bitrate for voice and stage channels.</Field>
+  <Field name="flags" type="string" optional>Decimal bitfield string; only bit `2` (`SyncWithParent`) is applied.</Field>
 </Fields>
 
 ### Reorder channels
@@ -146,11 +146,11 @@ Always pass `parentId` for channels inside a category. Omitting `parentId` moves
 
 </Caution>
 
-## Delete & restore channels
+## Delete and restore channels
 
 <Endpoint method="DELETE" path="/channels/:channelId" auth="Bot token" permissions={["Manage Channels"]} status={204} />
 
-Deleted channels remain restorable for **1 day** by default (or 7 days / 30 days / custom grace window depending on the server's `ChannelRestore*` features). Expired channels return `400` `50012`.
+Deleted channels stay restorable for **1 day** by default (or 7 days, 30 days, or a custom window based on the server's `ChannelRestore*` features). Expired channels return `400` `50012`.
 
 <Endpoint method="GET" path="/servers/:serverId/channels/deleted" auth="Bot token" permissions={["Restore Channels"]} status={200} />
 
@@ -158,14 +158,14 @@ Deleted channels remain restorable for **1 day** by default (or 7 days / 30 days
 
 ## Permission overrides
 
-A permission override adjusts permissions (and optional slowmode) for a single role or member inside one channel. Read [Permissions](/docs/permissions#permission-calculation-order) for evaluation precedence.
+A permission override adjusts permissions (and optional slowmode) for one role or member in one channel. See [Permissions](/docs/permissions#permission-calculation-order) for precedence.
 
 <Fields title="PermissionOverride object">
   <Field name="id" type="snowflake" required>Override ID.</Field>
   <Field name="targetType" type="integer" required>`0` Role or `1` User.</Field>
   <Field name="targetId" type="snowflake" required>Role ID or user ID.</Field>
-  <Field name="allow" type="PermissionArray" required>Allowed permissions (≤64 entries).</Field>
-  <Field name="deny" type="PermissionArray" required>Denied permissions (≤64 entries).</Field>
+  <Field name="allow" type="PermissionArray" required>Allowed permissions (up to 64 entries).</Field>
+  <Field name="deny" type="PermissionArray" required>Denied permissions (up to 64 entries).</Field>
   <Field name="slowmode" type="integer" nullable>Per-target slowmode override in seconds.</Field>
 </Fields>
 
@@ -173,12 +173,12 @@ A permission override adjusts permissions (and optional slowmode) for a single r
 
 <Endpoint method="PUT" path="/channels/:channelId/permissions/:targetId" auth="Bot token" permissions={["Manage Channels"]} status={200} />
 
-Creates or replaces an override (`{ targetType, allow, deny, slowmode? }`). Writing an override clears bit `2` (`SyncWithParent`) on the channel. The target role or member must rank below the bot's highest role, and per the [grant rule](/docs/permissions#role-hierarchy--grant-rule), the bot must hold every permission it newly adds to `allow`.
+Creates or replaces an override (`{ targetType, allow, deny, slowmode? }`). Writing an override clears bit `2` (`SyncWithParent`). The target role or member must rank below the bot's highest role, and per the [grant rule](/docs/permissions#role-hierarchy-and-grant-rule), the bot must hold every permission bit it newly adds to `allow`.
 
 <CodeGroup>
 
 ```javascript
-// Restrict a channel from @everyone (role ID === serverId).
+// Hide a channel from @everyone (role ID equals serverId).
 await api("PUT", `/channels/${channelId}/permissions/${serverId}`, {
   targetType: 0,
   allow: [],
@@ -187,7 +187,7 @@ await api("PUT", `/channels/${channelId}/permissions/${serverId}`, {
 ```
 
 ```python
-# Restrict a channel from @everyone (role ID === serverId).
+# Hide a channel from @everyone (role ID equals serverId).
 await api("PUT", f"/channels/{channel_id}/permissions/{server_id}", {
     "targetType": 0,
     "allow": [],
@@ -199,4 +199,4 @@ await api("PUT", f"/channels/{channel_id}/permissions/{server_id}", {
 
 <Endpoint method="DELETE" path="/channels/:channelId/permissions/:targetId" auth="Bot token" permissions={["Manage Channels"]} status={204} />
 
-Removes an override. Pass `{ "targetType": 0 }` (role) or `{ "targetType": 1 }` (user) in the request body.
+Deletes an override. Send `{ "targetType": 0 }` (role) or `{ "targetType": 1 }` (user) in the body.
