@@ -1,33 +1,31 @@
 ---
 title: Direct messages
-description: Open 1-on-1 channels with users and understand bot DM restrictions.
+description: Send private messages to people who share a server with your bot.
 keywords: [direct messages, dm, private channels, recipientId, 40022]
 order: 45
 ---
 
-A bot can open a direct message (DM) with any human user who shares at least one server where the integration is installed. No extra scope is needed.
+Your bot can send a direct message to anyone who shares a server with it. It doesn't need a scope for this.
 
-Users cannot start a DM with a bot themselves. The recipient must accept DMs from shared server members and must not have blocked the bot.
+Direct messages work best for notifications, such as "Your export is ready". They aren't a good way to talk with someone:
 
-<Caution title="Bots cannot read DM replies or history">
+- People can't start a direct message with a bot.
+- Your bot can't read what people write in them, even with `messages.read`.
+- Your bot can't list or search their messages.
 
-- Bots cannot list DM history (`GET /channels/:id/messages`, `/messages/at`, and search fail in DMs).
-- On `MessageCreate` and `MessageUpdate` in a DM, other users' message content is always redacted to empty regardless of server scopes. Only messages sent by the bot itself are readable.
-- Use DMs for outbound alerts or notifications, and use [slash commands](/docs/slash-commands) or [ephemeral replies](/docs/responding#ephemeral-messages) in server channels when you need user input.
-
-</Caution>
+To ask someone for input, use a [slash command](/docs/slash-commands) and answer with an [ephemeral message](/docs/responding#ephemeral-messages).
 
 ## Open a direct message
 
 <Endpoint method="POST" path="/users/@me/channels" auth="Bot token" status={200} />
 
 <Fields title="Request body">
-  <Field name="recipientId" type="snowflake" required>
-    Target user ID. Cannot be a bot or webhook (`400` `40022`).
-  </Field>
+  <Field name="recipientId" type="snowflake" required>User to message. Can't be a bot.</Field>
 </Fields>
 
-Returns `{ "id": "1290000000000000000" }`, reusing the existing DM channel if one already exists. Send messages to it with [`POST /channels/:channelId/messages`](/docs/messages#create-a-message).
+Returns the channel's `id`. If you already have a direct message with this person, you get the same channel again.
+
+Then [create a message](/docs/messages#create-a-message) in that channel:
 
 <CodeGroup>
 
@@ -51,22 +49,24 @@ await send_direct_message(user_id, "Your export is ready.")
 
 </CodeGroup>
 
-## List and close direct messages
+This fails with `80001` if the person blocked your bot or doesn't accept direct messages from people in shared servers.
+
+## List open direct messages
 
 <Endpoint method="GET" path="/users/@me/channels" auth="Bot token" status={200} />
 
-Returns the bot's open DM channels (`type: 2`, with `recipients`). `lastMessage` is `null` unless the bot sent it.
+Returns an array of [Channel objects](/docs/channels#channel-object) with the `DM` type. Each one has a `recipients` array with the person's [User object](/docs/users#user-object).
+
+## Close a direct message
 
 <Endpoint method="DELETE" path="/users/@me/channels/:channelId" auth="Bot token" status={204} />
 
-Hides the DM channel from the bot's list without deleting messages.
+Removes it from your bot's list. No messages are deleted, and you can open it again.
 
 ## Errors
 
-| Code | Status | Cause |
+| Code | Status | What happened |
 | --- | --- | --- |
-| `40006` | 404 | Recipient user does not exist. |
-| `40022` | 400 | Recipient is a bot or webhook. |
-| `50004` | 403 | No shared server with an active install for this integration. |
-| `50005` | 404 | Sending to an existing DM whose recipient blocked the bot. |
-| `80001` | 403 | Recipient blocked the bot or disables DMs from shared servers. |
+| `50004` | 403 | Your bot doesn't share a server with this user, or the user doesn't exist. |
+| `50005` | 404 | The channel doesn't exist, or the person blocked your bot. |
+| `80001` | 403 | The person doesn't accept direct messages from your bot. |

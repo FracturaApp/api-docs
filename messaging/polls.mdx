@@ -1,61 +1,73 @@
 ---
 title: Polls
-description: Create public, anonymous, or sealed polls, vote, list voters, end polls early, and export results as CSV.
+description: Create polls, vote, see who voted, and export the results.
 keywords: [polls, vote, voters, export, csv, MessagePollUpdate, CreatePolls]
 order: 43
 ---
 
-A poll is a standalone message (`type: 7`) created via [`POST /channels/:channelId/messages`](/docs/messages#create-a-message). Live vote changes are broadcast over the gateway as `MessagePollUpdate`.
+A poll is a message that people can vote on. It closes at a time you set, and Fractura then posts the results in the channel.
 
-## Visibility modes
-
-| Value | Name | Behavior |
-| --- | --- | --- |
-| `0` | `Public` | Vote counts and voter lists are visible to everyone. |
-| `1` | `Anonymous` | Vote counts are visible, but individual voters are hidden from non-creators. |
-| `2` | `Sealed` | `voteCount` is `null` for non-creators until the poll ends. |
+While it's open, [`MessagePollUpdate`](/docs/events#messagepollupdate) tells your bot when votes change.
 
 ## Poll object
 
-Returned on `message.poll` and from the vote and end endpoints:
+You find this in a message's `poll` field.
 
-<Fields title="Poll fields">
-  <Field name="title" type="string" required>Poll question (1-300 chars).</Field>
-  <Field name="description" type="string" nullable>Optional details (up to 1,000 chars).</Field>
-  <Field name="options" type="PollOption[]" required>Array of `{ id, text, emoji: ?Emoji, voteCount: ?integer }`. `voteCount` is `null` on an open `Sealed` poll for non-creators.</Field>
-  <Field name="maxSelections" type="integer" required>Max options each voter can select (`1`-`20`, up to option count).</Field>
-  <Field name="visibility" type="integer" required>`0` Public, `1` Anonymous, or `2` Sealed.</Field>
-  <Field name="expiresAt" type="string" required>ISO 8601 automatic closing time.</Field>
-  <Field name="endedAt" type="string" nullable>ISO 8601 close time, or `null` while open.</Field>
-  <Field name="totalVoters" type="integer" required>Unique users who voted.</Field>
-  <Field name="selectedOptionIds" type="integer[]" optional>Option IDs selected by the caller.</Field>
+<Fields title="Poll fields" kind="response">
+  <Field name="title" type="string">Question.</Field>
+  <Field name="description" type="string" nullable>Extra details.</Field>
+  <Field name="options" type="object[]">
+    Choices.
+    <Fields nested>
+      <Field name="id" type="integer">Option ID.</Field>
+      <Field name="text" type="string">Option text.</Field>
+      <Field name="emoji" type="object" nullable>Emoji shown next to it, with an `id` (`null` for Unicode emojis) and `name`.</Field>
+      <Field name="voteCount" type="integer" nullable>Number of votes. `null` while the count is [hidden](#visibility-modes).</Field>
+    </Fields>
+  </Field>
+  <Field name="maxSelections" type="integer">Number of options each person can choose.</Field>
+  <Field name="visibility" type="integer">One of the [visibility modes](#visibility-modes).</Field>
+  <Field name="expiresAt" type="string">When it closes.</Field>
+  <Field name="endedAt" type="string" nullable>When it closed, or `null` while it's open.</Field>
+  <Field name="totalVoters" type="integer">Number of people who voted.</Field>
+  <Field name="selectedOptionIds" type="integer[]" optional>Options your bot voted for.</Field>
 </Fields>
+
+### Visibility modes
+
+| Value | Name | Vote counts | Who voted |
+| --- | --- | --- | --- |
+| `0` | `Public` | Visible to everyone | Visible to everyone |
+| `1` | `Anonymous` | Visible to everyone | Visible to the creator |
+| `2` | `Sealed` | Hidden until the poll ends | Visible to the creator |
+
+The poll's creator always sees the vote counts.
 
 ## Create a poll
 
 <Endpoint method="POST" path="/channels/:channelId/messages" auth="Bot token" permissions={["View Channels", "Send Messages", "Create Polls"]} status={200} />
 
-Send a `poll` object in the message body. `poll` cannot be combined with `content`, `attachments`, or `components`. **Create Polls** is required in servers, not in DMs.
+[Create a message](/docs/messages#create-a-message) with a `poll`. A poll message can't have text, components, or files.
 
-<Fields title="poll input">
-  <Field name="title" type="string" required constraint="1-300 chars">
-    Question text.
-  </Field>
-  <Field name="description" type="string" optional nullable constraint="up to 1,000 chars">
-    Extra details under the question.
-  </Field>
+<Fields title="Poll input">
+  <Field name="title" type="string" required constraint="1-300 characters">Question.</Field>
+  <Field name="description" type="string" optional nullable constraint="up to 1,000 characters">Extra details.</Field>
   <Field name="options" type="object[]" required constraint="2-20 options">
-    Each option has `text` (1-100 chars) and optional `emoji` (`{ id?: ?snowflake, name: string } | null`).
+    Choices.
+    <Fields nested>
+      <Field name="text" type="string" required constraint="1-100 characters">Option text.</Field>
+      <Field name="emoji" type="object" optional nullable>
+        Emoji to show next to it.
+        <Fields nested>
+          <Field name="id" type="snowflake" required nullable>Custom emoji ID. `null` for a Unicode emoji.</Field>
+          <Field name="name" type="string" required constraint="1-64 characters">Emoji name, or the Unicode character.</Field>
+        </Fields>
+      </Field>
+    </Fields>
   </Field>
-  <Field name="maxSelections" type="integer" optional defaultValue="1" constraint="1-20 · max options.length">
-    Maximum choices per voter.
-  </Field>
-  <Field name="durationHours" type="integer" required>
-    Allowed values: `1`, `4`, `8`, `24`, `72`, `168` (7 days), or `336` (14 days).
-  </Field>
-  <Field name="visibility" type="integer" required>
-    `0` Public, `1` Anonymous, or `2` Sealed.
-  </Field>
+  <Field name="durationHours" type="integer" required>How long it stays open: `1`, `4`, `8`, `24`, `72`, `168` (one week), or `336` (two weeks).</Field>
+  <Field name="visibility" type="integer" required>One of the [visibility modes](#visibility-modes).</Field>
+  <Field name="maxSelections" type="integer" optional defaultValue="1">Number of options each person can choose.</Field>
 </Fields>
 
 <CodeGroup>
@@ -63,79 +75,91 @@ Send a `poll` object in the message body. `poll` cannot be combined with `conten
 ```typescript
 const message = await api("POST", `/channels/${channelId}/messages`, {
   poll: {
-    title: "Release cut day for v2.5?",
+    title: "When should we cut v2.5?",
     options: [
       { text: "Tuesday 10:00 UTC" },
       { text: "Wednesday 10:00 UTC" },
-      { text: "Thursday 10:00 UTC" },
+      { text: "Neither works", emoji: { id: null, name: "🙅" } },
     ],
-    maxSelections: 1,
     durationHours: 24,
-    visibility: 0,
+    visibility: 0, // Public
   },
 });
 ```
 
 ```python
-message = (
-    await api.post(
-        f"/channels/{channel_id}/messages",
-        json={
-            "poll": {
-                "title": "Release cut day for v2.5?",
-                "options": [
-                    {"text": "Tuesday 10:00 UTC"},
-                    {"text": "Wednesday 10:00 UTC"},
-                    {"text": "Thursday 10:00 UTC"},
-                ],
-                "maxSelections": 1,
-                "durationHours": 24,
-                "visibility": 0,
-            },
+response = await api.post(
+    f"/channels/{channel_id}/messages",
+    json={
+        "poll": {
+            "title": "When should we cut v2.5?",
+            "options": [
+                {"text": "Tuesday 10:00 UTC"},
+                {"text": "Wednesday 10:00 UTC"},
+                {"text": "Neither works", "emoji": {"id": None, "name": "🙅"}},
+            ],
+            "durationHours": 24,
+            "visibility": 0,  # Public
         },
-    )
-).json()
+    },
+)
+message = response.json()
 ```
 
 </CodeGroup>
 
-## Vote on a poll
+## Vote
 
 <Endpoint method="PUT" path="/channels/:channelId/messages/:messageId/poll/votes/@me" auth="Bot token" scopes={["messages.read"]} permissions={["View Channels"]} status={200} />
 
-Replaces the bot's vote with `{ "optionIds": [1, 2] }` and returns the updated [Poll object](#poll-object). `messages.read` is not required if the bot created the poll.
+Sets your bot's vote and replaces any earlier one. Your bot doesn't need `messages.read` for polls it created.
+
+```json
+{ "optionIds": [1, 2] }
+```
+
+Returns the updated [Poll object](#poll-object).
+
+## Remove your vote
 
 <Endpoint method="DELETE" path="/channels/:channelId/messages/:messageId/poll/votes/@me" auth="Bot token" scopes={["messages.read"]} permissions={["View Channels"]} status={200} />
 
-Withdraws the bot's vote and returns the updated Poll object.
+Returns the updated [Poll object](#poll-object).
 
 ## End a poll early
 
 <Endpoint method="POST" path="/channels/:channelId/messages/:messageId/poll/end" auth="Bot token" permissions={["View Channels"]} status={200} />
 
-Closes the poll immediately. Only the poll's creator can call this route (`403` `80025` otherwise). Ending a poll posts a `PollResult` message (`type: 8`) referencing the poll and returns the final Poll object.
+Your bot can end only polls it created. Fractura posts the results, and you receive the final [Poll object](#poll-object).
 
 ## List voters
 
 <Endpoint method="GET" path="/channels/:channelId/messages/:messageId/poll/options/:optionId/voters" auth="Bot token" scopes={["messages.read"]} permissions={["View Channels", "Read Message History"]} status={200} />
 
-Returns `[{ "user": User, "votedAt": "2026-10-02T12:00:00.000Z" }]`. Available on `Public` polls or to the poll's creator (`messages.read` is waived for the creator).
+Lists who voted for an option. This works for `Public` polls and for any poll your bot created. It doesn't need `messages.read` for its own polls.
 
-- `limit?`: `1`-`100` (default `50`).
-- `after?`: user ID cursor.
+| Query | Description |
+| --- | --- |
+| `limit` | Voters per page, from 1 to 100. Default 50. |
+| `after` | Return voters after this user ID. |
 
-## Export results as CSV
+<Fields title="Voter fields" kind="response">
+  <Field name="user" type="User">Who voted.</Field>
+  <Field name="votedAt" type="string">When they voted.</Field>
+</Fields>
+
+## Export results
 
 <Endpoint method="GET" path="/channels/:channelId/messages/:messageId/poll/export" auth="Bot token" scopes={["messages.read"]} permissions={["View Channels", "Read Message History"]} status={200} />
 
-Returns `text/csv` with poll results. Available to the poll's creator, or to a bot with **Delete Messages** on a `Public` poll.
+Returns the results as a CSV file. Your bot can export polls it created. It can also export other `Public` polls if it has **Delete Messages**.
 
 ## Errors
 
-| Code | Status | Cause |
+| Code | Status | What happened |
 | --- | --- | --- |
-| `50004` | 403 | Missing **Create Polls** (on create) or required visibility/export permission. |
-| `80024` | 400 | Poll already ended. |
-| `80025` | 403 | Only the poll creator can end this poll. |
-| `80026` | 404 | Unknown `optionId`. |
-| `90001` | 403 | Missing `messages.read` scope on another user's poll. |
+| `50004` | 403 | Your bot is missing a permission, or can't see who voted. |
+| `80024` | 400 | The poll has ended. |
+| `80025` | 403 | Only the poll's creator can do this. |
+| `80026` | 404 | The option doesn't exist. |
+| `90001` | 403 | Your bot doesn't have the `messages.read` scope. |

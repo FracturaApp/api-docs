@@ -1,57 +1,48 @@
 ---
 title: Link previews
-description: How Fractura unfurls URLs, how to suppress previews in bot messages, and which HTML tags are read.
-keywords: [link previews, unfurl, open graph, SuppressLinkPreviews, flag 16, FracturaLinkPreview, link previewer]
+description: Control previews in your bot's messages, and choose how your own website looks when someone shares it.
+keywords: [link previews, unfurl, open graph, SuppressLinkPreviews, FracturaLinkPreview, link previewer]
 order: 47
 ---
 
-Fractura unfurls up to **10 URLs** per message asynchronously. When previews finish loading, servers send a `MessageUpdate` gateway event with `linkPreviews` and `linkPreviewsOnly: true`.
+When a message has a link, Fractura shows a preview with the page's title, description, and image. It previews up to 10 links in each message.
 
-Previews are skipped for:
+Previews load after the message is sent. When they're ready, your bot receives [`MessageUpdate`](/docs/events#messageupdate) with `linkPreviews` filled in.
 
-- URLs inside angle brackets (`<https://example.com>`).
-- URLs inside inline code or code blocks.
-- Fractura invite URLs (which render an invite card).
-- Ephemeral messages and poll messages.
-- Messages with flag `16` (`SuppressLinkPreviews`).
+## Turn previews off
 
-## Suppressing previews in bot messages
-
-Set `flags: 16` when [creating a message](/docs/messages#create-a-message), [editing a message](/docs/messages#edit-and-delete-messages), answering an [interaction](/docs/responding), or executing a [webhook](/docs/webhooks#post-a-message):
+To hide all previews, set the `SuppressLinkPreviews` [message flag](/docs/messages#message-flags):
 
 <CodeGroup>
 
 ```typescript
 await api("POST", `/channels/${channelId}/messages`, {
   content: "Release notes: https://example.com/changelog",
-  flags: 16,
+  flags: 16, // SuppressLinkPreviews
 });
 ```
 
 ```python
 await api.post(
     f"/channels/{channel_id}/messages",
-    json={"content": "Release notes: https://example.com/changelog", "flags": 16},
+    json={
+        "content": "Release notes: https://example.com/changelog",
+        "flags": 16,  # SuppressLinkPreviews
+    },
 )
 ```
 
 </CodeGroup>
 
-Edit the message with `flags` excluding bit `16` to show previews again. To suppress a single URL, wrap it in `<...>`.
+To bring them back, edit the message without the flag.
 
-## Crawler behavior and blocking
+To hide the preview of one link, put it in angle brackets: `<https://example.com>`.
 
-Fractura fetches web pages with this user agent:
+Some links never have a preview: links in code, Fractura invites (which have their own card), and links in ephemeral messages and polls.
 
-```text
-FracturaLinkPreview/1.0 (https://fractura.org/developer/docs/link-previews)
-```
+## Improve previews of your website
 
-- Sends `HEAD` followed by uncompressed `GET`, follows up to **5 redirects**, permits only ports `80` and `443`, rejects embedded credentials and private/reserved IPs, caps response bodies at **2 MiB**, and enforces a **10-second** per-request socket timeout.
-- Previews are cached for up to **12 hours**. Use the [Link previewer](/link-previewer) tool in the portal to inspect an uncached fetch and its raw JSON.
-- Fractura does not read `robots.txt`. Return `403` for the `FracturaLinkPreview` user agent to block previews on your site.
-
-## HTML metadata tags
+Fractura reads the HTML tags that most sites already use:
 
 ```html
 <head>
@@ -70,39 +61,78 @@ FracturaLinkPreview/1.0 (https://fractura.org/developer/docs/link-previews)
 </head>
 ```
 
-| Field | Tags read | Limit |
+| Preview field | Tags, in order | Limit |
 | --- | --- | --- |
-| Title | `og:title`, `twitter:title`, `<title>` | 256 chars |
-| Description | `og:description`, `twitter:description`, `meta[name="description"]` | 600 chars |
-| Site name | `og:site_name`, `application-name` | 120 chars |
-| Accent color | `theme-color`, `msapplication-tilecolor` | None |
-| Published date | `article:published_time` | None |
-| Image | `og:image:secure_url`, `og:image`, `twitter:image` | 1 media item per card |
-| Image alt | `og:image:alt`, `twitter:image:alt` | 180 chars |
-| Video / Audio | `og:video:secure_url`, `og:video`, `twitter:player`, `og:audio:secure_url`, `og:audio` | 1 media item per card |
-| Icon | `<link rel="icon">` (falls back to `/favicon.ico`) | None |
+| Title | `og:title`, `twitter:title`, `<title>` | 256 characters |
+| Description | `og:description`, `twitter:description`, `description` | 600 characters |
+| Site name | `og:site_name`, `application-name` | 120 characters |
+| Image | `og:image:secure_url`, `og:image`, `twitter:image` | One image, video, or audio file |
+| Image description | `og:image:alt`, `twitter:image:alt` | 180 characters |
+| Video or audio | `og:video:secure_url`, `og:video`, `twitter:player`, `og:audio:secure_url`, `og:audio` | One image, video, or audio file |
+| Color | `theme-color`, `msapplication-tilecolor` | — |
+| Date | `article:published_time`, `datePublished`, `date` | — |
+| Icon | `<link rel="icon">`, then `/favicon.ico` | — |
 
-Direct links to image, video, or audio files render inline media cards.
+A link straight to an image, video, or audio file shows the file itself. YouTube, Spotify, X, and Bluesky links have their own cards.
 
-### Rich providers
+Use the [link previewer](/link-previewer) to see how your page looks. Previews are cached, so changes to your page can take a while to show up in the app.
 
-YouTube (oEmbed player), Spotify (oEmbed player), X, and Bluesky use dedicated provider lookups rather than direct HTML crawling, so blocking `FracturaLinkPreview` does not affect them.
+### Block previews
+
+Fractura requests pages with this user agent:
+
+```text
+FracturaLinkPreview/1.0 (https://fractura.org/developer/docs/link-previews)
+```
+
+To stop previews of your site, return `403` to requests whose user agent contains `FracturaLinkPreview`. `robots.txt` has no effect.
 
 ## Link preview object
 
-<Fields title="LinkPreview">
-  <Field name="id" type="string" required>Preview ID.</Field>
-  <Field name="url" type="string" required>Normalized URL.</Field>
-  <Field name="type" type="string" required>`"website"`, `"article"`, `"video"`, `"audio"`, or `"social"`.</Field>
-  <Field name="provider" type="string" required>`"generic"`, `"youtube"`, `"spotify"`, `"twitter"`, or `"bluesky"`.</Field>
-  <Field name="providerId" type="string" nullable>Provider item ID (for example a YouTube video ID).</Field>
-  <Field name="siteName" type="string" nullable>Site display name.</Field>
-  <Field name="title" type="string" nullable>Card title.</Field>
-  <Field name="description" type="string" nullable>Card description.</Field>
-  <Field name="faviconUrl" type="string" nullable>Site icon URL.</Field>
-  <Field name="color" type="string" nullable>Accent color hex string.</Field>
-  <Field name="author" type="object" nullable>`{ name: ?string, url: ?string, avatarUrl: ?string }`.</Field>
-  <Field name="publishedAt" type="string" nullable>Publication timestamp.</Field>
-  <Field name="media" type="Media[]" required>0 or 1 media item (`kind`: `"image" | "video" | "audio"`, `url`, `width`, `height`, `duration`, `thumbnail`, `thumbHash`, `mimeType`, `alt`).</Field>
-  <Field name="embed" type="object" nullable>Embedded player (`kind: "iframe"`, `provider: "youtube" | "spotify"`, `url`, `width`, `height`, `aspectRatio`, `title`).</Field>
+<Fields title="Link preview fields" kind="response">
+  <Field name="id" type="string">Preview ID.</Field>
+  <Field name="url" type="string">Link it's for.</Field>
+  <Field name="type" type="string">`"website"`, `"article"`, `"video"`, `"audio"`, or `"social"`.</Field>
+  <Field name="provider" type="string">`"youtube"`, `"spotify"`, `"twitter"`, `"bluesky"`, or `"generic"` for any other site.</Field>
+  <Field name="providerId" type="string" nullable>ID on that site, such as a YouTube video ID.</Field>
+  <Field name="siteName" type="string" nullable>Site name.</Field>
+  <Field name="title" type="string" nullable>Page title.</Field>
+  <Field name="description" type="string" nullable>Page description.</Field>
+  <Field name="faviconUrl" type="string" nullable>Site icon.</Field>
+  <Field name="color" type="string" nullable>Accent color, as a hex code.</Field>
+  <Field name="author" type="object" nullable>
+    Author of the page or post.
+    <Fields nested>
+      <Field name="name" type="string" nullable>Name.</Field>
+      <Field name="url" type="string" nullable>Link to their profile.</Field>
+      <Field name="avatarUrl" type="string" nullable>Avatar image.</Field>
+    </Fields>
+  </Field>
+  <Field name="publishedAt" type="string" nullable>When it was published.</Field>
+  <Field name="media" type="object[]">
+    The image, video, or audio file, if there is one.
+    <Fields nested>
+      <Field name="kind" type="string">`"image"`, `"video"`, or `"audio"`.</Field>
+      <Field name="url" type="string">File URL.</Field>
+      <Field name="width" type="integer" nullable>Width in pixels.</Field>
+      <Field name="height" type="integer" nullable>Height in pixels.</Field>
+      <Field name="duration" type="number" nullable>Length in seconds.</Field>
+      <Field name="thumbnail" type="object" nullable>Preview image, with a `url`, `width`, and `height`.</Field>
+      <Field name="thumbHash" type="string" nullable>[ThumbHash](https://evanw.github.io/thumbhash/) placeholder.</Field>
+      <Field name="mimeType" type="string" nullable>MIME type.</Field>
+      <Field name="alt" type="string" nullable>Text description.</Field>
+    </Fields>
+  </Field>
+  <Field name="embed" type="object" nullable>
+    Player for YouTube and Spotify links.
+    <Fields nested>
+      <Field name="kind" type="string">Always `"iframe"`.</Field>
+      <Field name="provider" type="string">`"youtube"` or `"spotify"`.</Field>
+      <Field name="url" type="string">Player URL.</Field>
+      <Field name="width" type="integer" nullable>Width in pixels.</Field>
+      <Field name="height" type="integer" nullable>Height in pixels.</Field>
+      <Field name="aspectRatio" type="string" nullable>Aspect ratio.</Field>
+      <Field name="title" type="string" nullable>Player title.</Field>
+    </Fields>
+  </Field>
 </Fields>
