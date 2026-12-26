@@ -1,0 +1,233 @@
+---
+title: HTTP API
+sidebarTitle: HTTP API
+description: Make requests, page through lists, build image URLs, and handle errors.
+keywords: [http, rest, base url, snowflakes, pagination, errors, cdn, audit context, headers]
+order: 4
+---
+
+The base URL for every request is:
+
+```text
+https://app.fractura.org/api
+```
+
+The API has no version in its path.
+
+## Request and response format
+
+- Send your bot token in the `Authorization` header with no prefix. OAuth2 user tokens use `Bearer`. See [Authentication](/docs/authentication).
+- Send request bodies as JSON, up to about 10 MB. Files are [uploaded separately](/docs/attachments).
+- Responses are plain JSON objects or arrays. Status `204` means the request worked and there is no body.
+- Ignore response fields you don't recognize. New ones can be added at any time.
+
+## Make a request
+
+Examples in these docs use a small `api` helper built on `fetch` (TypeScript) or `httpx` (Python):
+
+<CodeGroup>
+
+```typescript
+const API_URL = "https://app.fractura.org/api";
+const TOKEN = process.env.BOT_TOKEN!;
+
+export const api = async <T = any>(method: string, path: string, body?: unknown): Promise<T> => {
+  const res = await fetch(API_URL + path, {
+    method,
+    headers: {
+      Authorization: TOKEN,
+      ...(body !== undefined && { "Content-Type": "application/json" }),
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+
+  if (res.status === 204) return null as T;
+  const data = await res.json();
+  if (!res.ok) throw new Error(`${res.status} (${data.code}): ${data.message}`);
+  return data;
+};
+```
+
+```python
+import os
+
+import httpx
+
+api = httpx.AsyncClient(
+    base_url="https://app.fractura.org/api",
+    headers={"Authorization": os.environ["BOT_TOKEN"]},
+)
+```
+
+</CodeGroup>
+
+Example call:
+
+<CodeGroup>
+
+```typescript
+const bot = await api<{ id: string; displayName: string }>("GET", "/users/@me");
+console.log(bot.id, bot.displayName);
+```
+
+```python
+bot = (await api.get("/users/@me")).json()
+print(bot["id"], bot["displayName"])
+```
+
+```curl
+curl https://app.fractura.org/api/users/@me \
+  -H "Authorization: $BOT_TOKEN"
+```
+
+</CodeGroup>
+
+## IDs and timestamps
+
+IDs are snowflakes: numbers sent as strings, such as `"1290000000000000000"`. Keep them as strings. They are too large for a JavaScript `number`, which rounds them to a different ID.
+
+A larger ID was created later, so you can sort by ID to sort by creation time.
+
+Timestamps are ISO 8601 strings, such as `"2026-10-02T12:00:00.000Z"`. The few fields that use Unix time say so in their description.
+
+Bitfields such as user and channel `flags` are also sent as strings, because they can grow past what a JavaScript `number` holds. Message `flags` is the exception and is a number.
+
+## Reading the field tables
+
+| Label | In a request | In a response |
+| --- | --- | --- |
+| `required` | You must send it. | — |
+| `optional` | You can leave it out. | It may be missing. |
+| `nullable` | You can send `null`. | It can be `null`. |
+
+A response field with no label is always there and never `null`.
+
+## Pagination
+
+Lists that can be long are split into pages. Pass `limit` for the page size, and an ID from the last page to get the next one. You have reached the end when a page has fewer items than your `limit`.
+
+| Endpoint | Continue with | Default limit | Maximum | Order |
+| --- | --- | --- | --- | --- |
+| [Messages](/docs/messages#list-messages) | `before`, `after`, `around` | 50 | 100 | Oldest first |
+| [Members](/docs/members#list-members) | `after`, `before` | 100 | 1,000 | Member ID, ascending |
+| [Bans](/docs/moderation#list-bans) | `after`, `before` | 100 | 1,000 | Ban ID, ascending |
+| [Threads](/docs/threads#list-threads) | `cursor` | 25 | 100 | Set by `sort` and `order` |
+| [Poll voters](/docs/polls#list-voters) | `after` | 50 | 100 | User ID, ascending |
+| [Audit log](/docs/audit-log#list-audit-log-entries) | `before` | 50 | 100 | Newest first |
+| [Servers of an OAuth2 user](/docs/oauth2#user-endpoints) | `after` | 200 | 200 | Server ID, ascending |
+
+## Audit context header
+
+Add a reason to actions that appear in the [audit log](/docs/audit-log), such as bans and role changes. Send it in the `Fractura-Audit-Context` header:
+
+```http
+Fractura-Audit-Context: reason="Spam cleanup", ref="CASE-412", batch=sweep_20261002
+```
+
+| Key | Format | Description |
+| --- | --- | --- |
+| `reason` | Quoted, up to 512 characters | Why your bot did this. |
+| `ref` | Quoted, up to 256 characters | Ticket or case ID in another system. |
+| `batch` | Not quoted, up to 64 characters | Groups related entries together. |
+
+All three are optional. The whole header can be up to 4,096 characters.
+
+## CDN and media URLs
+
+Images and files are served from `https://fracturacdn.org`. Objects contain a hash, such as `avatarHash`. Put it in the matching path:
+
+| Image | Path |
+| --- | --- |
+| User avatar | `/icons/user/{userId}/{avatarHash}.webp` |
+| Server icon | `/icons/server/{serverId}/{iconHash}.webp` |
+| Application icon | `/icons/application/{applicationId}/{iconHash}.webp` |
+| Custom emoji | `/icons/emoji/{emojiId}/{name}.webp` |
+
+You can also use `png`, `jpg`, or `gif` as the extension. Emojis support `webp` and `gif`.
+
+Attachments and thumbnails come with a full `url`, so you don't need to build it.
+
+- **Size:** add `?size=256`. Common sizes are `32`, `64`, `128` (default), `256`, `512`, `1024`, `2048`, and `4096`. Unsupported sizes return `400`.
+- **Animation:** a hash that starts with `a_` is animated. Add `?animated=false` to get a still image.
+
+## Errors
+
+A failed request returns a JSON object with a `code` and a `message`:
+
+```json
+{
+  "code": 50004,
+  "message": "You do not have permission to perform this action.",
+  "errors": {
+    "permissions": {
+      "code": "MissingPermissions",
+      "message": "Missing required permissions",
+      "missing": [{ "category": "2", "bits": "1" }]
+    }
+  }
+}
+```
+
+<Fields title="Error object" kind="response">
+  <Field name="code" type="integer">Error code. Check this in your code, because messages can change.</Field>
+  <Field name="message" type="string">Description of the error.</Field>
+  <Field name="errors" type="object" optional>Details for each invalid field, using the same nesting as your request body. Each one has its own `code` and `message`.</Field>
+  <Field name="scope" type="string" optional>The missing scope. Sent with `90001`.</Field>
+  <Field name="feature" type="string" optional>The missing [server feature](/docs/servers#server-features). Sent with `50065`.</Field>
+  <Field name="retryAfter" type="number" optional>Seconds to wait. Sent with `10028`. For rate limits, use the [`Retry-After` header](/docs/rate-limits).</Field>
+</Fields>
+
+These codes can come from any endpoint. Each page also lists the errors specific to its endpoints.
+
+### Request errors
+
+| Code | Status | What happened |
+| --- | --- | --- |
+| `10000` | 400 | The body is not valid JSON. |
+| `10002` | 413 | The body is too large. |
+| `10003` | 404 | The route or resource doesn't exist, or your bot can't access it. |
+| `10006` | 400 | The body has invalid fields. Check `errors`. |
+| `10008` | 400 | The update had no fields to change. |
+| `10010` | 400 | A header is invalid. |
+| `10011` | 400 | A query parameter is invalid. |
+| `10030` | 400 | A path parameter is invalid. |
+| `10032` | 400 | The `Fractura-Audit-Context` header is malformed. |
+| `10033` | 400 | A value in `Fractura-Audit-Context` is invalid. |
+| `10034` | 400 | A value in `Fractura-Audit-Context` is too long. |
+
+### Authentication and access errors
+
+| Code | Status | What happened |
+| --- | --- | --- |
+| `10007` | 401 | The `Authorization` header is missing, or the OAuth2 token expired. Also returned if you send the header to a [webhook URL](/docs/webhooks#post-a-message). |
+| `10025` | 403 | Bots can't use this route. |
+| `10027` | 403 | Only bots can use this route. |
+| `20001` | 401 | The bot token is wrong or was reset. |
+| `50004` | 403 | Your bot is missing a [permission](/docs/permissions). |
+| `50065` | 403 | The server doesn't have a required [feature](/docs/servers#server-features). |
+| `90001` | 403 | Your bot is missing an [install scope](/docs/scopes) in this server. |
+
+### Not found errors
+
+| Code | Status | What doesn't exist |
+| --- | --- | --- |
+| `40006` | 404 | User |
+| `50000` | 404 | Server |
+| `50005` | 404 | Channel, or your bot can't view it |
+| `50006` | 404 or 400 | Role |
+| `50007` | 404 | Server member |
+| `50033` | 404 or 400 | Emoji |
+| `61000` | 404 | Attachment |
+| `80000` | 404 | Message |
+
+### Temporary errors
+
+Wait, then try again. If it keeps failing, wait longer each time.
+
+| Code | Status | What happened |
+| --- | --- | --- |
+| `10001` | 500 | Something went wrong on our side. |
+| `10013` | 429 | Your bot is [rate limited](/docs/rate-limits). |
+| `10024` | 503 | The service is temporarily unavailable. |
+| `10028` | 503 | The route is temporarily disabled. |
+| `80011` | 429 | The channel is in [slowmode](/docs/rate-limits#slowmode). |

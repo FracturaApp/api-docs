@@ -1,89 +1,102 @@
 ---
 title: Gateway events
 sidebarTitle: Events
-description: Reference for gateway events delivered to bots, with scope and permission rules.
+description: Every gateway event a bot can receive, what it contains, and what your bot needs to receive it.
 keywords: [events, MessageCreate, InteractionCreate, ServerCreate, ServerMembersSync, ReadySupplemental, PresenceUpdate, VoiceStateUpdate, AuditLogEntryCreate]
-order: 31
+order: 21
 ---
 
-Your bot receives events for every server assigned to its shard, plus user-targeted events like `InteractionCreate` and DMs on **shard `0`**.
+Your bot receives events for the servers it is installed in. Interactions and direct messages arrive on [shard `0`](/docs/connecting#sharding).
 
-## Visibility and scopes
+Fractura may add new events and fields at any time. Ignore the ones you don't recognize.
 
-Event delivery and redaction depend on server permissions and the install scopes granted in that server:
+## What your bot can receive
 
-| Scope | What it unlocks | Without the scope |
-| --- | --- | --- |
-| `commands` | `InteractionCreate` for slash commands (`2`) and autocomplete (`4`). | Component, form, and modal interactions still arrive with any active install. |
-| `messages.read` | Full content on other users' `MessageCreate`, `MessageUpdate`, and `MessagePollUpdate`. | Events still arrive, but `content` is `""`, `poll` is omitted, `attachments`/`components`/`linkPreviews`/`emojis`/`invites` are empty, and `mentions` is trimmed to the bot. The bot's own messages, mentions of it or its managed role, and replies to it are never redacted. Poll-result and link-preview-only updates are dropped if unreadable. |
-| `members.read` | Full `ServerMembersSync`, plus `MemberJoin`, `MemberLeave`, `MemberUpdate`, `ThreadMemberAdd`, `ThreadMemberRemove`, and `UserUpdate`. | `ServerMembersSync` includes only the bot; other users' member/user events are omitted. |
-| `presence.read` | `PresenceUpdate`, `ServerMembersSync.presences`, and other members' `outOfOffice`. | Only the bot's own presence and out-of-office status are included. |
-| `voice.read` | `VoiceStateUpdate`, `StageStateUpdate`, and voice states in `ReadySupplemental` and `ServerCreate`. | Only the bot's own voice state is included. |
+Two things decide which events you get:
 
-- Message, typing, thread, and voice events require **View Channels** (and for private threads: thread membership, **Manage Channels**, or **Manage Threads**). Channels the bot cannot view still appear in `ServerCreate.channels`, `ChannelCreate`, and `ChannelUpdate` as hidden stand-ins (`name: "__HIDDEN__"`, `flags` includes bit `128`).
-- In direct messages, other users' message content is always blank regardless of server scopes.
-- Ignore any event name your bot does not handle.
+- **Permissions.** For anything that happens in a channel, your bot needs **View Channels** there. In a private thread, it must also be a member of the thread or have **Manage Channels** or **Manage Threads**.
+- **Scopes.** Some data needs an [install scope](/docs/scopes) in that server.
 
-## Lifecycle and sync
+| Scope | What it adds |
+| --- | --- |
+| `commands` | Interactions from slash commands and autocomplete. |
+| `messages.read` | The content of messages from other users. See [Message content](#message-content). |
+| `members.read` | Members joining, leaving, and changing, plus the full member list. |
+| `presence.read` | Other members' presence and out-of-office status. |
+| `voice.read` | Who is connected to voice and stage channels. |
 
-| Event | Sequence | Payload |
-| --- | --- | --- |
-| `Ready` | None | `sessionId`, `heartbeatInterval`, `user`, `servers` (`[{ id, unavailable: true }]`), `privateChannels`, `users`. |
-| `ReadySupplemental` | `seq: 1` | `inbox`, `threads`, `presences` (empty for bots), `voiceChannels`, `voiceStates`. |
-| `Resumed` | None | `sessionId` (new ID; replace stored one), `heartbeatInterval`. Arrives after replayed events. |
-| `HeartbeatAck` | None | `null`. |
-| `Error` | None | `code`, `message`, `errors?`, `retryAfterMs?`. |
+Your bot always receives events about itself, with or without these scopes.
 
-## Servers
+### Message content
 
-| Event | Payload | Notes |
-| --- | --- | --- |
-| `ServerCreate` | `id`, `name`, `iconHash`, `description`, `workspaceId`, `memberChannelId`, `ownerId`, `features`, `uploadLimitBytes`, `channels`, `roles`, `emojis`, `structureVersion`, `membersVersion`, `member` (bot's own), `notifications`, `threads`, `voiceChannels?`, `voiceStates?` | Sent after `Ready`, on new install, or on resync. Does not contain the full member list. |
-| `ServerMembersSync` | `serverId`, `membersVersion`, `full`, `members[]`, `removedMemberIds[]`, `users[]`, `presences[]`, `presenceVersion?`, `presenceFull?` | Sent right after `ServerCreate`. `members[]` holds `{ id, userId, nickname, roleIds, flags, joinedAt, timeoutUntil, outOfOffice }`; `users[]` holds `{ id, displayName, avatarHash, flags, privateFlags, version }`. |
-| `ServerUpdate` | `id`, `name`, `description`, `iconHash`, `ownerId`, `workspaceId`, `features`, `memberChannelId`, `uploadLimitBytes`, `structureVersion?` | Updated server metadata. |
-| `ServerDelete` | `id`, `unavailable?` | Sent when the bot leaves, is kicked or banned, or the server is deleted. |
+Without `messages.read`, message events still arrive, but these fields are blank for messages from other users:
 
-<Note title="Version fields">
+- `content` is an empty string.
+- `attachments`, `components`, `linkPreviews`, `emojis`, and `invites` are empty.
+- `poll` is missing.
+- `mentions` lists only your bot.
 
-Server, channel, role, member, and reaction events include `structureVersion`, `membersVersion`, or `messageVersion` strings. Stateful bots can compare them to ignore stale updates.
+Your bot can always read its own messages, messages that mention it, and replies to it.
 
-</Note>
+In direct messages, your bot can read only its own messages. No scope changes this.
 
-## Messages and polls
+## Connection events
 
-All channel message events require **View Channels**.
+[`Ready`](/docs/connecting#ready), [`Resumed`](/docs/connecting#resuming-a-session), [`HeartbeatAck`](/docs/connecting#heartbeat), and [`Error`](/docs/connecting#error-events-and-close-codes) are covered in [Connect to the gateway](/docs/connecting).
 
-| Event | Payload | Extra requirement |
-| --- | --- | --- |
-| `MessageCreate` | Full [Message object](/docs/messages#message-object). | Content requires `messages.read` unless exempt. |
-| `MessageUpdate` | Full updated Message object (link-preview updates include `linkPreviewsOnly: true` in servers). | Content requires `messages.read`. |
-| `MessageDelete` | `id`, `channelId`, `serverId?`, `lastMessage?` | None |
-| `MessageReactionAdd` | `channelId`, `messageId`, `serverId?`, `userId`, `emoji` (`{ id, name, animated? }`), `messageVersion?` | None |
-| `MessageReactionRemove` | Same as `MessageReactionAdd`. | None |
-| `MessagePollUpdate` | `channelId`, `messageId`, `serverId?`, `options` (`[{ id, voteCount }]`), `totalVoters`, `endedAt`, `selectedOptionIds?` | `messages.read`, or the bot's own poll. |
-| `TypingStart` | `serverId` (`""` in DMs), `channelId`, `userId` | Never sent for the bot's own typing. |
+### ReadySupplemental
+
+Sent once after `Ready`, with the threads and voice state from your servers.
+
+<Fields title="ReadySupplemental data" kind="response">
+  <Field name="threads" type="Thread[]">Active threads your bot can view.</Field>
+  <Field name="voiceStates" type="object[]">Members connected to voice, as [voice states](#voicestateupdate). Needs `voice.read`.</Field>
+  <Field name="voiceChannels" type="object[]">
+    Voice channels with people in them. Needs `voice.read`.
+    <Fields nested>
+      <Field name="channelId" type="snowflake">Channel ID.</Field>
+      <Field name="serverId" type="snowflake">Server ID.</Field>
+      <Field name="participantCount" type="integer">Number of people connected.</Field>
+      <Field name="complete" type="boolean">`true` if `voiceStates` includes everyone in the channel.</Field>
+    </Fields>
+  </Field>
+</Fields>
+
+## Interactions
+
+### InteractionCreate
+
+Someone used a command or a component. See [Receive interactions](/docs/receiving).
+
+<Fields title="InteractionCreate data" kind="response">
+  <Field name="interaction" type="Interaction">The [Interaction object](/docs/receiving#interaction-object).</Field>
+</Fields>
+
+## Messages
+
+### MessageCreate
+
+A message was sent. The data is a [Message object](/docs/messages#message-object).
 
 <Caution title="Ignore your own messages">
 
-Your bot receives `MessageCreate` for its own messages. Check `data.author.id !== botUserId` before replying so the bot does not reply to itself in a loop. Reading prefix commands like `!ping` also requires `messages.read` (or mentioning the bot).
+Your bot also receives the messages it sends. Compare `author.id` with your bot's user ID before you reply, or your bot can end up answering itself forever.
 
 </Caution>
 
 <CodeGroup>
 
 ```typescript
-let botUserId: string | undefined;
+let botUserId: string;
 
-const onEvent = (event: string, data: Record<string, any>) => {
-  if (event === "Ready") {
-    botUserId = data.user.id;
-  }
+const onEvent = async (event: string, data: any) => {
+  if (event === "Ready") botUserId = data.user.id;
 
   if (event === "MessageCreate" && data.author.id !== botUserId && data.content === "!ping") {
-    api("POST", `/channels/${data.channelId}/messages`, {
+    await api("POST", `/channels/${data.channelId}/messages`, {
       content: "Pong.",
       referenceMessageId: data.id,
-    }).catch(console.error);
+    });
   }
 };
 ```
@@ -99,76 +112,476 @@ async def on_event(event, data):
         bot_user_id = data["user"]["id"]
 
     if event == "MessageCreate" and data["author"]["id"] != bot_user_id and data["content"] == "!ping":
-        await api("POST", f"/channels/{data['channelId']}/messages", {
-            "content": "Pong.",
-            "referenceMessageId": data["id"],
-        })
+        await api.post(
+            f"/channels/{data['channelId']}/messages",
+            json={"content": "Pong.", "referenceMessageId": data["id"]},
+        )
 ```
 
 </CodeGroup>
 
-## Interactions
+This example needs `messages.read` to see `!ping`. A [slash command](/docs/slash-commands) does the same job without it.
 
-| Event | Payload | Notes |
-| --- | --- | --- |
-| `InteractionCreate` | `{ "interaction": Interaction }` | Delivered only on **shard `0`**. See [Receive interactions](/docs/receiving). |
+### MessageUpdate
 
-## Channels, invites, and threads
+A message was edited, or its link previews finished loading. The data is the full updated [Message object](/docs/messages#message-object).
 
-| Event | Payload | Visibility |
-| --- | --- | --- |
-| `ChannelCreate` | Full [Channel object](/docs/channels#channel-object) + `structureVersion?` | View Channels, or a hidden stand-in (`name: "__HIDDEN__"`, flag `128`). |
-| `ChannelUpdate` | Full updated Channel object + `structureVersion?` | Gaining access sends full channel; losing access sends a stand-in. |
-| `ChannelDelete` | `id`, `serverId`, `name?`, `type?`, `reason?`, `otherUserId?`, `structureVersion?` | Whole server (`reason` is `"closed"`, `"evicted"`, `"left"`, or `"removed"` for private channels). |
-| `ChannelRestored` | Full Channel object + `structureVersion?` | View Channels. |
-| `ChannelsReorder` | `serverId`, `channels` (`[{ id, position, parentId }]`), `structureVersion?` | Whole server. |
-| `InviteDelete` | `code`, `serverId`, `channelId` | Manage Invites. |
-| `ThreadCreate` | [Thread object](/docs/threads#thread-object) + `parentMessageFlags?` | View access to thread. |
-| `ThreadUpdate` | Full Thread object. | View access to thread. |
-| `ThreadActivity` | Full Thread object (throttled to at most 1/s per thread). | View access to thread. |
-| `ThreadDelete` | `id`, `serverId`, `parentId`, `type` | View access to thread. |
-| `ThreadMemberAdd` | `threadId`, `serverId`, `userId`, `thread` | View access + `members.read`. |
-| `ThreadMemberRemove` | `threadId`, `serverId`, `userId`, `thread` | View access + `members.read`. |
+### MessageDelete
+
+<Fields title="MessageDelete data" kind="response">
+  <Field name="id" type="snowflake">Deleted message ID.</Field>
+  <Field name="channelId" type="snowflake">Channel or thread it was in.</Field>
+  <Field name="serverId" type="snowflake" optional nullable>Server ID. Missing or `null` in direct messages.</Field>
+</Fields>
+
+### MessageReactionAdd
+
+`MessageReactionAdd` and [`MessageReactionRemove`](#messagereactionremove) have the same data.
+
+<Fields title="Reaction data" kind="response">
+  <Field name="channelId" type="snowflake">Channel or thread ID.</Field>
+  <Field name="messageId" type="snowflake">Message ID.</Field>
+  <Field name="serverId" type="snowflake" optional nullable>Server ID. Missing or `null` in direct messages.</Field>
+  <Field name="userId" type="snowflake">User who added or removed the reaction.</Field>
+  <Field name="emoji" type="object">
+    The emoji.
+    <Fields nested>
+      <Field name="id" type="snowflake" nullable>Custom emoji ID, or `null` for a Unicode emoji.</Field>
+      <Field name="name" type="string">Emoji name, or the Unicode character.</Field>
+      <Field name="animated" type="boolean" optional>`true` for an animated custom emoji.</Field>
+    </Fields>
+  </Field>
+</Fields>
+
+### MessageReactionRemove
+
+A reaction was removed. The data is the same as [`MessageReactionAdd`](#messagereactionadd).
+
+### MessagePollUpdate
+
+Votes changed on a poll, or it ended. Needs `messages.read`, unless your bot created the poll.
+
+<Fields title="MessagePollUpdate data" kind="response">
+  <Field name="channelId" type="snowflake">Channel or thread ID.</Field>
+  <Field name="messageId" type="snowflake">Message containing the poll.</Field>
+  <Field name="serverId" type="snowflake" optional nullable>Server ID. Missing or `null` in direct messages.</Field>
+  <Field name="options" type="object[]">
+    Current votes for each option.
+    <Fields nested>
+      <Field name="id" type="integer">Option ID.</Field>
+      <Field name="voteCount" type="integer" nullable>Votes, or `null` while a [sealed poll](/docs/polls#visibility-modes) is open.</Field>
+    </Fields>
+  </Field>
+  <Field name="totalVoters" type="integer">Number of people who voted.</Field>
+  <Field name="endedAt" type="string" nullable>When the poll ended, or `null` while it is open.</Field>
+  <Field name="selectedOptionIds" type="integer[]" optional>Your bot's own votes. Sent only when your bot votes.</Field>
+</Fields>
+
+### TypingStart
+
+Someone started typing. Your bot doesn't receive this for its own typing.
+
+<Fields title="TypingStart data" kind="response">
+  <Field name="channelId" type="snowflake">Channel or thread ID.</Field>
+  <Field name="serverId" type="string">Server ID, or an empty string in direct messages.</Field>
+  <Field name="userId" type="snowflake">User who is typing.</Field>
+</Fields>
+
+## Servers
+
+### ServerCreate
+
+The full state of a server. Sent for each of your servers after `Ready`, when your bot is installed in a new server, and when a server needs to be synced again. Replace anything you have cached for that server.
+
+The data has every field of the [Server object](/docs/servers#server-object), plus:
+
+<Fields title="Additional ServerCreate fields" kind="response">
+  <Field name="channels" type="Channel[]">All channels. The ones your bot can't view are [hidden](/docs/channels#hidden-channels).</Field>
+  <Field name="roles" type="Role[]">All roles.</Field>
+  <Field name="emojis" type="Emoji[]">All custom emojis.</Field>
+  <Field name="threads" type="Thread[]">Active threads your bot can view.</Field>
+  <Field name="member" type="Member">Your bot's own member.</Field>
+  <Field name="voiceChannels" type="object[]" optional>Same as in [`ReadySupplemental`](#readysupplemental).</Field>
+  <Field name="voiceStates" type="object[]" optional>Same as in [`ReadySupplemental`](#readysupplemental).</Field>
+</Fields>
+
+### ServerMembersSync
+
+The server's members, sent right after `ServerCreate`. Without `members.read` it includes only your bot.
+
+<Fields title="ServerMembersSync data" kind="response">
+  <Field name="serverId" type="snowflake">Server ID.</Field>
+  <Field name="full" type="boolean">`true` if `members` is the complete list and replaces your cache. `false` if it only has changes to apply.</Field>
+  <Field name="members" type="object[]">[Member objects](/docs/members#member-object) with `userId` in place of `user`.</Field>
+  <Field name="removedMemberIds" type="snowflake[]">Members to remove from your cache.</Field>
+  <Field name="users" type="User[]">The users that `members` refers to.</Field>
+  <Field name="presences" type="object[]">[Presences](#presenceupdate) of members who are online. Needs `presence.read`.</Field>
+</Fields>
+
+### ServerUpdate
+
+The server's settings changed. The data is a [Server object](/docs/servers#server-object).
+
+### ServerDelete
+
+Your bot left or was removed from the server, or the server was deleted.
+
+<Fields title="ServerDelete data" kind="response">
+  <Field name="id" type="snowflake">Server ID.</Field>
+</Fields>
+
+## Channels
+
+### ChannelCreate
+
+A channel was created. The data is a [Channel object](/docs/channels#channel-object). If your bot can't view the channel, it receives a [hidden channel](/docs/channels#hidden-channels).
+
+### ChannelUpdate
+
+A channel changed, or your bot gained or lost access to it. The data is the full updated [Channel object](/docs/channels#channel-object), or a [hidden channel](/docs/channels#hidden-channels) if your bot can't view it.
+
+### ChannelDelete
+
+<Fields title="ChannelDelete data" kind="response">
+  <Field name="id" type="snowflake">Channel ID.</Field>
+  <Field name="serverId" type="string">Server ID, or an empty string for a direct message.</Field>
+  <Field name="name" type="string" optional>Channel name.</Field>
+  <Field name="type" type="integer" optional>One of the [channel types](/docs/channels#channel-types).</Field>
+</Fields>
+
+### ChannelRestored
+
+A deleted channel was restored. The data is a [Channel object](/docs/channels#channel-object).
+
+### ChannelsReorder
+
+<Fields title="ChannelsReorder data" kind="response">
+  <Field name="serverId" type="snowflake">Server ID.</Field>
+  <Field name="channels" type="object[]">
+    The channels that moved.
+    <Fields nested>
+      <Field name="id" type="snowflake">Channel ID.</Field>
+      <Field name="position" type="integer">New position.</Field>
+      <Field name="parentId" type="snowflake" nullable>New category.</Field>
+    </Fields>
+  </Field>
+</Fields>
+
+### SharedMembersUpdate
+
+The people from other organizations in a [shared channel](/docs/channels#channel-flags) changed. Needs `members.read`.
+
+<Fields title="SharedMembersUpdate data" kind="response">
+  <Field name="serverId" type="snowflake">Server ID.</Field>
+  <Field name="channelId" type="snowflake">Shared channel ID.</Field>
+</Fields>
+
+## Threads
+
+### ThreadCreate
+
+A thread was created. The data is a [Thread object](/docs/threads#thread-object).
+
+### ThreadUpdate
+
+A thread was renamed, archived, locked, or otherwise changed. The data is the full updated [Thread object](/docs/threads#thread-object).
+
+### ThreadActivity
+
+A thread has new messages. The data is a [Thread object](/docs/threads#thread-object) with updated counts. In a busy thread, several messages can be combined into one event.
+
+### ThreadDelete
+
+<Fields title="ThreadDelete data" kind="response">
+  <Field name="id" type="snowflake">Thread ID.</Field>
+  <Field name="serverId" type="snowflake">Server ID.</Field>
+  <Field name="parentId" type="snowflake">Channel the thread was in.</Field>
+  <Field name="type" type="integer">One of the [channel types](/docs/channels#channel-types).</Field>
+</Fields>
+
+### ThreadMemberAdd
+
+Someone joined a thread. Needs `members.read` for users other than your bot.
+
+<Fields title="Thread member data" kind="response">
+  <Field name="threadId" type="snowflake">Thread ID.</Field>
+  <Field name="serverId" type="snowflake">Server ID.</Field>
+  <Field name="userId" type="snowflake">User who joined or left.</Field>
+  <Field name="thread" type="Thread">The thread, with its new member count.</Field>
+</Fields>
+
+### ThreadMemberRemove
+
+Someone left a thread. The data and requirements are the same as [`ThreadMemberAdd`](#threadmemberadd).
+
+### ThreadsBulkCreated
+
+Many threads were added to a channel at once, for example by an import. [List the channel's threads](/docs/threads#list-threads) to get them.
+
+<Fields title="ThreadsBulkCreated data" kind="response">
+  <Field name="serverId" type="snowflake">Server ID.</Field>
+  <Field name="channelId" type="snowflake">Channel the threads were added to.</Field>
+  <Field name="count" type="integer">Number of threads added.</Field>
+</Fields>
 
 ## Members and users
 
-| Event | Payload | Requirement |
+These events need `members.read`, except when they are about your bot.
+
+### MemberJoin
+
+<Fields title="MemberJoin data" kind="response">
+  <Field name="serverId" type="snowflake">Server ID.</Field>
+  <Field name="userId" type="snowflake">User who joined.</Field>
+  <Field name="joinedAt" type="string">When they joined.</Field>
+  <Field name="member" type="Member" optional>The new member.</Field>
+  <Field name="presence" type="object" optional nullable>Their [presence](#presenceupdate), or `null` if they are offline. Needs `presence.read`.</Field>
+</Fields>
+
+### MemberLeave
+
+Someone left or was removed. When your own bot is removed, it receives [`ServerDelete`](#serverdelete).
+
+<Fields title="MemberLeave data" kind="response">
+  <Field name="serverId" type="snowflake">Server ID.</Field>
+  <Field name="userId" type="snowflake">User who left.</Field>
+</Fields>
+
+### MemberUpdate
+
+A member changed. Only the fields that changed are included.
+
+<Fields title="MemberUpdate data" kind="response">
+  <Field name="serverId" type="snowflake">Server ID.</Field>
+  <Field name="userId" type="snowflake">Member's user ID.</Field>
+  <Field name="nickname" type="string" optional nullable>New nickname.</Field>
+  <Field name="roleIds" type="snowflake[]" optional>The member's full list of roles.</Field>
+  <Field name="timeoutUntil" type="string" optional nullable>When their timeout ends. Needs **Timeout Members** for other members.</Field>
+  <Field name="outOfOffice" type="object" optional nullable>New [out-of-office status](/docs/members#out-of-office). Needs `presence.read` for other members.</Field>
+  <Field name="applicationScopes" type="string[]" optional>Your bot's [install scopes](/docs/scopes) in this server. Sent only to your bot, when they change.</Field>
+</Fields>
+
+### MemberBan
+
+A user was banned. The data is a [Ban object](/docs/moderation#ban-object). Also needs **Ban Members**. Without it, your bot receives `MemberLeave`.
+
+### MemberUnban
+
+A user was unbanned. Also needs **Ban Members**.
+
+<Fields title="MemberUnban data" kind="response">
+  <Field name="serverId" type="snowflake">Server ID.</Field>
+  <Field name="userId" type="snowflake">User who was unbanned.</Field>
+</Fields>
+
+### UserUpdate
+
+Someone changed their name or avatar. The data is a [User object](/docs/users#user-object).
+
+## Roles
+
+### RoleCreate
+
+A role was created. The data is a [Role object](/docs/roles#role-object) with `serverId`.
+
+### RoleUpdate
+
+A role changed. The data is the full updated [Role object](/docs/roles#role-object) with `serverId`.
+
+### RoleDelete
+
+Remove the role from every cached member too. No `MemberUpdate` is sent for them.
+
+<Fields title="RoleDelete data" kind="response">
+  <Field name="roleId" type="snowflake">Deleted role ID.</Field>
+  <Field name="serverId" type="snowflake">Server ID.</Field>
+</Fields>
+
+### RolesReorder
+
+<Fields title="RolesReorder data" kind="response">
+  <Field name="serverId" type="snowflake">Server ID.</Field>
+  <Field name="roles" type="object[]">
+    The roles that moved.
+    <Fields nested>
+      <Field name="id" type="snowflake">Role ID.</Field>
+      <Field name="position" type="integer">New position.</Field>
+    </Fields>
+  </Field>
+</Fields>
+
+## Emojis
+
+### EmojiCreate
+
+An emoji was added. The data is an [Emoji object](/docs/emojis#emoji-object) with `serverId`.
+
+### EmojiUpdate
+
+An emoji was renamed. The data is the updated [Emoji object](/docs/emojis#emoji-object) with `serverId`.
+
+### EmojiDelete
+
+<Fields title="EmojiDelete data" kind="response">
+  <Field name="id" type="snowflake">Deleted emoji ID.</Field>
+  <Field name="serverId" type="snowflake">Server ID.</Field>
+</Fields>
+
+## Webhooks and invites
+
+### WebhookCreate
+
+A webhook was created. The data is a [Webhook object](/docs/webhooks#webhook-object) without `token` and `url`.
+
+### WebhookUpdate
+
+A webhook was renamed or its avatar changed. The data is a [Webhook object](/docs/webhooks#webhook-object) without `token` and `url`.
+
+### WebhookDelete
+
+<Fields title="WebhookDelete data" kind="response">
+  <Field name="id" type="snowflake">Deleted webhook ID.</Field>
+  <Field name="channelId" type="snowflake">Channel it posted to.</Field>
+  <Field name="serverId" type="snowflake">Server ID.</Field>
+</Fields>
+
+### InviteDelete
+
+An invite was deleted. Needs **Manage Invites**.
+
+<Fields title="InviteDelete data" kind="response">
+  <Field name="code" type="string">Deleted invite code.</Field>
+  <Field name="serverId" type="snowflake">Server ID.</Field>
+  <Field name="channelId" type="snowflake" nullable>Channel the invite opened.</Field>
+</Fields>
+
+## Presence
+
+### PresenceUpdate
+
+Someone's status or activity changed. Needs `presence.read` for users other than your bot.
+
+<Fields title="PresenceUpdate data" kind="response">
+  <Field name="user" type="User">The user.</Field>
+  <Field name="status" type="integer">One of the [presence statuses](/docs/users#presence-statuses).</Field>
+  <Field name="platform" type="string">Device they are using: `"web"`, `"desktop"`, or `"mobile"`.</Field>
+  <Field name="customStatus" type="object" nullable>
+    Status message they set.
+    <Fields nested>
+      <Field name="text" type="string" nullable>Status text.</Field>
+      <Field name="emoji" type="object" nullable>Status emoji, with an `id`, `name`, and `animated`.</Field>
+      <Field name="expiresAt" type="string" nullable>When it clears.</Field>
+    </Fields>
+  </Field>
+  <Field name="notificationsPaused" type="object" nullable>
+    Set while they have notifications paused.
+    <Fields nested>
+      <Field name="until" type="string" nullable>When the pause ends, or `null` if they didn't set an end.</Field>
+    </Fields>
+  </Field>
+  <Field name="busyWith" type="integer" nullable>What they are busy with, from the table below.</Field>
+  <Field name="activities" type="object[]">
+    Apps they are using.
+    <Fields nested>
+      <Field name="application" type="object">The app sharing the activity, with its `id`, `name`, and `iconHash`.</Field>
+      <Field name="type" type="integer">One of the [activity types](/docs/oauth2#activity-types).</Field>
+      <Field name="name" type="string">Activity name.</Field>
+      <Field name="title" type="string" optional>First line of detail, such as a song or file name.</Field>
+      <Field name="subtitle" type="string" optional>Second line of detail.</Field>
+      <Field name="image" type="string" optional>Image URL.</Field>
+      <Field name="url" type="string" optional>Link for the activity.</Field>
+      <Field name="startedAt" type="integer" optional>Start time, in Unix milliseconds.</Field>
+      <Field name="endsAt" type="integer" optional>End time, in Unix milliseconds.</Field>
+    </Fields>
+  </Field>
+</Fields>
+
+`busyWith` is one of these values:
+
+| Value | Name | Description |
 | --- | --- | --- |
-| `MemberJoin` | `serverId`, `userId`, `joinedAt`, `member?`, `presence?`, `membersVersion?` | `members.read` (`presence` also needs `presence.read`). |
-| `MemberLeave` | `serverId`, `userId`, `membersVersion?` | `members.read`. The bot's own departure sends `ServerDelete`. |
-| `MemberUpdate` | `serverId`, `userId`, `nickname?`, `roleIds?`, `timeoutUntil?`, `outOfOffice?`, `applicationScopes?`, `structureVersion?`, `membersVersion?` | `members.read`; `timeoutUntil` needs **Timeout Members**; `outOfOffice` needs `presence.read`; `applicationScopes` is sent only to the bot when its install scopes change. |
-| `MemberBan` | Full [Ban object](/docs/moderation#ban-object) + `membersVersion?` | **Ban Members** (otherwise `MemberLeave` if the bot has `members.read`). |
-| `MemberUnban` | `serverId`, `userId` | **Ban Members**. |
-| `SharedMembersUpdate` | `serverId`, `channelId` | View Channels. |
-| `UserUpdate` | `id`, `displayName`, `avatarHash`, `flags`, `privateFlags`, `version?` | `members.read`. |
+| `1` | `Presenting` | Sharing their screen in a call or meeting. |
+| `2` | `Meeting` | In a meeting room. |
+| `3` | `Call` | In a voice or stage channel. |
+| `4` | `ScheduledMeeting` | A meeting they are expected at is in progress, but they haven't joined it. |
 
-## Roles, emojis, and webhooks
+## Voice and stage
 
-Sent to the whole server without an extra scope:
+These events need `voice.read`, except for your bot's own voice state.
 
-| Event | Payload |
-| --- | --- |
-| `RoleCreate`, `RoleUpdate` | [Role object](/docs/roles#role-object) + `serverId`, `structureVersion?` |
-| `RoleDelete` | `roleId`, `serverId`, `structureVersion?` |
-| `RolesReorder` | `serverId`, `roles` (`[{ id, position }]`), `structureVersion?` |
-| `EmojiCreate`, `EmojiUpdate` | [Emoji object](/docs/emojis#emoji-object) + `serverId`, `structureVersion?` |
-| `EmojiDelete` | `id`, `serverId`, `structureVersion?` |
-| `WebhookCreate`, `WebhookUpdate` | [Webhook object](/docs/webhooks#webhook-object) (no `token`) |
-| `WebhookDelete` | `id`, `channelId`, `serverId` |
+### VoiceStateUpdate
 
-## Presence, voice, and stage
+Someone joined, left, or moved between voice channels, or changed their mute, camera, or screen share.
 
-| Event | Payload | Requirement |
-| --- | --- | --- |
-| `PresenceUpdate` | `user`, `status`, `platform`, `customStatus` (`{ text, emoji, expiresAt } \| null`), `notificationsPaused` (`{ until } \| null`), `busyWith` (`1` presenting, `2` meeting, `3` call, `4` scheduled meeting, or `null`), `activities[]` | `presence.read` |
-| `VoiceStateUpdate` | `userId`, `channelId` (or `null`), `serverId`, `sessionId`, `selfMute`, `selfDeaf`, `serverMute`, `serverDeaf`, `streaming`, `video`, `previousChannelId?` | View Channels + `voice.read` |
-| `StageStateUpdate` | `channelId`, `serverId`, `hosts[]`, `speakers[]`, `requests` (`[{ userId, requestedAt }]`) | View Channels + `voice.read` |
+<Fields title="Voice state" kind="response">
+  <Field name="userId" type="snowflake">User ID.</Field>
+  <Field name="serverId" type="snowflake">Server ID.</Field>
+  <Field name="channelId" type="snowflake" nullable>Channel they are connected to, or `null` if they left.</Field>
+  <Field name="previousChannelId" type="snowflake" optional nullable>Channel they were in before, or `null` if they weren't connected.</Field>
+  <Field name="sessionId" type="string" nullable>Voice session ID.</Field>
+  <Field name="selfMute" type="boolean">They muted themselves.</Field>
+  <Field name="selfDeaf" type="boolean">They deafened themselves.</Field>
+  <Field name="serverMute" type="boolean">A moderator muted them.</Field>
+  <Field name="serverDeaf" type="boolean">A moderator deafened them.</Field>
+  <Field name="video" type="boolean">Their camera is on.</Field>
+  <Field name="streaming" type="boolean">They are sharing their screen.</Field>
+</Fields>
 
-## Meetings and audit log
+### StageStateUpdate
 
-| Event | Payload | Requirement |
-| --- | --- | --- |
-| `MeetingCreate`, `MeetingUpdate` | Full [Meeting object](/docs/meetings#meeting-object). | Server member |
-| `MeetingDelete` | `id`, `serverId` | Server member |
-| `MeetingStarting` | `id`, `serverId`, `channelId`, `createdChannelId`, `title`, `type`, `meetingId` | Server member |
-| `AuditLogEntryCreate` | `serverId`, `entry` ([Audit log entry](/docs/audit-log#audit-entry-object)) | **View Audit Log** (workspace servers) |
+The hosts, speakers, or raised hands in a stage channel changed.
+
+<Fields title="StageStateUpdate data" kind="response">
+  <Field name="channelId" type="snowflake">Stage channel ID.</Field>
+  <Field name="serverId" type="snowflake">Server ID.</Field>
+  <Field name="hosts" type="snowflake[]">User IDs of the hosts.</Field>
+  <Field name="speakers" type="snowflake[]">User IDs of the speakers.</Field>
+  <Field name="requests" type="object[]">
+    People asking to speak.
+    <Fields nested>
+      <Field name="userId" type="snowflake">User ID.</Field>
+      <Field name="requestedAt" type="integer">When they asked, in Unix milliseconds.</Field>
+    </Fields>
+  </Field>
+</Fields>
+
+## Meetings
+
+### MeetingCreate
+
+A meeting was scheduled. The data is a [Meeting object](/docs/meetings#meeting-object).
+
+### MeetingUpdate
+
+A meeting's details, status, or responses changed. The data is the full updated [Meeting object](/docs/meetings#meeting-object).
+
+### MeetingDelete
+
+<Fields title="MeetingDelete data" kind="response">
+  <Field name="id" type="snowflake">Meeting ID.</Field>
+  <Field name="serverId" type="snowflake">Server ID.</Field>
+</Fields>
+
+### MeetingStarting
+
+A meeting is starting and its channel is open.
+
+<Fields title="MeetingStarting data" kind="response">
+  <Field name="id" type="snowflake">Meeting ID.</Field>
+  <Field name="serverId" type="snowflake">Server ID.</Field>
+  <Field name="channelId" type="snowflake">Channel where the meeting takes place.</Field>
+  <Field name="createdChannelId" type="snowflake" nullable>Temporary channel created for the meeting.</Field>
+  <Field name="title" type="string">Meeting title.</Field>
+  <Field name="type" type="integer">One of the [meeting types](/docs/meetings#meeting-types).</Field>
+</Fields>
+
+## Audit log
+
+### AuditLogEntryCreate
+
+An action was recorded in the server's [audit log](/docs/audit-log). Needs **View Audit Log** and a server that belongs to a workspace.
+
+<Fields title="AuditLogEntryCreate data" kind="response">
+  <Field name="serverId" type="snowflake">Server ID.</Field>
+  <Field name="entry" type="AuditEntry">The new audit entry.</Field>
+</Fields>

@@ -86,7 +86,7 @@ Incoming webhooks authenticate through the secret token in the URL (`/webhooks/:
 
 - Calling a user-only route with a bot token returns `403` (`10025`).
 - Calling a bot-only route (such as `GET /gateway/bot` or `POST /interactions/:interactionId/callback`) with a user token returns `403` (`10027`).
-- Every route under **Resources**, **Interactions**, and **Gateway** accepts bot tokens unless noted otherwise.
+- Every route in these docs accepts bot tokens unless its page says otherwise.
 
 ## Errors
 

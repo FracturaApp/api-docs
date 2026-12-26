@@ -1,0 +1,106 @@
+---
+title: Rate limits
+description: Use the response headers to stay under the limit, and retry when you go over.
+keywords: [rate limits, 429, Retry-After, X-RateLimit-Bucket, slowmode, backoff]
+order: 5
+---
+
+Fractura limits how often your bot can call each endpoint. Limits differ between endpoints and can change at any time, so read them from the response headers instead of writing them into your code.
+
+## Response headers
+
+| Header | Description |
+| --- | --- |
+| `X-RateLimit-Limit` | Requests allowed in the current window. |
+| `X-RateLimit-Remaining` | Requests left in the current window. |
+| `X-RateLimit-Reset-After` | Seconds until the window resets. |
+| `X-RateLimit-Reset` | When the window resets, in Unix seconds. |
+| `X-RateLimit-Bucket` | Identifies the limit. Endpoints that return the same value share a limit. |
+| `Retry-After` | Seconds to wait. Sent only with status `429`. |
+
+The values in seconds can have decimals.
+
+When `X-RateLimit-Remaining` reaches `0`, wait for `X-RateLimit-Reset-After` before you send another request to that bucket. For most endpoints with a channel or server in the path, each channel or server is counted separately, so a busy channel doesn't slow down the others.
+
+Some responses don't have the `X-RateLimit` headers, such as the ones from [webhook URLs](/docs/webhooks#post-a-message). Those endpoints still have limits, so always handle `429`.
+
+## When you hit a limit
+
+You receive status `429` with a `Retry-After` header:
+
+```http
+HTTP/1.1 429 Too Many Requests
+Retry-After: 2.5
+
+{ "code": 10013, "message": "You are being rate limited, please try again later" }
+```
+
+Wait that long, then send the request again. This version of the [`api` helper](/docs/http#make-a-request) does it for you:
+
+<CodeGroup>
+
+```typescript
+const API_URL = "https://app.fractura.org/api";
+const TOKEN = process.env.BOT_TOKEN!;
+
+const sleep = (seconds: number) => new Promise((resolve) => setTimeout(resolve, seconds * 1000));
+
+export const api = async <T = any>(method: string, path: string, body?: unknown, retries = 3): Promise<T> => {
+  const res = await fetch(API_URL + path, {
+    method,
+    headers: {
+      Authorization: TOKEN,
+      ...(body !== undefined && { "Content-Type": "application/json" }),
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+
+  if (res.status === 429 && retries > 0) {
+    await sleep(Number(res.headers.get("Retry-After") ?? 1));
+    return api<T>(method, path, body, retries - 1);
+  }
+
+  if (res.status === 204) return null as T;
+
+  const data = await res.json();
+  if (!res.ok) throw new Error(`${res.status} (${data.code}): ${data.message}`);
+  return data;
+};
+```
+
+```python
+import asyncio
+import os
+
+import httpx
+
+client = httpx.AsyncClient(
+    base_url="https://app.fractura.org/api",
+    headers={"Authorization": os.environ["BOT_TOKEN"]},
+)
+
+
+async def request(method, path, retries=3, **kwargs):
+    res = await client.request(method, path, **kwargs)
+
+    if res.status_code == 429 and retries > 0:
+        await asyncio.sleep(float(res.headers.get("Retry-After", 1)))
+        return await request(method, path, retries - 1, **kwargs)
+
+    res.raise_for_status()
+    return None if res.status_code == 204 else res.json()
+```
+
+</CodeGroup>
+
+## Slowmode
+
+A channel in slowmode limits how often each member can post. If your bot posts too soon, it receives status `429` with code `80011` and a `Retry-After` header. Handle it the same way.
+
+Bots with the **Bypass Slowmode** permission aren't affected.
+
+## Avoid hitting limits
+
+- Keep servers, channels, roles, and members from [gateway events](/docs/events) in memory instead of requesting them again.
+- Queue requests that go to the same bucket.
+- Stop retrying after `401` and `403`. Many failed requests can get your IP address temporarily blocked.

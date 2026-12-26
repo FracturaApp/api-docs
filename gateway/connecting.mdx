@@ -1,20 +1,25 @@
 ---
 title: Connect to the gateway
 sidebarTitle: Connect
-description: Discover the gateway, send Identify and Heartbeat frames, resume sessions, and scale with sharding.
+description: Open a WebSocket, identify your bot, keep the connection alive, and recover after a disconnect.
 keywords: [gateway, websocket, identify, heartbeat, ready, resume, sharding, close codes, /gateway/bot]
-order: 30
+order: 20
 ---
 
-The gateway is a WebSocket connection over which Fractura pushes events (messages, interactions, member changes, voice updates) to your bot. Actions like sending messages, answering interactions, and updating presence use the [HTTP API](/docs/http).
+The gateway is a WebSocket connection that delivers events to your bot as they happen: messages, interactions, member changes, and voice updates. Your bot only listens on this connection. To send a message or answer an interaction, use the [HTTP API](/docs/http).
+
+A connection goes through these steps:
+
+1. [Get the gateway URL](#discover-the-gateway).
+2. Open the WebSocket and send [`Identify`](#identify).
+3. Receive [`Ready`](#ready) and start [sending heartbeats](#heartbeat).
+4. Handle [events](/docs/events) until the connection closes, then [resume](#resuming-a-session).
 
 ## Discover the gateway
 
-Call `GET /gateway/bot` on startup instead of hardcoding a WebSocket URL or shard count:
-
 <Endpoint method="GET" path="/gateway/bot" auth="Bot token only" status={200} />
 
-Rate limit: **30 requests per minute** per bot.
+Call this each time you connect and use the `url` it returns.
 
 ```json
 {
@@ -29,135 +34,107 @@ Rate limit: **30 requests per minute** per bot.
 }
 ```
 
-<Fields title="Gateway bot response">
-  <Field name="url" type="string" required>
-    WebSocket URL (stable: `wss://app.fractura.org/gateway`). No query parameters, encoding options, or compression flags are used.
-  </Field>
-  <Field name="shards" type="integer" required>
-    Recommended shard count: `max(1, ceil(servers / 250))`.
-  </Field>
-  <Field name="sessionStartLimit" type="object" required>
-    Fresh `Identify` budget for the current 24-hour window (`total`, `remaining`, `resetAfter` in milliseconds, and `maxConcurrency`). Resuming a session does not consume this budget.
+<Fields title="Response" kind="response">
+  <Field name="url" type="string">WebSocket URL to connect to.</Field>
+  <Field name="shards" type="integer">Recommended number of [shards](#sharding) for your bot.</Field>
+  <Field name="sessionStartLimit" type="object">
+    How many new sessions your bot can start. Resuming a session does not count.
+    <Fields nested>
+      <Field name="total" type="integer">New sessions allowed in the current window.</Field>
+      <Field name="remaining" type="integer">New sessions left in the current window.</Field>
+      <Field name="resetAfter" type="integer">Milliseconds until `remaining` resets.</Field>
+      <Field name="maxConcurrency" type="integer">How many shards can identify at the same time. See [Starting shards](#starting-shards).</Field>
+    </Fields>
   </Field>
 </Fields>
 
-<Note title="Refused upgrades">
-
-WebSocket upgrades can return HTTP `503` while a gateway instance drains during a deploy, or HTTP `429` if 50 or more unidentified sockets are open from one IP. Back off and retry.
-
-</Note>
+If the WebSocket upgrade fails with HTTP `429` or `503`, wait a few seconds and try again. Double the wait after each failure.
 
 ## Frame format
 
-Every frame in both directions is JSON text. Fractura uses string event names rather than numeric opcodes:
+Every frame is a JSON text message with an event name and its data:
 
-<Fields title="Gateway frame">
-  <Field name="event" type="string" required>
-    Event name (for example `"Identify"`, `"Ready"`, `"MessageCreate"`, `"InteractionCreate"`).
-  </Field>
-  <Field name="data" type="any" required>
-    Event payload (`null` for `Heartbeat` and `HeartbeatAck`).
-  </Field>
+```json
+{
+  "event": "MessageDelete",
+  "data": { "id": "1290000000000000000", "channelId": "1270000000000000005" },
+  "seq": 1337
+}
+```
+
+<Fields title="Gateway frame" kind="response">
+  <Field name="event" type="string">Event name. See [Gateway events](/docs/events).</Field>
+  <Field name="data" type="object" nullable>Event data.</Field>
   <Field name="seq" type="integer" optional>
-    Incrementing sequence number per session. Present on every event except `Ready`, `Resumed`, `HeartbeatAck`, and `Error`. Save the latest `seq` to resume after disconnects.
+    Sequence number of the event in your session. Save the latest one so you can [resume](#resuming-a-session). `Ready`, `Resumed`, `HeartbeatAck`, and `Error` don't have one.
   </Field>
 </Fields>
 
-Frames may include an optional diagnostic `trace` field; ignore it. Frames sent by your bot cannot exceed **64 KiB**.
+Bots send only two events, `Identify` and `Heartbeat`. Frames you send can be up to **64 KiB**.
 
-### Frames a bot can send
+To change your bot's status, use [`PATCH /users/@me/presence`](/docs/users#set-bot-presence).
 
-Bots can send two events over the gateway:
+## Identify
 
-| Event | Purpose |
-| --- | --- |
-| `Identify` | Start a new session or resume an existing one. |
-| `Heartbeat` | Keep the connection alive. |
+Send `Identify` as soon as the WebSocket opens. Fractura closes the connection if it doesn't arrive within **10 seconds**.
 
-Any other event (including `PresenceUpdate`) returns an `Error` event with `InvalidPayload` while leaving the socket open. To update bot presence, call [`PATCH /users/@me/presence`](/docs/users#set-bot-presence).
+```json
+{
+  "event": "Identify",
+  "data": {
+    "token": "fra_...",
+    "shard": [0, 1]
+  }
+}
+```
 
-## Connection lifecycle
+<Fields title="Identify data">
+  <Field name="token" type="string" required>Your bot token, with no prefix.</Field>
+  <Field name="shard" type="[integer, integer]" optional defaultValue="[0, 1]">
+    Shard ID and total number of shards. See [Sharding](#sharding).
+  </Field>
+  <Field name="platform" type="string" optional defaultValue='"web"'>
+    Device shown on the bot's presence: `"web"`, `"desktop"`, or `"mobile"`.
+  </Field>
+  <Field name="sessionId" type="string" optional>Session to [resume](#resuming-a-session).</Field>
+  <Field name="seq" type="integer" optional>Last `seq` you received. Send it with `sessionId`.</Field>
+</Fields>
 
-There is no `Hello` event. Send `Identify` as soon as the WebSocket opens.
+## Ready
 
-<Steps>
-  <Step title="Connect and send Identify">
-    Connect to `url` from `GET /gateway/bot` and send `Identify` within **10 seconds**:
+Fractura answers a new session with `Ready`:
 
-    ```json
-    {
-      "event": "Identify",
-      "data": {
-        "token": "fra_...",
-        "shard": [0, 1],
-        "platform": "web"
-      }
-    }
-    ```
+<Fields title="Ready data" kind="response">
+  <Field name="sessionId" type="string">Save this to [resume the session](#resuming-a-session).</Field>
+  <Field name="heartbeatInterval" type="integer">How often to send a [heartbeat](#heartbeat), in milliseconds.</Field>
+  <Field name="user" type="User">Your bot's user.</Field>
+  <Field name="servers" type="object[]">
+    Servers on this shard. Each entry has the server's `id` and `unavailable: true`. The full server arrives in a [`ServerCreate`](/docs/events#servercreate) event.
+  </Field>
+  <Field name="privateChannels" type="object[]">Your bot's open [direct messages](/docs/direct-messages). `recipients` holds user IDs.</Field>
+  <Field name="users" type="User[]">The users in `privateChannels`.</Field>
+</Fields>
 
-    <Fields title="Identify data">
-      <Field name="token" type="string" required>
-        Raw bot token with no prefix.
-      </Field>
-      <Field name="shard" type="[integer, integer]" optional defaultValue="[0, 1]">
-        `[shardId, numShards]` where `0 <= shardId < numShards`.
-      </Field>
-      <Field name="platform" type="string" optional defaultValue='"web"'>
-        `"web"`, `"desktop"`, or `"mobile"`. Shown on presence.
-      </Field>
-      <Field name="sessionId" type="string" optional>
-        Previous session ID when [resuming](#resuming-a-session).
-      </Field>
-      <Field name="seq" type="integer" optional>
-        Last received `seq` (`>=0`) when resuming. Treated as `0` if omitted with `sessionId`.
-      </Field>
-    </Fields>
-  </Step>
+After `Ready`, Fractura sends the current state of your servers:
 
-  <Step title="Receive Ready and start heartbeating">
-    Fractura responds with `Ready` (no `seq`):
+1. One [`ReadySupplemental`](/docs/events#readysupplemental) event with threads and voice state.
+2. For each server, a [`ServerCreate`](/docs/events#servercreate) event followed by [`ServerMembersSync`](/docs/events#servermemberssync).
 
-    <Fields title="Ready data">
-      <Field name="sessionId" type="string" required>
-        Session ID to store for resuming.
-      </Field>
-      <Field name="heartbeatInterval" type="integer" required>
-        Heartbeat interval in milliseconds (random value between `30000` and `55000`).
-      </Field>
-      <Field name="user" type="User" required>
-        Bot user (`id`, `displayName`, `avatarHash`, `flags`, `presence`, and profile fields).
-      </Field>
-      <Field name="servers" type="object[]" required>
-        Stub list of servers on this shard: `[{ "id": "...", "unavailable": true }]`. Full server payloads arrive right after as `ServerCreate` events.
-      </Field>
-      <Field name="privateChannels" type="Channel[]" required>
-        Open DM channels (`recipients` holds user IDs; profiles are in `users`).
-      </Field>
-      <Field name="users" type="User[]" required>
-        User profiles referenced by `privateChannels`.
-      </Field>
-    </Fields>
+`ServerCreate` is also sent when your bot joins a new server. Compare its `id` with `Ready.servers` if you need to tell the two apart.
 
-    Send `Heartbeat` every `heartbeatInterval` milliseconds (`data: null` is required):
+## Heartbeat
 
-    ```json
-    { "event": "Heartbeat", "data": null }
-    ```
+Send a heartbeat every `heartbeatInterval` milliseconds. `data` must be `null`.
 
-    Fractura replies with `{ "event": "HeartbeatAck", "data": null }`. If 110 seconds pass without a heartbeat (checked every 10 seconds), the gateway closes the socket; the session can still resume.
-  </Step>
+```json
+{ "event": "Heartbeat", "data": null }
+```
 
-  <Step title="Receive initial server state">
-    Right after `Ready`, the gateway sends initial shard state in order:
-
-    1. `ReadySupplemental` (`seq: 1`) with `threads`, `voiceChannels`, and `voiceStates` (voice states for other users need `voice.read`).
-    2. For each server in `Ready.servers`, `ServerCreate` (metadata, channels, roles, emojis, bot's own member, threads, voice) followed by `ServerMembersSync` (member list and presences gated by `members.read` and `presence.read`).
-  </Step>
-</Steps>
+Fractura replies with `HeartbeatAck`. If it doesn't get a heartbeat for **110 seconds**, it closes the connection. You can still resume the session.
 
 ## Resuming a session
 
-After a disconnect, reconnect and send `Identify` with your stored `sessionId` and last `seq`:
+Resuming replays the events your bot missed while it was disconnected. Reconnect and send `Identify` with your saved `sessionId` and `seq`:
 
 ```json
 {
@@ -170,241 +147,269 @@ After a disconnect, reconnect and send `Identify` with your stored `sessionId` a
 }
 ```
 
-When resume succeeds, frames arrive in this order:
+If it works, you receive:
 
-1. Missed events first, continuing from `seq + 1`.
-2. `Resumed` (`{ "sessionId": "...", "heartbeatInterval": 42000 }`, no `seq`). Store the **new** `sessionId`, as the old one is retired.
-3. Live events, plus `ServerCreate` and `ServerMembersSync` for servers joined or needing a resync while disconnected.
+1. The events you missed, in order.
+2. `Resumed`, with a **new** `sessionId` and a `heartbeatInterval`. Save the new ID, because the old one stops working.
+3. Live events.
 
-- Sessions stay resumable for **5 minutes** on any gateway instance and keep their shard assignment. Bot presence stays online for 60 seconds during a disconnect.
-- The gateway buffers the last **256 sequenced frames** per session. If more frames elapsed while disconnected, Fractura sends a fresh `Ready` (resetting `seq` to `0`) or closes with `4002`.
-- `TypingStart` and `InteractionCreate` are never replayed during resume.
+A session can be resumed for **5 minutes** after a disconnect. If it has expired, or too much happened while you were away, you get one of these instead:
 
-## Sharding
+- A new `Ready`. Replace your saved session and start `seq` again.
+- Close code `4002`. Discard the session and send a fresh `Identify`.
 
-Each shard has a hard cap of **500 servers**; exceeding it closes the shard with `4006` `ShardingRequired`.
+<Note>
 
-- Shard formula: `(BigInt(serverId) >> 22n) % BigInt(numShards)`.
-- Recommended count: `shards` from `GET /gateway/bot` (`max(1, ceil(servers / 250))`).
-- Session starts per 24 hours: `max(1000, 5 * recommendedShards)`.
-- Concurrency: `maxConcurrency` is `1` below 16 recommended shards, or `16` at 16+. Each `shardId % maxConcurrency` bucket can start 1 session every 5 seconds.
+`InteractionCreate` and `TypingStart` are never replayed. Interactions that arrive while your bot is offline are lost.
 
-<Danger title="Shard 0 receives all interactions and DMs">
-
-Events targeted at the bot user, including **all `InteractionCreate` events across every server** and **all DM events**, are routed only to **shard `0`**. Keep shard `0` connected and attached to your interaction handler even for servers assigned to other shards.
-
-</Danger>
+</Note>
 
 ## Error events and close codes
 
-### `Error` event codes
+Fractura may send an `Error` event before it closes the connection:
 
-Before some closes (or on bad client frames), Fractura sends `{ "event": "Error", "data": { "code", "message", "errors?", "retryAfterMs?" } }`:
+```json
+{
+  "event": "Error",
+  "data": {
+    "code": "SessionStartLimited",
+    "message": "Too many sessions started",
+    "retryAfterMs": 5000
+  }
+}
+```
 
-| `code` | Socket behavior | Action |
-| --- | --- | --- |
-| `InvalidPayload` | Stays open | Fix the malformed JSON (`InvalidJson` in `errors`) or unsupported event name. |
-| `AlreadyIdentified` | Closes (no custom code) | Send `Identify` once per socket. |
-| `InvalidToken` | Closes (no custom code) | Stop reconnecting and check or rotate the token. |
-| `AccountSuspended` | Closes (no custom code) | Stop reconnecting. |
-| `VerificationRequired` | Closes (no custom code) | Stop reconnecting. |
-| `ConnectionLimit` | Closes with `4004` | Close duplicate connections before retrying. |
-| `ShardingRequired` | Closes with `4006` | Re-fetch `GET /gateway/bot` and increase shards. |
-| `InvalidShard` | Closes with `4007` | Fix `[shardId, numShards]`. |
-| `SessionStartLimited` | Closes with `4002` | Wait `retryAfterMs`, then reconnect with a fresh `Identify`. |
-| `Busy` | Closes with `4002` | Wait `retryAfterMs`, then reconnect with a fresh `Identify`. |
-| `IdentifyFailed` | Closes with `4002` | Back off, then reconnect with a fresh `Identify`. |
+Keep the last `Error` you received. Some errors close the connection with an ordinary WebSocket code such as `1000`, so the `Error` event is the only way to know what went wrong.
 
-<Caution title="Record the last Error before close">
+### Reconnect and resume
 
-Fatal errors like `InvalidToken`, `AccountSuspended`, and `VerificationRequired` close the socket without a custom `4xxx` code (usually `1000` or `1006`), just like heartbeat timeouts or oversized frames. Track the last `Error` frame received on the socket so your reconnect loop can tell fatal closures from resumable ones.
-
-</Caution>
-
-### Close codes
-
-| Code | Name | Cause | Action |
-| --- | --- | --- | --- |
-| `4000` | `Reconnect` | Gateway restart, or bot fell behind (>4 MiB queued or >64 backpressured sends). | Reconnect and resume. |
-| `4001` | `NoResume` | Token or session revoked, or session resumed on another socket. | Do not resume. Check token and duplicate sockets. |
-| `4002` | `InvalidSession` | Session expired, >256 missed frames, or Identify failed (`Busy`/`SessionStartLimited`). | Clear `sessionId` and `seq`; wait `retryAfterMs` if given, then fresh `Identify`. |
-| `4003` | `RateLimited` | Exceeded 120 outbound frames in 60 seconds. | Back off, then reconnect and resume. |
-| `4004` | `ConnectionLimit` | Exceeded `numShards + 10` connections on one gateway instance. | Stop retrying and close extra sockets. |
-| `4005` | `IdentifyTimeout` | No `Identify` within 10 seconds of connect. | Reconnect and send `Identify` on open. |
-| `4006` | `ShardingRequired` | Over 500 servers on this shard. | Stop and re-shard using `GET /gateway/bot`. |
-| `4007` | `InvalidShard` | Invalid `shard` tuple. | Stop and fix shard config. |
-
-## Limits
-
-| Limit | Value |
+| Close code | What happened |
 | --- | --- |
-| Outbound frames from bot | 120 per 60 seconds per socket (fixed window) |
-| Outbound frame size | 64 KiB |
-| Identify deadline | 10 seconds (checked every 10 seconds) |
-| Heartbeat timeout | 110 seconds (checked every 10 seconds) |
-| Open connections | `numShards + 10` per gateway instance |
-| Servers per shard | 500 hard cap (250 recommended) |
-| Resume window / replay journal | 5 minutes / 256 sequenced frames |
+| `4000` | Fractura asked your bot to reconnect, or your bot was reading events too slowly. |
+| `4003` | Your bot sent too many frames. Wait a minute first. |
+| Any other code | The connection dropped, or a heartbeat was missed. Check for a [fatal error](#stop-and-fix-the-problem) first. |
+
+### Start a new session
+
+Discard your saved `sessionId` and `seq`. If the error has `retryAfterMs`, wait that long before you identify again.
+
+| Close code | Error code | What happened |
+| --- | --- | --- |
+| `4002` | — | The session expired or can't be resumed. |
+| `4002` | `SessionStartLimited` | Your bot started too many sessions. |
+| `4002` | `Busy`, `IdentifyFailed` | Fractura couldn't start the session right now. |
+| `4005` | — | `Identify` didn't arrive in time. |
+
+### Stop and fix the problem
+
+Reconnecting won't help until you fix the cause.
+
+| Close code | Error code | What to do |
+| --- | --- | --- |
+| — | `InvalidToken` | Check your token, or reset it in the [developer portal](https://frta.dev). |
+| — | `AccountSuspended` | The bot's account is suspended. |
+| — | `AlreadyIdentified` | Send `Identify` only once per connection. |
+| `4001` | — | The token was reset, or the session was resumed on another connection. |
+| `4004` | `ConnectionLimit` | Close your bot's duplicate connections. |
+| `4006` | `ShardingRequired` | [Add more shards](#sharding). |
+| `4007` | `InvalidShard` | Fix the `shard` value in `Identify`. |
+
+Two errors leave the connection open: `InvalidPayload` (a frame wasn't valid JSON or used an event bots can't send) and `NotIdentified` (a frame arrived before `Identify`).
 
 ## Reconnecting client example
+
+This client connects, sends heartbeats, and resumes after a disconnect. It uses the `api` helper from [HTTP API](/docs/http#make-a-request).
 
 <CodeGroup>
 
 ```typescript
 import WebSocket from "ws";
+import { api } from "./client";
 
 const TOKEN = process.env.BOT_TOKEN!;
-const FATAL_ERRORS = new Set(["InvalidToken", "AccountSuspended", "VerificationRequired"]);
-const FATAL_CLOSES = new Set([4001, 4004, 4006, 4007]);
+const FATAL_ERRORS = ["InvalidToken", "AccountSuspended", "AlreadyIdentified"];
+const FATAL_CLOSE_CODES = [4001, 4004, 4006, 4007];
+const NEW_SESSION_CODES = [4002, 4005];
 
-let sessionId: string | null = null;
-let lastSeq = 0;
+type Session = { id: string; seq: number };
+type OnEvent = (event: string, data: any) => void;
 
-const connect = async (
-  onEvent: (event: string, data: Record<string, any>) => void,
-  shard: [number, number] = [0, 1],
-) => {
-  const { url } = await api<{ url: string }>("GET", "/gateway/bot");
+const connect = async (shard: [number, number], onEvent: OnEvent, session?: Session) => {
+  const { url } = await api("GET", "/gateway/bot");
   const ws = new WebSocket(url);
-  let heartbeat: ReturnType<typeof setInterval>;
-  let lastError: { code?: string; retryAfterMs?: number } | null = null;
+
+  let heartbeat: NodeJS.Timeout;
+  let lastError: { code: string; retryAfterMs?: number } | undefined;
 
   const send = (event: string, data: unknown) => ws.send(JSON.stringify({ event, data }));
 
   ws.on("open", () => {
-    send(
-      "Identify",
-      sessionId
-        ? { token: TOKEN, sessionId, seq: lastSeq }
-        : { token: TOKEN, shard, platform: "web" },
-    );
+    send("Identify", session ? { token: TOKEN, sessionId: session.id, seq: session.seq } : { token: TOKEN, shard });
   });
 
   ws.on("message", (raw) => {
     const { event, data, seq } = JSON.parse(raw.toString());
-    if (seq !== undefined) lastSeq = seq;
 
     if (event === "Ready" || event === "Resumed") {
-      if (event === "Ready") lastSeq = 0;
-      sessionId = data.sessionId;
+      session = { id: data.sessionId, seq: event === "Resumed" ? session!.seq : 0 };
       clearInterval(heartbeat);
       heartbeat = setInterval(() => send("Heartbeat", null), data.heartbeatInterval);
-    } else if (event === "Error") {
-      lastError = data;
     }
+
+    if (event === "Error") lastError = data;
+    if (session && seq !== undefined) session.seq = seq;
 
     onEvent(event, data);
   });
 
+  ws.on("error", console.error);
+
   ws.on("close", (code) => {
     clearInterval(heartbeat);
 
-    if (FATAL_CLOSES.has(code) || (lastError?.code && FATAL_ERRORS.has(lastError.code))) {
-      console.error(`Gateway stopped (close=${code}, error=${lastError?.code ?? "none"})`);
+    if (FATAL_CLOSE_CODES.includes(code) || FATAL_ERRORS.includes(lastError?.code ?? "")) {
+      console.error(`Not reconnecting: ${lastError?.code ?? code}`);
       return;
     }
 
-    if (code === 4002 || code === 4005) {
-      sessionId = null;
-      lastSeq = 0;
-    }
+    if (NEW_SESSION_CODES.includes(code)) session = undefined;
 
-    const delay = lastError?.retryAfterMs ?? (code === 4003 ? 60_000 : 2_000);
-    setTimeout(() => connect(onEvent, shard).catch(console.error), delay);
+    reconnect(lastError?.retryAfterMs ?? (code === 4003 ? 60_000 : 2_000), shard, onEvent, session);
   });
 };
 
-connect((event, data) => {
-  if (event === "Ready") {
-    console.log(`Ready as ${data.user.displayName} (${data.servers.length} servers)`);
-  }
-}).catch(console.error);
+const reconnect = (delay: number, shard: [number, number], onEvent: OnEvent, session?: Session) => {
+  setTimeout(() => {
+    connect(shard, onEvent, session).catch((error) => {
+      console.error(error);
+      reconnect(Math.min(delay * 2, 60_000), shard, onEvent, session);
+    });
+  }, delay);
+};
+
+await connect([0, 1], (event, data) => {
+  if (event === "Ready") console.log(`Connected as ${data.user.displayName}`);
+});
 ```
 
 ```python
 import asyncio
-import json
 import os
 
 import aiohttp
 
 API_URL = "https://app.fractura.org/api"
 TOKEN = os.environ["BOT_TOKEN"]
-FATAL_ERRORS = {"InvalidToken", "AccountSuspended", "VerificationRequired"}
-FATAL_CLOSES = {4001, 4004, 4006, 4007}
+FATAL_ERRORS = {"InvalidToken", "AccountSuspended", "AlreadyIdentified"}
+FATAL_CLOSE_CODES = {4001, 4004, 4006, 4007}
+NEW_SESSION_CODES = {4002, 4005}
 
 
-async def heartbeat(socket, interval_ms):
-    while True:
-        await asyncio.sleep(interval_ms / 1000)
-        await socket.send_json({"event": "Heartbeat", "data": None})
+class Shard:
+    def __init__(self, shard, on_event):
+        self.shard = shard
+        self.on_event = on_event
+        self.session_id = None
+        self.seq = 0
+        self.last_error = {}
 
-
-async def run_gateway(on_event, shard=(0, 1)):
-    session_id = None
-    last_seq = 0
-
-    async with aiohttp.ClientSession(headers={"Authorization": TOKEN}) as http:
+    async def heartbeat(self, socket, interval_ms):
         while True:
-            async with http.get(f"{API_URL}/gateway/bot") as res:
-                res.raise_for_status()
-                gateway_url = (await res.json())["url"]
+            await asyncio.sleep(interval_ms / 1000)
+            await socket.send_json({"event": "Heartbeat", "data": None})
 
-            last_error = None
-            heartbeat_task = None
+    async def connect(self, http):
+        """Runs one connection and returns its close code."""
+        async with http.get(f"{API_URL}/gateway/bot") as res:
+            res.raise_for_status()
+            url = (await res.json())["url"]
 
-            async with http.ws_connect(gateway_url) as socket:
-                identify = (
-                    {"token": TOKEN, "sessionId": session_id, "seq": last_seq}
-                    if session_id
-                    else {"token": TOKEN, "shard": list(shard), "platform": "web"}
-                )
-                await socket.send_json({"event": "Identify", "data": identify})
+        identify = {"token": TOKEN, "shard": self.shard}
+        if self.session_id:
+            identify = {"token": TOKEN, "sessionId": self.session_id, "seq": self.seq}
 
+        self.last_error = {}
+        heartbeat = None
+
+        async with http.ws_connect(url) as socket:
+            await socket.send_json({"event": "Identify", "data": identify})
+            try:
                 async for message in socket:
-                    if message.type != aiohttp.WSMsgType.TEXT:
-                        break
-                    payload = json.loads(message.data)
+                    payload = message.json()
                     event, data = payload["event"], payload["data"]
-                    if payload.get("seq") is not None:
-                        last_seq = payload["seq"]
 
                     if event in ("Ready", "Resumed"):
+                        self.session_id = data["sessionId"]
                         if event == "Ready":
-                            last_seq = 0
-                        session_id = data["sessionId"]
-                        if heartbeat_task:
-                            heartbeat_task.cancel()
-                        heartbeat_task = asyncio.create_task(
-                            heartbeat(socket, data["heartbeatInterval"])
-                        )
-                    elif event == "Error":
-                        last_error = data
+                            self.seq = 0
+                        heartbeat = asyncio.create_task(self.heartbeat(socket, data["heartbeatInterval"]))
 
-                    await on_event(event, data)
+                    if event == "Error":
+                        self.last_error = data
+                    if "seq" in payload:
+                        self.seq = payload["seq"]
 
-            if heartbeat_task:
-                heartbeat_task.cancel()
+                    asyncio.create_task(self.on_event(event, data))
+            finally:
+                if heartbeat:
+                    heartbeat.cancel()
 
-            code = socket.close_code
-            if code in FATAL_CLOSES or (last_error and last_error.get("code") in FATAL_ERRORS):
-                raise RuntimeError(f"Gateway stopped (close={code}, error={last_error})")
+            return socket.close_code
 
-            if code in (4002, 4005):
-                session_id, last_seq = None, 0
+    async def run(self):
+        async with aiohttp.ClientSession(headers={"Authorization": TOKEN}) as http:
+            while True:
+                try:
+                    code = await self.connect(http)
+                except aiohttp.ClientError as error:
+                    print(f"Connection failed: {error}")
+                    code = None
 
-            delay_ms = (last_error or {}).get("retryAfterMs") or (60_000 if code == 4003 else 2_000)
-            await asyncio.sleep(delay_ms / 1000)
+                error_code = self.last_error.get("code")
+                if code in FATAL_CLOSE_CODES or error_code in FATAL_ERRORS:
+                    raise RuntimeError(f"Not reconnecting: {error_code or code}")
+
+                if code in NEW_SESSION_CODES:
+                    self.session_id = None
+
+                wait_ms = self.last_error.get("retryAfterMs") or (60_000 if code == 4003 else 2_000)
+                await asyncio.sleep(wait_ms / 1000)
 
 
 async def on_event(event, data):
     if event == "Ready":
-        print(f"Ready as {data['user']['displayName']} ({len(data['servers'])} servers)")
+        print(f"Connected as {data['user']['displayName']}")
 
 
-asyncio.run(run_gateway(on_event))
+asyncio.run(Shard([0, 1], on_event).run())
 ```
 
 </CodeGroup>
 
-See [Gateway events](/docs/events) for event payloads and scope visibility rules.
+## Sharding
+
+Sharding splits your bot's servers across several gateway connections. You don't need it until your bot is in a few hundred servers. A single shard can hold at most **500 servers**.
+
+Use the `shards` value from [`GET /gateway/bot`](#discover-the-gateway) as your total. Open one connection per shard, and give each its own ID, starting at `0`:
+
+```json
+{ "event": "Identify", "data": { "token": "fra_...", "shard": [1, 4] } }
+```
+
+A server always belongs to the same shard for a given total:
+
+```typescript
+const shardId = Number((BigInt(serverId) >> 22n) % BigInt(totalShards));
+```
+
+<Caution title="Shard 0 receives every interaction and direct message">
+
+`InteractionCreate` and direct message events always go to shard `0`, whichever server they come from. Your interaction handler needs to run there.
+
+</Caution>
+
+### Starting shards
+
+`maxConcurrency` is how many shards can identify at once. If it is `1`, start shards one at a time and wait 5 seconds between them. If it is `16`, start shards `0` to `15` together, wait 5 seconds, then start `16` to `31`.
+
+Each shard has its own session, so store `sessionId` and `seq` per shard.
