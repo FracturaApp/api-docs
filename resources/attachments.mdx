@@ -1,75 +1,73 @@
 ---
 title: Attachments
-description: Upload files and attach them to messages.
-order: 54
+description: Upload files, server icons, webhook avatars, and custom emojis via presigned URLs.
+keywords: [attachments, upload, presigned url, contextType, uploadLimitBytes, 61007]
+order: 55
 ---
 
-A file upload has three steps:
+Fractura uploads files through a **three-step presigned URL flow** (there is no direct multipart upload endpoint on message routes):
 
-1. Ask Fractura for an upload URL.
-2. Send the file to that URL.
-3. Send a message with the attachment id.
+<Steps>
+  <Step title="Request an upload URL">
+    Call `POST /attachments` with the file's name, size, MIME type, attachment `type`, and `contextType` / `contextId`. Fractura returns an attachment `id` and a presigned `uploadUrl` valid for **1 hour**.
+  </Step>
+  <Step title="PUT the raw bytes to uploadUrl">
+    Upload the raw file bytes with an HTTP `PUT` request to `uploadUrl`. Set `Content-Type` to the exact `mimeType` declared in step 1 (it is part of the URL signature), and **do not** include your `Authorization` header.
+  </Step>
+  <Step title="Reference the attachment ID">
+    Pass the returned `id` to `attachmentIds` on [`POST /channels/:channelId/messages`](/docs/messages#create-a-message), a [`File` component](/docs/component-reference#file), [`PATCH /servers/:serverId`](/docs/servers#update-a-server), [`POST /servers/:serverId/emojis`](/docs/emojis#add-an-emoji), or webhook creation/editing.
+  </Step>
+</Steps>
 
 ## 1. Create an upload
 
-<Endpoint method="POST" path="/attachments" />
+<Endpoint method="POST" path="/attachments" auth="Bot token" status={200} />
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `name` | string | The file name. 1 to 256 characters. |
-| `size` | integer | The file size in bytes. |
-| `mimeType` | string | The MIME type, for example `image/png`. 1 to 128 characters. |
-| `type` | integer | `1` for a message file. `0` for an icon. `2` for an emoji. |
-| `contextType` | integer | `2` for a message file. `1` for a server icon or emoji. |
-| `contextId?` | string | For a message file: the channel id. For a server icon or emoji: the server id. |
+<Fields title="Request body">
+  <Field name="name" type="string" required constraint="1–256 chars">Original filename (for example `"report.pdf"`).</Field>
+  <Field name="size" type="integer" required>Exact file size in bytes.</Field>
+  <Field name="mimeType" type="string" required constraint="1–128 chars">MIME type (for example `"image/png"` or `"application/pdf"`).</Field>
+  <Field name="type" type="integer" required>`0` Icon, `1` File, or `2` Emoji.</Field>
+  <Field name="contextType" type="integer" required>`0` User, `1` Server, or `2` Message.</Field>
+  <Field name="contextId" type="snowflake" optional>Required for `contextType: 1` (server ID) and `contextType: 2` (channel ID). Omit for `contextType: 0`.</Field>
+</Fields>
 
-For a message file, the bot needs View Channels and Send Messages in the channel.
+### Choosing `type` and `contextType`
 
-The response contains:
+Using the wrong combination succeeds at upload time but fails with `400` (`61007`) when attached:
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `id` | string | The attachment id. |
-| `uploadUrl` | string | The URL for the file. |
-| `expiresAt` | string | The URL stops working after this time, 1 hour after the request. |
+| Use case | `type` | `contextType` | `contextId` | Required permission | Max size & formats |
+| --- | --- | --- | --- | --- | --- |
+| Message file / `File` component | `1` (File) | `2` (Message) | Channel ID | View Channels, Send Messages | Server's `uploadLimitBytes` (default 25 MiB; up to 500 MiB / 1 GiB / custom) |
+| Server icon | `0` (Icon) | `1` (Server) | Server ID | Manage Server | 10 MiB · PNG, JPEG, WebP, GIF |
+| Webhook avatar | `0` (Icon) | `0` (User) | *(omit)* | — | 10 MiB · PNG, JPEG, WebP, GIF |
+| Custom emoji | `2` (Emoji) | `1` (Server) | Server ID | Create Emojis | 256 KiB · PNG, GIF, WebP |
 
-<Caution>
+**Response (`200 OK`):**
 
-For a message file, set `contextType` to `2` and `contextId` to the channel id. If you do not, the upload is successful, but you cannot attach the file to a message.
+```json
+{
+  "id": "1290000000000000000",
+  "uploadUrl": "https://...",
+  "expiresAt": "2026-10-02T13:00:00.000Z"
+}
+```
 
-</Caution>
+## 2. Upload and attach
 
-### Size limits
-
-| Type | Limit |
-| --- | --- |
-| Icon (`0`) | 10 MiB. PNG, JPEG, WebP, or GIF. |
-| Emoji (`2`) | 256 KiB. PNG, GIF, or WebP. |
-| File (`1`) | The limit of the server. Read `uploadLimitBytes` on the [server object](/docs/servers#server-object). The minimum is 25 MiB. |
-
-## 2. Send the file
-
-Send the file in an HTTP `PUT` request to `uploadUrl`. Do not send the `Authorization` header. Send exactly `size` bytes, and set `Content-Type` to the `mimeType`.
-
-## 3. Attach the file
-
-Put the attachment id in `attachmentIds` when you [create a message](/docs/messages#create-a-message). A message can have at most 10 attachments. You can use each attachment in only one message.
-
-If the upload is not ready yet, Fractura waits up to 30 seconds before it returns an error.
-
-## Example
+Each message accepts up to **10 attachments**, and each attachment ID can be used **once**. If media processing is still finishing when you attach the ID, Fractura waits up to **30 seconds** before returning `408` (`61013`).
 
 <CodeGroup>
 
 ```javascript
 import { readFile } from "node:fs/promises";
+import { basename } from "node:path";
 
-async function sendFile(channelId, path, mimeType, content) {
-  const bytes = await readFile(path);
-  const name = path.split("/").pop();
+async function sendFile(channelId, filePath, mimeType, content) {
+  const bytes = await readFile(filePath);
 
   const upload = await api("POST", "/attachments", {
-    name,
+    name: basename(filePath),
     size: bytes.length,
     mimeType,
     type: 1,
@@ -77,14 +75,14 @@ async function sendFile(channelId, path, mimeType, content) {
     contextId: channelId,
   });
 
-  const response = await fetch(upload.uploadUrl, {
+  // Do NOT send Authorization to the presigned storage URL.
+  const putRes = await fetch(upload.uploadUrl, {
     method: "PUT",
     headers: { "Content-Type": mimeType },
     body: bytes,
   });
-
-  if (!response.ok) {
-    throw new Error(`Upload failed with status ${response.status}`);
+  if (!putRes.ok) {
+    throw new Error(`Storage upload failed: ${putRes.status}`);
   }
 
   return api("POST", `/channels/${channelId}/messages`, {
@@ -93,7 +91,7 @@ async function sendFile(channelId, path, mimeType, content) {
   });
 }
 
-await sendFile(channelId, "./report.pdf", "application/pdf", "This week's report.");
+await sendFile(channelId, "./quarterly-metrics.pdf", "application/pdf", "Q3 metrics attached.");
 ```
 
 ```python
@@ -102,11 +100,11 @@ from pathlib import Path
 import aiohttp
 
 
-async def send_file(channel_id, path, mime_type, content):
-    data = Path(path).read_bytes()
+async def send_file(channel_id, file_path, mime_type, content):
+    data = Path(file_path).read_bytes()
 
     upload = await api("POST", "/attachments", {
-        "name": Path(path).name,
+        "name": Path(file_path).name,
         "size": len(data),
         "mimeType": mime_type,
         "type": 1,
@@ -114,9 +112,10 @@ async def send_file(channel_id, path, mime_type, content):
         "contextId": channel_id,
     })
 
+    # Do NOT send Authorization to the presigned storage URL.
     async with aiohttp.ClientSession() as http:
-        async with http.put(upload["uploadUrl"], data=data, headers={"Content-Type": mime_type}) as response:
-            response.raise_for_status()
+        async with http.put(upload["uploadUrl"], data=data, headers={"Content-Type": mime_type}) as res:
+            res.raise_for_status()
 
     return await api("POST", f"/channels/{channel_id}/messages", {
         "content": content,
@@ -124,38 +123,45 @@ async def send_file(channel_id, path, mime_type, content):
     })
 
 
-await send_file(channel_id, "./report.pdf", "application/pdf", "This week's report.")
+await send_file(channel_id, "./quarterly-metrics.pdf", "application/pdf", "Q3 metrics attached.")
 ```
 
 </CodeGroup>
 
 ## Attachment object
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `id` | string | The attachment id. |
-| `name` | string | The file name. |
-| `mimeType` | string | The MIME type. |
-| `size` | integer | The size in bytes. |
-| `width`, `height` | ?integer | The size of an image or a video, in pixels. |
-| `duration` | ?number | The length of an audio or video file. |
-| `thumbHash` | ?string | A small placeholder for the image. |
-| `thumbnail` | ?object | `url`, `width`, and `height` of a preview image. |
-| `url` | string | The URL of the file. |
+Returned inside `message.attachments` and `interaction.attachments`:
 
-## Delete an upload
+<Fields title="Attachment fields">
+  <Field name="id" type="snowflake" required>Attachment ID.</Field>
+  <Field name="name" type="string" required>Filename.</Field>
+  <Field name="mimeType" type="string" required>Detected MIME type.</Field>
+  <Field name="size" type="integer" required>Size in bytes.</Field>
+  <Field name="url" type="string" required>CDN URL (`https://fracturacdn.org/attachments/{channelId}/{id}/{name}`).</Field>
+  <Field name="width" type="integer" nullable>Pixel width for images and videos.</Field>
+  <Field name="height" type="integer" nullable>Pixel height for images and videos.</Field>
+  <Field name="duration" type="number" nullable>Duration in seconds for audio and video.</Field>
+  <Field name="thumbHash" type="string" nullable>Compact blur placeholder hash.</Field>
+  <Field name="thumbnail" type="object" nullable>`{ url, width, height }` for preview thumbnails.</Field>
+</Fields>
 
-<Endpoint method="DELETE" path="/attachments/:attachmentId" />
+## Delete an unused upload
 
-Deletes an upload that is not in a message. Only the bot that uploaded the file can delete it. The response has status `204`.
+<Endpoint method="DELETE" path="/attachments/:attachmentId" auth="Bot token" status={204} />
+
+Deletes an upload that has not yet been attached to a message. Only the uploader can delete it (`400` `61014` if already attached).
 
 ## Errors
 
 | Code | Status | Cause |
 | --- | --- | --- |
-| `61000` | 404 | The attachment does not exist. |
-| `61001` | 400 | The MIME type is not allowed for this attachment type. |
-| `61002` | 400 | The icon or emoji is too large. |
-| `61013` | 400/408 | The file is not valid, or it was not ready within 30 seconds. |
-| `61014` | 400 | The attachment is in a message, so you cannot delete it. |
-| `61029` | 400 | The file is larger than the limit of the server. |
+| `61000` | 404 | Attachment does not exist. |
+| `61001` | 400 | MIME type is not allowed for this attachment `type`. |
+| `61002` | 400 | Icon or emoji exceeds its size limit. |
+| `61003` | 400 | Attachment has already been used. |
+| `61005` | 403 | Attachment belongs to another user. |
+| `61006` | 400 | Wrong attachment `type` for the target operation. |
+| `61007` | 400 | Wrong `contextType` or `contextId` for the target operation. |
+| `61013` | 400 / 408 | Invalid media file, or processing did not finish within 30 seconds. |
+| `61014` | 400 | Attachment is already in a message and cannot be deleted directly. |
+| `61029` | 400 | File exceeds the server's `uploadLimitBytes`. |

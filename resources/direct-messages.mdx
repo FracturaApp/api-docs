@@ -1,34 +1,43 @@
 ---
 title: Direct messages
-description: Open a direct message with a user and send messages to it.
-order: 53
+description: Open private 1-on-1 channels with teammates and understand bot DM restrictions.
+keywords: [direct messages, dm, private channels, recipientId, 40022]
+order: 54
 ---
 
-A bot can send a direct message to a user who is a member of a server where the bot is installed. That install must grant **Send direct messages** (`dm_users`).
+A bot can open a direct message (DM) with any human user who shares **at least one server where the bot's integration is installed**. No extra scope is required.
 
-The user must also accept direct messages from members of that server. A user cannot receive direct messages from a user that they blocked.
+Users cannot initiate a DM with a bot themselves, and a user must accept direct messages from shared server members (and not have blocked the bot).
+
+<Caution title="Bots cannot read DM replies or history">
+
+- Bots can **never** list DM history (`GET /channels/:id/messages`, `/messages/at`, and search fail in DMs).
+- On `MessageCreate` / `MessageUpdate` in a DM, **other users' message content is always redacted to empty** regardless of server scopes. Only messages sent by the bot itself are readable.
+- Use DMs for **outbound notifications** (alerts, scheduled digests, approval links), and use [slash commands](/docs/slash-commands) or [ephemeral replies](/docs/responding#ephemeral-messages) in server channels when you need user input.
+
+</Caution>
 
 ## Open a direct message
 
-<Endpoint method="POST" path="/users/@me/channels" />
+<Endpoint method="POST" path="/users/@me/channels" auth="Bot token" status={200} />
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `recipientId` | string | The user id. |
+<Fields title="Request body">
+  <Field name="recipientId" type="snowflake" required>
+    Target user ID. Cannot be a bot or webhook (`400` `40022`).
+  </Field>
+</Fields>
 
-The response contains only the channel id: `{ "id": "..." }`. If the direct message already exists, Fractura returns its id.
-
-Then send messages with [Create a message](/docs/messages#create-a-message).
+Returns `{ "id": "1290000000000000000" }` (reusing the existing DM channel if one is already open). Then send messages with [`POST /channels/:channelId/messages`](/docs/messages#create-a-message).
 
 <CodeGroup>
 
 ```javascript
 async function sendDirectMessage(userId, content) {
-  const channel = await api("POST", "/users/@me/channels", { recipientId: userId });
-  return api("POST", `/channels/${channel.id}/messages`, { content });
+  const { id } = await api("POST", "/users/@me/channels", { recipientId: userId });
+  return api("POST", `/channels/${id}/messages`, { content });
 }
 
-await sendDirectMessage(userId, "Your report is ready.");
+await sendDirectMessage(userId, "Your quarterly audit export is ready for review.");
 ```
 
 ```python
@@ -37,34 +46,27 @@ async def send_direct_message(user_id, content):
     return await api("POST", f"/channels/{channel['id']}/messages", {"content": content})
 
 
-await send_direct_message(user_id, "Your report is ready.")
+await send_direct_message(user_id, "Your quarterly audit export is ready for review.")
 ```
 
 </CodeGroup>
 
-### Errors
+## List & close direct messages
+
+<Endpoint method="GET" path="/users/@me/channels" auth="Bot token" status={200} />
+
+Returns the bot's open DM channels (`type: 2`, with `recipients`). `lastMessage` is `null` unless the bot authored it.
+
+<Endpoint method="DELETE" path="/users/@me/channels/:channelId" auth="Bot token" status={204} />
+
+Hides the DM channel from the bot's list without deleting its messages.
+
+## Errors
 
 | Code | Status | Cause |
 | --- | --- | --- |
-| `50004` | 403 | No shared server install grants `dm_users`. |
-| `40006` | 404 | The user does not exist. |
-| `40022` | 400 | The user is a bot or a webhook. |
-| `80001` | 403 | The user blocked the bot, or does not accept direct messages from the shared servers. |
-
-## List direct messages
-
-<Endpoint method="GET" path="/users/@me/channels" />
-
-Returns the open direct messages of the bot. Each channel has `type` `2` and a `recipients` array.
-
-## Close a direct message
-
-<Endpoint method="DELETE" path="/users/@me/channels/:channelId" />
-
-Hides the direct message from the list. The messages stay. The response has status `204`.
-
-## Good practice
-
-- Send a direct message only to a user who interacted with the bot, for example after the user runs a command.
-- Do not send the same message to many users.
-- For a short answer, use an [ephemeral reply](/docs/responding#ephemeral-messages) instead.
+| `40006` | 404 | Recipient user does not exist. |
+| `40022` | 400 | Recipient is a bot or webhook (`CannotTargetAccount`). |
+| `50004` | 403 | No shared server with an active install for this integration. |
+| `50005` | 404 | Sending to an existing DM whose recipient blocked the bot. |
+| `80001` | 403 | Recipient blocked the bot or disables DMs from shared servers. |

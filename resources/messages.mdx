@@ -1,167 +1,177 @@
 ---
 title: Messages
-description: Send, read, edit, delete, pin, and react to messages.
+description: Send, read, edit, delete, pin, react to, and search messages in server channels and threads.
+keywords: [messages, send message, edit, delete, pins, reactions, typing, search, allowedMentions, nonce, messages.read]
 order: 50
 ---
 
+Messages are the core unit of communication in channels, threads, and direct messages. Every message route requires **View Channels** on the channel (for threads, permissions are evaluated on the parent channel).
+
 ## Message object
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `id` | string | The message id. |
-| `channelId` | string | The channel id. |
-| `serverId?` | ?string | The server id. `null` or absent in a direct message. |
-| `type` | integer | The [message type](#message-types). |
-| `content` | string | The Markdown text. |
-| `flags` | integer | The [message flags](#message-flags). |
-| `author` | object | A [user object](/docs/users#user-object). |
-| `createdAt` | string | ISO 8601 time. |
-| `editedAt?` | ?string | ISO 8601 time of the last edit. |
-| `nonce?` | string | The `nonce` that the sender sent. Only in the create response and the `MessageCreate` event. |
-| `reference?` | ?object | The message that this message replies to. |
-| `mentions?` | object | `users` (user objects), `roles` (ids), `everyone`, and `here`. |
-| `attachments?` | array | [Attachment objects](/docs/attachments#attachment-object). |
-| `reactions?` | array | Each item has `emoji`, `count`, and `me`. |
-| `emojis?` | array | The custom emojis in `content`. |
-| `linkPreviews?` | array | [Link previews](/docs/link-previews) for URLs in `content`. |
-| `components?` | array | The [components](/docs/components) of a bot message. |
-| `interactionMetadata?` | ?object | For a reply to a command: `id`, `type`, `name`, and `userId`. |
-| `invites?` | array | The server invites in `content`. |
+<Fields title="Message fields">
+  <Field name="id" type="snowflake" required>Message ID.</Field>
+  <Field name="channelId" type="snowflake" required>Channel or thread ID.</Field>
+  <Field name="serverId" type="snowflake" optional nullable>Server ID. Present on create/edit responses and gateway events; omitted on list, single-message fetch, pins, and DMs.</Field>
+  <Field name="type" type="integer" required>One of the [message types](#message-types).</Field>
+  <Field name="content" type="string" required>Markdown text (up to 4,000 characters). Redacted to `""` on other users' messages without `messages.read` (unless exempt).</Field>
+  <Field name="flags" type="integer" required>Bitfield of [message flags](#message-flags).</Field>
+  <Field name="author" type="User" required>Message author ([User object](/docs/users#user-object)).</Field>
+  <Field name="createdAt" type="string" required>ISO 8601 creation timestamp.</Field>
+  <Field name="editedAt" type="string" optional nullable>ISO 8601 timestamp of the last edit.</Field>
+  <Field name="version" type="string" optional>Monotonic version string for cache ordering.</Field>
+  <Field name="nonce" type="string" optional>Sender-provided deduplication key (create response and `MessageCreate` only).</Field>
+  <Field name="reference" type="Message | object" optional nullable>Replied-to message (full Message object or `{ messageId, channelId, serverId, authorId }`).</Field>
+  <Field name="mentions" type="object" optional>`{ users (≤15 User objects), roles (snowflake[]), everyone (boolean), here (boolean) }`.</Field>
+  <Field name="attachments" type="Attachment[]" optional>Omitted when empty. [Attachment objects](/docs/attachments#attachment-object).</Field>
+  <Field name="reactions" type="object[]" optional>Omitted when empty. Items have `{ emoji: { id, name, animated? }, count, me }`.</Field>
+  <Field name="emojis" type="object[]" optional>Omitted when empty. Custom emojis referenced in `content` (`{ id, name, animated, serverId }`).</Field>
+  <Field name="linkPreviews" type="LinkPreview[]" optional>Omitted when empty. [Link previews](/docs/link-previews).</Field>
+  <Field name="components" type="Component[]" optional>Omitted when empty. [Message components](/docs/components).</Field>
+  <Field name="poll" type="Poll" optional>Omitted when absent. [Poll object](/docs/polls#poll-object).</Field>
+  <Field name="thread" type="object" optional>Present when flag `4` (`HasThread`) is set: `{ id, name, type, messageCount, archived, locked, lastActivityAt, recentParticipants }`.</Field>
+  <Field name="interactionMetadata" type="object" optional nullable>Present on interaction replies: `{ id, type, name, userId }`.</Field>
+  <Field name="webhookAuthor" type="object" optional nullable>Present on Slack-compatible webhook posts with custom identity: `{ name, avatarUrl }`.</Field>
+  <Field name="invites" type="object[]" optional>Omitted when empty. Resolved server invites found in `content`.</Field>
+</Fields>
 
 ### Message types
 
-| Value | Name |
-| --- | --- |
-| `0` | Default |
-| `1` | ChannelPinnedMessage |
-| `2` | ServerMemberJoin |
-| `3` | ThreadCreated |
-| `4` | ChannelUnlinked |
-| `5` | GithubEvent |
-| `6` | GithubCommit |
+| Value | Name | Value | Name |
+| --- | --- | --- | --- |
+| `0` | `Default` | `10` | `GroupDmRecipientAdd` |
+| `1` | `ChannelPinnedMessage` | `11` | `GroupDmRecipientRemove` |
+| `2` | `ServerMemberJoin` | `12` | `GroupDmNameChange` |
+| `3` | `ThreadCreated` | `13` | `GroupDmOwnerChange` |
+| `5` | `GithubEvent` | `14` | `ChannelShared` |
+| `6` | `GithubCommit` | `15` | `ChannelUnshared` |
+| `7` | `Poll` | `16` | `SharedHistoryReceived` |
+| `8` | `PollResult` | `17` | `SharedChannelHostChanged` |
+| `9` | `OutOfOffice` | — | *(value `4` is unused)* |
 
 ### Message flags
 
-| Value | Name | Set by |
+| Bit | Name | Settable on message routes |
 | --- | --- | --- |
-| `1` | Pinned | Fractura |
-| `2` | Reply | Fractura |
-| `4` | HasThread | Fractura |
-| `8` | External | Fractura |
-| `16` | SuppressLinkPreviews | You |
-| `32` | FromGitHub | Fractura |
-| `64` | Loading | Fractura |
-| `128` | Ephemeral | An [interaction callback](/docs/responding#ephemeral-messages) |
-
-On the message routes, you can set and remove only flag `16`.
+| `1` | `Pinned` | No |
+| `2` | `Reply` | No |
+| `4` | `HasThread` | No |
+| `16` | `SuppressLinkPreviews` | **Yes** |
+| `32` | `FromGitHub` | No |
+| `64` | `Loading` | No |
+| `128` | `Ephemeral` | Interaction callbacks `1` and `2` only |
+| `256` | `FromSlackImport` | No |
 
 ## Create a message
 
-<Endpoint method="POST" path="/channels/:channelId/messages" />
+<Endpoint method="POST" path="/channels/:channelId/messages" auth="Bot token" permissions={["View Channels", "Send Messages"]} status={200} />
 
-The bot needs View Channels and Send Messages in the channel. The install must grant **Post to configured channels** (`configured_channel_posting`). For a direct message, read [Direct messages](/docs/direct-messages).
+Provide at least one of `content`, `components`, `attachmentIds`, or `poll`. Leading and trailing whitespace is trimmed from `content`.
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `content?` | string | At most 4000 characters. |
-| `components?` | array | Read [Message components](/docs/components). |
-| `attachmentIds?` | array | At most 10 ids. Read [Attachments](/docs/attachments). |
-| `referenceMessageId?` | string | Makes the message a reply. |
-| `referenceChannelId?` | string | The channel of the referenced message. |
-| `allowedMentions?` | object | Read [Allowed mentions](#allowed-mentions). |
-| `flags?` | integer | Only `16`. |
-| `nonce?` | string | Read [Prevent duplicates](#prevent-duplicates). |
-
-Send `content`, `components`, or `attachmentIds`. Fractura removes spaces at the start and the end of `content`.
-
-The response has status `200` and contains the message object.
+<Fields title="Request body">
+  <Field name="content" type="string" optional constraint="≤4,000 chars">
+    Message [Markdown](/docs/markdown). Cannot be combined with `poll`.
+  </Field>
+  <Field name="components" type="Component[]" optional constraint="1–40 components">
+    [Message components](/docs/components). Cannot be combined with `poll`.
+  </Field>
+  <Field name="attachmentIds" type="snowflake[]" optional constraint="≤10 IDs">
+    Pre-uploaded [Attachment IDs](/docs/attachments). Cannot be combined with `poll`.
+  </Field>
+  <Field name="poll" type="PollInput" optional>
+    Creates a [poll message](/docs/polls). Requires **Create Polls** in servers and cannot be combined with `content`, `components`, or `attachmentIds`.
+  </Field>
+  <Field name="referenceMessageId" type="snowflake" optional>
+    Makes this message a reply (sets flag `2`).
+  </Field>
+  <Field name="referenceChannelId" type="snowflake" optional>
+    Channel of the referenced message. Cross-channel references must be in the same server and visible to the bot.
+  </Field>
+  <Field name="allowedMentions" type="object" optional>
+    Controls mention notifications. See [Allowed mentions](#allowed-mentions).
+  </Field>
+  <Field name="flags" type="integer" optional>
+    Only `16` (`SuppressLinkPreviews`).
+  </Field>
+  <Field name="nonce" type="string" optional constraint="≤32 chars">
+    Idempotency key for safe retries (cached 300 seconds). See [Idempotent retries](#idempotent-retries-with-nonce).
+  </Field>
+</Fields>
 
 <CodeGroup>
 
 ```javascript
 const message = await api("POST", `/channels/${channelId}/messages`, {
-  content: "The build passed. Read the report: https://ci.example.com/runs/812",
+  content: "Release `v2.4.1` deployed cleanly: https://ci.example.com/runs/812",
   flags: 16,
 });
 ```
 
 ```python
 message = await api("POST", f"/channels/{channel_id}/messages", {
-    "content": "The build passed. Read the report: https://ci.example.com/runs/812",
+    "content": "Release `v2.4.1` deployed cleanly: https://ci.example.com/runs/812",
     "flags": 16,
 })
 ```
 
 ```curl
-curl -X POST "https://fractura.org/api/channels/$CHANNEL_ID/messages" \
+curl -X POST "https://app.fractura.org/api/channels/$CHANNEL_ID/messages" \
   -H "Authorization: $BOT_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"content":"The build passed. Read the report: https://ci.example.com/runs/812","flags":16}'
+  -d '{"content":"Release `v2.4.1` deployed cleanly: https://ci.example.com/runs/812","flags":16}'
 ```
 
 </CodeGroup>
 
-### Reply to a message
-
-Set `referenceMessageId` to the id of the message. The new message gets flag `2` (Reply).
-
-```json
-{ "content": "Done.", "referenceMessageId": "1290000000000000000" }
-```
-
 ### Allowed mentions
 
-`allowedMentions` limits who gets a notification. The text of the mention does not change.
+`allowedMentions` restricts **notifications** without altering message text:
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `users?` | array | At most 100 user ids that can get a notification. |
-| `roles?` | array | At most 100 role ids that can get a notification. |
-| `everyone?` | boolean | `false` prevents the `@everyone` notification. |
-| `here?` | boolean | `false` prevents the `@here` notification. |
-| `repliedUser?` | boolean | `false` prevents a notification to the author of the referenced message. |
+<Fields title="allowedMentions">
+  <Field name="users" type="snowflake[]" optional constraint="≤100 IDs">
+    Explicit allow-list of user IDs that may be notified. Pass `[]` to suppress all inline `<@USER_ID>` notifications.
+  </Field>
+  <Field name="roles" type="snowflake[]" optional constraint="≤100 IDs">
+    Explicit allow-list of role IDs that may be notified.
+  </Field>
+  <Field name="everyone" type="boolean" optional>
+    Set `false` to prevent `@everyone` notifications.
+  </Field>
+  <Field name="here" type="boolean" optional>
+    Set `false` to prevent `@here` notifications.
+  </Field>
+  <Field name="repliedUser" type="boolean" optional>
+    Set `false` to prevent notifying the author of `referenceMessageId`.
+  </Field>
+</Fields>
 
-This example shows a user name in the text, but sends no notification:
+<Caution title="Reply notifications & code blocks">
 
-```json
-{
-  "content": "<@1260000000000000000> closed the ticket.",
-  "allowedMentions": { "users": [] }
-}
-```
+- Setting `allowedMentions: { users: [] }` does **not** silence the reply ping to the referenced message's author — set `repliedUser: false` explicitly.
+- Mention parsing scans raw message text (including inside code blocks, `TextDisplay`, and `FieldsGrid` values). Set `allowedMentions` when echoing untrusted user text.
 
-### Prevent duplicates
+</Caution>
 
-Send a unique `nonce` with each message. If you send the same `nonce` again within approximately 5 minutes, Fractura returns the first message and does not create a new one. Use this when you retry a request after a network error.
+### Idempotent retries with `nonce`
 
-### Errors
+Pass a unique string `nonce` (≤32 characters) when retrying after network timeouts. For **300 seconds**, repeating the same `nonce` returns the original message instead of posting a duplicate. If the first request is still executing, a concurrent retry returns `409` (`80023`).
 
-| Code | Status | Cause |
-| --- | --- | --- |
-| `50005` | 404 | The bot cannot see the channel. |
-| `80001` | 403 | The bot does not have Send Messages, or the install does not grant `configured_channel_posting`. |
-| `80002` | 400 | The message has no content, components, or attachments. |
-| `80011` | 429 | The channel has slowmode. `retryAfter` is the number of seconds to wait. |
-| `80015` | 400 | The thread is archived. |
-| `80016` | 400 | The thread is locked. |
-| `80023` | 409 | A message with the same `nonce` is in progress. |
+## Read messages
 
-## Get messages
+### List channel messages
 
-<Endpoint method="GET" path="/channels/:channelId/messages" />
+<Endpoint method="GET" path="/channels/:channelId/messages" auth="Bot token" scopes={["messages.read"]} permissions={["View Channels", "Read Message History"]} status={200} />
 
-The bot needs View Channels and Read Message History. The install must grant **Read messages in added channels** (`read_messages_in_added_channels`).
+Returns messages ordered **oldest to newest**. Not available in direct messages (bots cannot list DM history).
 
 | Query | Description |
 | --- | --- |
-| `limit?` | 1 to 100. The default is 50. |
-| `before?` | Get messages before this message id. |
-| `after?` | Get messages after this message id. |
-| `around?` | Get messages before and after this message id. |
+| `limit?` | `1`–`100` (default `50`; out-of-range values are clamped). |
+| `before?` | Return messages before this message ID. |
+| `after?` | Return messages after this message ID. |
+| `around?` | Return messages around this message ID (takes precedence over `before`/`after`). |
 
-Use only one of `before`, `after`, and `around`. The response is an array of messages, from the oldest to the newest.
-
-This example reads all messages in a channel, 100 at a time, from the newest to the oldest:
+You can combine `before` and `after` together to fetch a bounded ID range.
 
 <CodeGroup>
 
@@ -176,13 +186,16 @@ async function* readHistory(channelId) {
     const page = await api("GET", `/channels/${channelId}/messages?${query}`);
     if (page.length === 0) return;
 
-    yield* page.reverse();
-    before = page[page.length - 1].id;
+    // page is oldest -> newest; walk backward from newest to oldest.
+    for (let i = page.length - 1; i >= 0; i--) {
+      yield page[i];
+    }
+    before = page[0].id;
   }
 }
 
 for await (const message of readHistory(channelId)) {
-  console.log(message.author.username, message.content);
+  console.log(message.author.displayName, message.content);
 }
 ```
 
@@ -200,76 +213,66 @@ async def read_history(channel_id):
 
 
 async for message in read_history(channel_id):
-    print(message["author"]["username"], message["content"])
+    print(message["author"]["displayName"], message["content"])
 ```
 
 </CodeGroup>
 
-<Endpoint method="GET" path="/channels/:channelId/messages/:messageId" />
+### Find message at timestamp
 
-Returns one message.
+<Endpoint method="GET" path="/channels/:channelId/messages/at" auth="Bot token" scopes={["messages.read"]} permissions={["View Channels", "Read Message History"]} status={200} />
 
-## Edit a message
+Pass `?timestamp=<ISO-8601>` to locate the message closest to a point in time. Returns `{ "messageId": "129..." }` or `{ "messageId": null }`. Not available in DMs.
 
-<Endpoint method="PATCH" path="/channels/:channelId/messages/:messageId" />
+### Get a single message
 
-The bot can edit only its own messages.
+<Endpoint method="GET" path="/channels/:channelId/messages/:messageId" auth="Bot token" permissions={["View Channels"]} status={200} />
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `content?` | string | 1 to 4000 characters. |
-| `components?` | array | The new components. At least 1 component. |
-| `flags?` | integer | Set or remove flag `16`. |
-| `allowedMentions?` | object | Read [Allowed mentions](#allowed-mentions). |
+Returns one message. Without `messages.read`, other users' messages are returned with `content`, `attachments`, `linkPreviews`, `emojis`, `invites`, `components`, and `poll` redacted — unless the message is the bot's own, mentions the bot or its managed role, or replies to it.
 
-Send at least one of `content`, `components`, and `flags`. The response contains the message.
+## Edit & delete messages
+
+### Edit a message
+
+<Endpoint method="PATCH" path="/channels/:channelId/messages/:messageId" auth="Bot token" permissions={["View Channels", "Send Messages"]} status={200} />
+
+Bots can edit **only their own** messages of type `0` (`Default`, else `80006`). **Send Messages** is required when modifying `content` or `components`. Provide at least one of `content` (1–4,000 chars), `components` (≥1 component), `flags` (toggle bit `16`), or `allowedMentions`.
 
 <Note>
 
-This route cannot remove all components. To remove them, send `"components": []` in an interaction callback of type `3`.
+`PATCH` requires at least 1 item in `components`. To strip all components from an interactive message, reply to a component interaction with callback type `3` and `"components": []`.
 
 </Note>
 
-## Delete a message
+### Delete a message
 
-<Endpoint method="DELETE" path="/channels/:channelId/messages/:messageId" />
+<Endpoint method="DELETE" path="/channels/:channelId/messages/:messageId" auth="Bot token" permissions={["View Channels"]} status={204} />
 
-The bot can always delete its own messages. To delete a message from another user, the bot needs Delete Messages. Delete Messages needs the `admin_actions` grant.
-
-The response has status `204`.
+A bot can always delete its own messages. Deleting another user's message requires **Delete Messages** (`403` `80005` otherwise). There is no bulk-delete endpoint.
 
 ## Reactions
 
-<Endpoint method="PUT" path="/channels/:channelId/messages/:messageId/reactions/:emoji/@me" />
+A message supports up to **15 distinct emojis** (`400` `80022`). URL-encode `:emoji` as either a Unicode character (e.g. `%F0%9F%91%8D` for 👍) or a custom emoji ID / `<:name:id>` (custom emojis must come from a server the bot belongs to, else `400` `50033`).
 
-Adds a reaction from the bot. The bot needs View Channels and Add Reactions. The response has status `204`.
+<Endpoint method="PUT" path="/channels/:channelId/messages/:messageId/reactions/:emoji/@me" auth="Bot token" permissions={["View Channels", "Add Reactions"]} status={204} />
 
-<Endpoint method="DELETE" path="/channels/:channelId/messages/:messageId/reactions/:emoji/@me" />
+<Endpoint method="DELETE" path="/channels/:channelId/messages/:messageId/reactions/:emoji/@me" auth="Bot token" permissions={["View Channels"]} status={204} />
 
-Removes the reaction of the bot. The response has status `204`.
+<Endpoint method="GET" path="/channels/:channelId/messages/:messageId/reactions/:emoji" auth="Bot token" permissions={["View Channels", "Read Message History"]} status={200} />
 
-<Endpoint method="GET" path="/channels/:channelId/messages/:messageId/reactions/:emoji" />
-
-Returns the users who reacted with the emoji. `limit` can be 1 to 100. The default is 100.
-
-For `:emoji`, use one of these values. Encode the value for a URL.
-
-- A Unicode emoji: `%F0%9F%91%8D` for 👍.
-- A custom emoji: the emoji id, or `<:name:id>`.
-
-A message can have at most 15 different emojis.
+Returns an array of users who reacted (`limit`: `1`–`100`, default `100`).
 
 <CodeGroup>
 
 ```javascript
-const emoji = encodeURIComponent("👍");
+const emoji = encodeURIComponent("✅");
 await api("PUT", `/channels/${channelId}/messages/${messageId}/reactions/${emoji}/@me`);
 ```
 
 ```python
 from urllib.parse import quote
 
-emoji = quote("👍")
+emoji = quote("✅")
 await api("PUT", f"/channels/{channel_id}/messages/{message_id}/reactions/{emoji}/@me")
 ```
 
@@ -277,38 +280,73 @@ await api("PUT", f"/channels/{channel_id}/messages/{message_id}/reactions/{emoji
 
 ## Pins
 
-<Endpoint method="PUT" path="/channels/:channelId/messages/:messageId/pin" />
+<Endpoint method="PUT" path="/channels/:channelId/messages/:messageId/pin" auth="Bot token" permissions={["View Channels", "Pin Messages"]} status={204} />
 
-<Endpoint method="DELETE" path="/channels/:channelId/messages/:messageId/pin" />
+<Endpoint method="DELETE" path="/channels/:channelId/messages/:messageId/pin" auth="Bot token" permissions={["View Channels", "Pin Messages"]} status={204} />
 
-Pins or unpins a message. The bot needs Pin Messages. Pin Messages needs the `admin_actions` grant. The response has status `204`.
+Pin and unpin operations respect channel slowmode (`429` `80011`).
 
-<Endpoint method="GET" path="/channels/:channelId/pins" />
+<Endpoint method="GET" path="/channels/:channelId/pins" auth="Bot token" permissions={["View Channels", "Read Message History"]} status={200} />
 
-Returns all pinned messages, from the newest to the oldest.
+Returns an array of **pin wrapper objects**, ordered by highest message ID first (redacted without `messages.read` using the same exemptions as single-message fetch):
+
+```json
+[
+  {
+    "message": { "id": "1290000000000000000", "content": "On-call runbook..." },
+    "pinnedAt": "2026-10-02T12:00:00.000Z",
+    "pinnedBy": { "id": "1260000000000000000", "displayName": "Ada" }
+  }
+]
+```
 
 ## Typing indicator
 
-<Endpoint method="POST" path="/channels/:channelId/typing" />
+<Endpoint method="POST" path="/channels/:channelId/typing" auth="Bot token" permissions={["View Channels", "Send Messages"]} status={204} />
 
-Shows that the bot is typing. The indicator stays for approximately 8 seconds, or until the bot sends a message. The bot needs Send Messages. The response has status `204`.
+Displays a typing indicator for ~8 seconds or until the bot posts a message.
 
-## Search
+## Search messages
 
-<Endpoint method="GET" path="/channels/:channelId/search" />
+### Channel search
 
-The bot needs View Channels and Read Message History.
+<Endpoint method="GET" path="/channels/:channelId/search" auth="Bot token" scopes={["messages.read"]} permissions={["View Channels", "Read Message History"]} status={200} />
+
+### Server-wide search
+
+<Endpoint method="GET" path="/servers/:serverId/messages/search" auth="Bot token" scopes={["messages.read"]} status={200} />
 
 | Query | Description |
 | --- | --- |
-| `q?` | The text to find. |
-| `from?`, `not_from?` | User ids. You can repeat the parameter. |
-| `mentions?`, `not_mentions?` | User ids. You can repeat the parameter. |
-| `pinned?`, `has_attachments?`, `has_mentions?`, `is_reply?` | `true` or `false`. |
-| `before?`, `after?` | Unix time in seconds. |
-| `sort?` | `newest` (the default) or `oldest`. |
-| `offset?` | The number of results to skip. |
+| `q?` | Full-text query. |
+| `channel_id?` | **Server search only.** Repeatable channel ID filter (includes threads inside those channels; unreadable IDs are ignored). |
+| `from?`, `not_from?` | Repeatable author user IDs (`from` matches **any** supplied user). |
+| `mentions?`, `not_mentions?` | Repeatable mentioned user IDs (`mentions` requires **all** supplied users to match). |
+| `pinned?`, `has_attachments?`, `has_mentions?`, `is_reply?` | `"true"` or `"false"`. |
+| `before?`, `after?` | Inclusive Unix timestamps in **seconds**. |
+| `sort?` | `"newest"` (default), `"oldest"`, or `"relevance"`. |
+| `offset?` | Number of matching hits to skip (page size is fixed at `20`). |
 
-The response contains `messages`, `totalHits`, `limit`, and `offset`. Each page has 20 results.
+#### Search responses
 
-If the search index is not ready, the response has status `202` and `retryAfter`. Wait, then send the request again.
+- **`200 OK`:** `{ messages, channels: [{ id, name, type, parentId, serverId }], totalHits, limit: 20, offset, matchedTerms }`.
+- **`202 Accepted`:** `{ message, code, retryAfter }` — `80020` (`retryAfter: 2`) means the index is still building; `80021` (`retryAfter: 3`) means search is temporarily unavailable. Wait `retryAfter` seconds and retry.
+
+## Errors
+
+| Code | Status | Cause |
+| --- | --- | --- |
+| `50005` | 404 | Channel is not visible to the bot, or DM recipient blocked the bot. |
+| `50019` | 400 | Cannot post messages in a category channel. |
+| `50033` | 400 | Custom reaction emoji belongs to a server the bot is not in. |
+| `61013` | 400 / 408 | Attachment is unusable or did not finish processing within 30 seconds. |
+| `61041` | 403 | Content blocked by a safety restriction. |
+| `80001` | 403 | Missing **Send Messages**, or channel is read-only (such as a GitHub channel or activity thread). |
+| `80002` | 400 | Message has no content, components, attachments, or poll. |
+| `80004` / `80005` | 403 | Cannot edit / delete another user's message. |
+| `80006` | 400 | Only `Default` (`0`) messages can be edited. |
+| `80011` | 429 | Channel slowmode active. Read wait seconds from the `Retry-After` HTTP header. |
+| `80015` / `80016` | 400 | Thread is archived / locked. |
+| `80022` | 400 | Message already has 15 distinct reaction emojis. |
+| `80023` | 409 | Another message with the same `nonce` is currently in flight. |
+| `90001` | 403 | Missing `messages.read` scope. |
