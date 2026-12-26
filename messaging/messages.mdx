@@ -1,0 +1,419 @@
+---
+title: Messages
+description: Send, read, edit, delete, react to, pin, and search messages.
+keywords: [messages, send message, edit, delete, pins, reactions, typing, search, allowedMentions, nonce, messages.read]
+order: 40
+---
+
+Your bot can send messages to any channel where it has **View Channels** and **Send Messages**. These endpoints also work in [threads](/docs/threads): use the thread's ID as the channel ID. A thread uses the permissions of its channel.
+
+## Message object
+
+Fields marked `optional` are left out when they are empty.
+
+<Fields title="Message fields" kind="response">
+  <Field name="id" type="snowflake">Message ID.</Field>
+  <Field name="channelId" type="snowflake">Channel or thread ID.</Field>
+  <Field name="serverId" type="snowflake" optional nullable>Server ID. Included in gateway events and when you create or edit a message. `null` in direct messages.</Field>
+  <Field name="type" type="integer">One of the [message types](#message-types).</Field>
+  <Field name="content" type="string">Text, in [Markdown](/docs/markdown). Empty if your bot [can't read it](#reading-content).</Field>
+  <Field name="author" type="User">Who sent it.</Field>
+  <Field name="flags" type="integer">[Message flags](#message-flags).</Field>
+  <Field name="createdAt" type="string">When it was sent.</Field>
+  <Field name="editedAt" type="string" optional nullable>When it was last edited.</Field>
+  <Field name="reference" type="object" optional nullable>
+    For a reply, the message it replies to. This is a full [Message object](#message-object), or only these fields if the message isn't available:
+    <Fields nested>
+      <Field name="messageId" type="snowflake">Message ID.</Field>
+      <Field name="channelId" type="snowflake">Channel ID.</Field>
+      <Field name="serverId" type="snowflake" nullable>Server ID.</Field>
+      <Field name="authorId" type="snowflake">User ID of the author.</Field>
+    </Fields>
+  </Field>
+  <Field name="mentions" type="object" optional>
+    Who the message mentions.
+    <Fields nested>
+      <Field name="users" type="User[]">Mentioned users, up to 15.</Field>
+      <Field name="roles" type="snowflake[]">Mentioned role IDs.</Field>
+      <Field name="everyone" type="boolean">`true` if it mentions `@everyone`.</Field>
+      <Field name="here" type="boolean">`true` if it mentions `@here`.</Field>
+    </Fields>
+  </Field>
+  <Field name="attachments" type="Attachment[]" optional>Files.</Field>
+  <Field name="components" type="Component[]" optional>[Components](/docs/components), such as buttons and layouts.</Field>
+  <Field name="poll" type="Poll" optional>Poll.</Field>
+  <Field name="linkPreviews" type="LinkPreview[]" optional>Previews of links in the message.</Field>
+  <Field name="reactions" type="object[]" optional>
+    Reactions, one entry for each emoji.
+    <Fields nested>
+      <Field name="emoji" type="object">Emoji, with an `id` (`null` for Unicode emojis), `name`, and `animated`.</Field>
+      <Field name="count" type="integer">Number of people who used it.</Field>
+      <Field name="me" type="boolean">`true` if your bot used it.</Field>
+    </Fields>
+  </Field>
+  <Field name="emojis" type="object[]" optional>
+    Custom emojis used in the text.
+    <Fields nested>
+      <Field name="id" type="snowflake">Emoji ID.</Field>
+      <Field name="name" type="string">Emoji name.</Field>
+      <Field name="animated" type="boolean">`true` if it's animated.</Field>
+      <Field name="serverId" type="snowflake">Server the emoji belongs to.</Field>
+    </Fields>
+  </Field>
+  <Field name="thread" type="object" optional nullable>
+    Thread that was started from this message.
+    <Fields nested>
+      <Field name="id" type="snowflake">Thread ID.</Field>
+      <Field name="name" type="string">Thread name.</Field>
+      <Field name="type" type="integer">`Thread` or `PrivateThread` from the [channel types](/docs/channels#channel-types).</Field>
+      <Field name="messageCount" type="integer">Number of messages in it.</Field>
+      <Field name="archived" type="boolean">`true` if it's archived.</Field>
+      <Field name="locked" type="boolean">`true` if it's locked.</Field>
+      <Field name="lastActivityAt" type="string">Time of its latest message.</Field>
+      <Field name="recentParticipants" type="User[]">People who posted in it recently.</Field>
+    </Fields>
+  </Field>
+  <Field name="interactionMetadata" type="object" optional nullable>
+    For a bot's reply to an [interaction](/docs/receiving), how it was triggered.
+    <Fields nested>
+      <Field name="id" type="snowflake">Interaction ID.</Field>
+      <Field name="type" type="integer">One of the [interaction types](/docs/receiving#interaction-types).</Field>
+      <Field name="name" type="string">Command name.</Field>
+      <Field name="userId" type="snowflake">User who triggered it.</Field>
+    </Fields>
+  </Field>
+  <Field name="webhookAuthor" type="object" optional nullable>Name and avatar set by a [Slack-compatible webhook](/docs/webhooks#slack-compatible-webhooks), as `name` and `avatarUrl`. Show these in place of `author`.</Field>
+  <Field name="invites" type="object[]" optional>
+    Servers that invite links in the message lead to.
+    <Fields nested>
+      <Field name="code" type="string">Invite code.</Field>
+      <Field name="server" type="object" nullable>The server's `id`, `name`, `iconHash`, `memberCount`, `workspaceId`, `official`, and `openSource`. `null` if the invite isn't valid.</Field>
+      <Field name="expiresAt" type="string" nullable>When the invite expires.</Field>
+    </Fields>
+  </Field>
+  <Field name="nonce" type="string" optional>The [nonce](#retry-safely) you sent. Included only when the message is created.</Field>
+</Fields>
+
+### Message types
+
+Most messages are `Default`. The others are posted by Fractura when something happens. Ignore types you don't recognize.
+
+| Value | Name | Posted when |
+| --- | --- | --- |
+| `0` | `Default` | Someone sends a message. |
+| `1` | `ChannelPinnedMessage` | A message is pinned. |
+| `2` | `ServerMemberJoin` | Someone joins the server. |
+| `3` | `ThreadCreated` | A thread is started. |
+| `5` | `GithubEvent` | An issue or pull request is closed, merged, reopened, or changed. |
+| `6` | `GithubCommit` | Commits are pushed to a pull request. |
+| `7` | `Poll` | Someone creates a [poll](/docs/polls). `content` is a plain-text summary. |
+| `8` | `PollResult` | A poll ends. `poll` has the final result. |
+| `14` | `ChannelShared` | The channel is shared with another organization. |
+| `15` | `ChannelUnshared` | The channel is no longer shared. |
+| `16` | `SharedHistoryReceived` | Older messages arrive from the other organization. |
+| `17` | `SharedChannelHostChanged` | Another organization becomes the host of the shared channel. |
+
+### Message flags
+
+Unlike other flags, message flags are a number, not a string.
+
+| Bit | Name | Description |
+| --- | --- | --- |
+| `1` | `Pinned` | The message is pinned. |
+| `2` | `Reply` | The message is a reply. |
+| `4` | `HasThread` | A thread was started from it. |
+| `16` | `SuppressLinkPreviews` | Links have no previews. You can set this one. |
+| `32` | `FromGitHub` | Synced from GitHub. |
+| `64` | `Loading` | A bot is still [preparing its reply](/docs/responding). |
+| `128` | `Ephemeral` | Only one person can see it. You can set this one when you [answer an interaction](/docs/responding#ephemeral-messages). |
+| `256` | `FromSlackImport` | Imported from Slack. |
+
+### Reading content
+
+Your bot can always read its own messages, messages that mention it or its managed role, and replies to it. For everything else, it needs the `messages.read` [scope](/docs/scopes).
+
+Without the scope, `content` is empty, and attachments, components, polls, link previews, and similar fields are left out or empty.
+
+## Create a message
+
+<Endpoint method="POST" path="/channels/:channelId/messages" auth="Bot token" permissions={["View Channels", "Send Messages"]} status={200} />
+
+Send at least one of `content`, `components`, `attachmentIds`, or `poll`.
+
+<Fields title="Request body">
+  <Field name="content" type="string" optional constraint="up to 4,000 characters">Text, in [Markdown](/docs/markdown).</Field>
+  <Field name="components" type="Component[]" optional constraint="up to 40">[Components](/docs/components), such as buttons and layouts.</Field>
+  <Field name="attachmentIds" type="snowflake[]" optional constraint="up to 10">Files you have [uploaded](/docs/attachments).</Field>
+  <Field name="poll" type="PollInput" optional>A [poll](/docs/polls#create-a-poll). Can't be combined with text, components, or files.</Field>
+  <Field name="referenceMessageId" type="snowflake" optional>Message to reply to.</Field>
+  <Field name="referenceChannelId" type="snowflake" optional>Channel of that message, if it's a different one. It must be in the same server.</Field>
+  <Field name="allowedMentions" type="object" optional>Who gets notified. See [Allowed mentions](#allowed-mentions).</Field>
+  <Field name="flags" type="integer" optional>`SuppressLinkPreviews` from the [message flags](#message-flags).</Field>
+  <Field name="nonce" type="string" optional constraint="up to 32 characters">Prevents duplicates when you retry. See [Retry safely](#retry-safely).</Field>
+</Fields>
+
+<CodeGroup>
+
+```typescript
+const message = await api("POST", `/channels/${channelId}/messages`, {
+  content: "Build **#812** finished in 3m 12s.",
+});
+```
+
+```python
+response = await api.post(
+    f"/channels/{channel_id}/messages",
+    json={"content": "Build **#812** finished in 3m 12s."},
+)
+message = response.json()
+```
+
+```curl
+curl -X POST "https://app.fractura.org/api/channels/$CHANNEL_ID/messages" \
+  -H "Authorization: $BOT_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"content": "Build **#812** finished in 3m 12s."}'
+```
+
+</CodeGroup>
+
+Returns the new [Message object](#message-object).
+
+### Allowed mentions
+
+By default, every mention in your message notifies people. Use `allowedMentions` to limit that. The text stays the same, but nobody outside the list is notified.
+
+<Fields title="Allowed mentions">
+  <Field name="users" type="snowflake[]" optional constraint="up to 100">Users who can be notified. `[]` means no one.</Field>
+  <Field name="roles" type="snowflake[]" optional constraint="up to 100">Roles that can be notified. `[]` means none.</Field>
+  <Field name="everyone" type="boolean" optional>`false` stops `@everyone` from notifying.</Field>
+  <Field name="here" type="boolean" optional>`false` stops `@here` from notifying.</Field>
+  <Field name="repliedUser" type="boolean" optional>`false` stops a reply from notifying the person you reply to.</Field>
+</Fields>
+
+<Caution title="Set this when you repeat what someone wrote">
+
+Someone could put `@everyone` in the text your bot repeats. Mentions notify people even inside code blocks. To turn off all of them:
+
+```json
+{
+  "content": "...",
+  "allowedMentions": { "users": [], "roles": [], "everyone": false, "here": false, "repliedUser": false }
+}
+```
+
+</Caution>
+
+### Retry safely
+
+If a request times out, you can't tell whether the message was sent. Add a unique `nonce` and use the same one when you retry. For 5 minutes, sending the same `nonce` again returns the first message and doesn't post a second one.
+
+If the first request is still running, you receive `409` with code `80023`. Wait a moment and try again.
+
+## List messages
+
+<Endpoint method="GET" path="/channels/:channelId/messages" auth="Bot token" scopes={["messages.read"]} permissions={["View Channels", "Read Message History"]} status={200} />
+
+| Query | Description |
+| --- | --- |
+| `limit` | Messages per page, from 1 to 100. Default 50. |
+| `before` | Return messages before this message ID. |
+| `after` | Return messages after this message ID. |
+| `around` | Return messages before and after this message ID. |
+
+Returns an array of [Message objects](#message-object), oldest first. This doesn't work in direct messages.
+
+To read further back, pass the first message of the page as `before`:
+
+<CodeGroup>
+
+```typescript
+const latest = await api("GET", `/channels/${channelId}/messages?limit=100`);
+const older = await api("GET", `/channels/${channelId}/messages?limit=100&before=${latest[0].id}`);
+```
+
+```python
+path = f"/channels/{channel_id}/messages"
+
+latest = (await api.get(path, params={"limit": 100})).json()
+older = (await api.get(path, params={"limit": 100, "before": latest[0]["id"]})).json()
+```
+
+</CodeGroup>
+
+## Get a message
+
+<Endpoint method="GET" path="/channels/:channelId/messages/:messageId" auth="Bot token" permissions={["View Channels", "Read Message History"]} status={200} />
+
+Returns a [Message object](#message-object). This works without `messages.read`, but some of the [content may be missing](#reading-content).
+
+## Find a message by time
+
+<Endpoint method="GET" path="/channels/:channelId/messages/at" auth="Bot token" scopes={["messages.read"]} permissions={["View Channels", "Read Message History"]} status={200} />
+
+Pass a time as `?timestamp=2026-10-02T12:00:00.000Z`. Returns the first message sent at that time or later:
+
+```json
+{ "messageId": "1290000000000000000" }
+```
+
+`messageId` is `null` if there isn't one. This doesn't work in direct messages.
+
+## Edit a message
+
+<Endpoint method="PATCH" path="/channels/:channelId/messages/:messageId" auth="Bot token" permissions={["View Channels", "Send Messages"]} status={200} />
+
+Your bot can edit only its own messages. Send only the fields you want to change.
+
+<Fields title="Request body">
+  <Field name="content" type="string" optional constraint="1-4,000 characters">New text.</Field>
+  <Field name="components" type="Component[]" optional constraint="1-40">New components. These replace all the old ones.</Field>
+  <Field name="flags" type="integer" optional>Turns `SuppressLinkPreviews` on or off.</Field>
+  <Field name="allowedMentions" type="object" optional>See [Allowed mentions](#allowed-mentions).</Field>
+</Fields>
+
+Returns the updated [Message object](#message-object).
+
+You can't remove all components with this endpoint. To do that, answer a component interaction with [`UpdateMessage`](/docs/responding#callback-types) and an empty `components` list.
+
+## Delete a message
+
+<Endpoint method="DELETE" path="/channels/:channelId/messages/:messageId" auth="Bot token" permissions={["View Channels"]} status={204} />
+
+Your bot can always delete its own messages. It needs **Delete Messages** for anyone else's. Messages are deleted one at a time.
+
+## Reactions
+
+In the path, `:emoji` is a URL-encoded Unicode character or a custom emoji's ID. Your bot must be in the server a custom emoji belongs to.
+
+A message can have up to 15 different emojis.
+
+### Add a reaction
+
+<Endpoint method="PUT" path="/channels/:channelId/messages/:messageId/reactions/:emoji/@me" auth="Bot token" permissions={["View Channels", "Add Reactions"]} status={204} />
+
+<CodeGroup>
+
+```typescript
+const emoji = encodeURIComponent("✅");
+
+await api("PUT", `/channels/${channelId}/messages/${messageId}/reactions/${emoji}/@me`);
+```
+
+```python
+from urllib.parse import quote
+
+emoji = quote("✅")
+
+await api.put(f"/channels/{channel_id}/messages/{message_id}/reactions/{emoji}/@me")
+```
+
+</CodeGroup>
+
+### Remove your reaction
+
+<Endpoint method="DELETE" path="/channels/:channelId/messages/:messageId/reactions/:emoji/@me" auth="Bot token" permissions={["View Channels"]} status={204} />
+
+### List who reacted
+
+<Endpoint method="GET" path="/channels/:channelId/messages/:messageId/reactions/:emoji" auth="Bot token" permissions={["View Channels", "Read Message History"]} status={200} />
+
+Returns an array of [User objects](/docs/users#user-object). Use `?limit=` for up to 100 users, which is also the default.
+
+## Pins
+
+Pinning and unpinning follow the channel's [slowmode](/docs/rate-limits#slowmode).
+
+### Pin a message
+
+<Endpoint method="PUT" path="/channels/:channelId/messages/:messageId/pin" auth="Bot token" permissions={["View Channels", "Pin Messages"]} status={204} />
+
+### Unpin a message
+
+<Endpoint method="DELETE" path="/channels/:channelId/messages/:messageId/pin" auth="Bot token" permissions={["View Channels", "Pin Messages"]} status={204} />
+
+### List pinned messages
+
+<Endpoint method="GET" path="/channels/:channelId/pins" auth="Bot token" permissions={["View Channels", "Read Message History"]} status={200} />
+
+Returns an array, newest message first:
+
+<Fields title="Pin fields" kind="response">
+  <Field name="message" type="Message">The pinned message. Some of the [content may be missing](#reading-content).</Field>
+  <Field name="pinnedAt" type="string" nullable>When it was pinned.</Field>
+  <Field name="pinnedBy" type="User" nullable>Who pinned it.</Field>
+</Fields>
+
+## Show a typing indicator
+
+<Endpoint method="POST" path="/channels/:channelId/typing" auth="Bot token" permissions={["View Channels", "Send Messages"]} status={204} />
+
+Shows that your bot is typing for about 8 seconds, or until it sends a message.
+
+## Search messages
+
+### Search a channel
+
+<Endpoint method="GET" path="/channels/:channelId/search" auth="Bot token" scopes={["messages.read"]} permissions={["View Channels", "Read Message History"]} status={200} />
+
+### Search a server
+
+<Endpoint method="GET" path="/servers/:serverId/messages/search" auth="Bot token" scopes={["messages.read"]} status={200} />
+
+Searches the channels your bot can read.
+
+### Search filters
+
+| Query | Description |
+| --- | --- |
+| `q` | Text to search for. |
+| `from` | Messages by this user ID. |
+| `not_from` | Messages not by this user ID. |
+| `mentions` | Messages that mention this user ID. |
+| `not_mentions` | Messages that don't mention this user ID. |
+| `channel_id` | Messages in this channel and its threads. Server search only. |
+| `pinned` | `true` or `false`. |
+| `has_attachments` | `true` or `false`. |
+| `has_mentions` | `true` or `false`. |
+| `is_reply` | `true` or `false`. |
+| `before` | Messages up to this time, in Unix seconds. |
+| `after` | Messages from this time on, in Unix seconds. |
+| `sort` | `newest` (default), `oldest`, or `relevance`. |
+| `offset` | Number of results to skip. |
+
+To pass several users or channels, repeat the parameter: `?from=1&from=2`. With several `mentions`, a message must mention all of them.
+
+### Search results
+
+<Fields title="Response" kind="response">
+  <Field name="messages" type="Message[]">Up to 20 messages.</Field>
+  <Field name="channels" type="object[]">`id`, `name`, `type`, `parentId`, and `serverId` of the channels they are in.</Field>
+  <Field name="totalHits" type="integer">Total number of results.</Field>
+  <Field name="limit" type="integer">Results per page. Always `20`.</Field>
+  <Field name="offset" type="integer">Number of results skipped.</Field>
+  <Field name="matchedTerms" type="string[]">Words that matched, for highlighting.</Field>
+</Fields>
+
+If search isn't ready, you receive status `202` with a `retryAfter` field. Wait that many seconds and try again. The code is `80020` while messages are being indexed, and `80021` if search is temporarily unavailable.
+
+## Errors
+
+| Code | Status | What happened |
+| --- | --- | --- |
+| `50005` | 404 | The channel doesn't exist, or your bot can't view it. |
+| `50019` | 400 | You can't post in this type of channel. |
+| `50033` | 400 | Your bot can't use this custom emoji. |
+| `61013` | 400 or 408 | An attachment is unusable or is still being processed. |
+| `61041` | 403 | Your bot's account is restricted from doing this right now. |
+| `80000` | 404 | The message doesn't exist. |
+| `80001` | 403 | Your bot can't post here. |
+| `80002` | 400 | The message is empty. |
+| `80004` | 403 | Your bot can't edit someone else's message. |
+| `80005` | 403 | Your bot can't delete this message. |
+| `80006` | 400 | Only `Default` messages can be edited. |
+| `80011` | 429 | The channel is in [slowmode](/docs/rate-limits#slowmode). |
+| `80015` | 400 | The thread is archived. |
+| `80016` | 400 | The thread is locked. |
+| `80022` | 400 | The message already has 15 different emojis. |
+| `80023` | 409 | A message with this `nonce` is still being sent. |
+| `90001` | 403 | Your bot doesn't have the `messages.read` scope. |

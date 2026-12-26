@@ -1,118 +1,409 @@
 ---
 title: Quickstart
-description: Make a bot that answers the /ping command.
+description: Build a bot with a slash command and a button, one step at a time.
+keywords: [quickstart, tutorial, guide, slash command, gateway, button, first bot]
 order: 2
 ---
 
-On this page, you make a bot that answers `/ping` with `Pong.`
+In this guide you build a small bot, one piece at a time. It adds a `/deploy` command that posts a card with an **Approve** button, and updates the card when someone clicks it.
 
 You need:
 
-- A Fractura account.
-- A server where you have the Manage Server permission.
-- Node.js 22 or later, Bun, or Python 3.10 or later.
+- A Fractura account and a test server where you have **Manage Server**.
+- **Node.js 22+** (or **Bun**) for TypeScript, or **Python 3.10+** for Python.
 
-## 1. Create the bot
+## 1. How a bot talks to Fractura
 
-1. Open the [developer portal](https://frta.dev).
-2. Select **New integration**. Enter a name with at most 20 characters. Select **Create**.
-3. Open **Bot**. Select **Add bot**.
-4. In the "Bot token" section, select **Reset token**. Copy the token.
-5. Open **Capabilities**. Turn on **Slash commands** and **Configured channel posting**. Select **Save Changes**.
-6. Open **General information**. Copy the **Application ID**.
+Your bot uses two connections:
 
-<Caution>
+- **The gateway** sends events to your bot, such as someone running a command. It is a WebSocket that stays open. See [Connect to the gateway](/docs/connecting).
+- **The HTTP API** is how your bot does things, such as sending a message. See [HTTP API](/docs/http).
 
-The portal shows the token only one time. Keep it secret. Do not put it in your code.
+Two settings decide what your bot can do in a server:
 
-</Caution>
+- **[Scopes](/docs/scopes)** turn on features and data. For example, `commands` turns on slash commands.
+- **[Permissions](/docs/permissions)** allow actions. For example, **Send Messages** lets your bot post in a channel.
 
-## 2. Install the bot
+## 2. Create and install the bot
 
-1. Open **Permissions**. Select **View Channels** and **Send Messages**. Select **Save Changes**.
-2. Select **Copy install link**.
-3. Open the link in your browser.
-4. Select your server in **Add to server**.
-5. Keep all switches on. Select **Authorize**.
+<Steps>
+  <Step title="Create an integration">
+    Open the [developer portal](https://frta.dev), select **New integration**, enter a name, and select **Create**. Copy the **Application ID** from **General information**.
+  </Step>
+  <Step title="Enable scopes">
+    Open **Scopes**, turn on `commands`, and select **Save Changes**, then **Save scopes**. This also turns on `bot`.
+  </Step>
+  <Step title="Generate a bot token">
+    Open **Bot**, select **Reset token**, confirm, and copy the token. The portal shows it once.
+  </Step>
+  <Step title="Set permissions and install">
+    Open **Permissions**, check **View Channels** and **Send Messages**, select **Save Changes**, and select **Copy install link**. Open the link, pick your test server, and select **Authorize**.
+  </Step>
+</Steps>
 
-The bot is now a member of your server. It is offline until your code connects.
+Create a project folder and set your credentials:
 
-## 3. Set the environment variables
-
-Put the token and the application id in environment variables:
+<Tabs>
+  <Tab label="TypeScript">
 
 ```bash
-export BOT_TOKEN="paste the token here"
-export APPLICATION_ID="paste the application id here"
+mkdir fractura-bot && cd fractura-bot
+npm init -y
+npm pkg set type=module
+npm install ws
+npm install -D @types/ws tsx
+
+export BOT_TOKEN="fra_..."
+export APPLICATION_ID="1280000000000000000"
 ```
 
-## 4. Write the bot
+  </Tab>
+  <Tab label="Python">
 
-The bot does three things:
+```bash
+mkdir fractura-bot && cd fractura-bot
+python3 -m venv .venv && source .venv/bin/activate
+pip install httpx aiohttp
 
-1. It registers the `/ping` command with the HTTP API.
-2. It connects to the gateway and sends heartbeats.
-3. It answers each `/ping` interaction with a callback.
+export BOT_TOKEN="fra_..."
+export APPLICATION_ID="1280000000000000000"
+```
+
+  </Tab>
+</Tabs>
+
+## 3. Write an HTTP helper and test auth
+
+Every request needs your bot token in the `Authorization` header, with no `Bot` or `Bearer` in front. If you send requests too quickly, you get a `429` response, and the `Retry-After` header says how many seconds to wait. See [Rate limits](/docs/rate-limits).
+
+This helper takes care of both. Save it as `client.ts` or `client.py`:
 
 <CodeGroup>
 
-```javascript
-// bot.mjs
-const API_URL = "https://fractura.org/api";
-const GATEWAY_URL = "wss://fractura.org/gateway";
-const TOKEN = process.env.BOT_TOKEN;
-const APPLICATION_ID = process.env.APPLICATION_ID;
+```typescript
+// client.ts
+const API_URL = "https://app.fractura.org/api";
+export const TOKEN = process.env.BOT_TOKEN!;
+export const APPLICATION_ID = process.env.APPLICATION_ID!;
 
-async function api(method, path, body) {
-  const response = await fetch(API_URL + path, {
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export const api = async <T = any>(method: string, path: string, body?: unknown, attempt = 1): Promise<T> => {
+  const res = await fetch(API_URL + path, {
     method,
-    headers: { Authorization: TOKEN, "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: {
+      Authorization: TOKEN,
+      ...(body !== undefined && { "Content-Type": "application/json" }),
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
   });
 
-  if (response.status === 204) {
-    return null;
+  if (res.status === 429 && attempt < 3) {
+    const waitSec = Number(res.headers.get("retry-after") ?? 1);
+    await sleep(Math.ceil(waitSec * 1000));
+    return api(method, path, body, attempt + 1);
   }
 
-  const data = await response.json();
-
-  if (!response.ok) {
-    throw new Error(`${response.status} ${data.code}: ${data.message}`);
-  }
-
+  const text = await res.text();
+  const data = text ? JSON.parse(text) : null;
+  if (!res.ok) throw new Error(`${res.status} (${data?.code}): ${data?.message}`);
   return data;
-}
+};
+```
 
-async function handleInteraction(interaction) {
-  if (interaction.type !== 2 || interaction.commandData.name !== "ping") {
-    return;
-  }
+```python
+# client.py
+import asyncio
+import os
 
-  await api("POST", `/interactions/${interaction.id}/callback`, {
-    type: 1,
-    data: { content: "Pong." },
-  });
-}
+import httpx
 
-await api("PUT", `/applications/${APPLICATION_ID}/commands`, [
-  { name: "ping", description: "Check that the bot is online." },
-]);
+TOKEN = os.environ["BOT_TOKEN"]
+APPLICATION_ID = os.environ["APPLICATION_ID"]
 
-const socket = new WebSocket(GATEWAY_URL);
-let heartbeatTimer;
+_http = httpx.AsyncClient(
+    base_url="https://app.fractura.org/api",
+    headers={"Authorization": TOKEN},
+)
 
-socket.addEventListener("open", () => {
-  socket.send(JSON.stringify({ event: "Identify", data: { token: TOKEN } }));
+
+async def api(method: str, path: str, body=None, attempt: int = 1):
+    res = await _http.request(method, path, json=body)
+
+    if res.status_code == 429 and attempt < 3:
+        wait_sec = float(res.headers.get("Retry-After", 1))
+        await asyncio.sleep(wait_sec)
+        return await api(method, path, body, attempt + 1)
+
+    data = res.json() if res.content else None
+    if res.is_error:
+        raise RuntimeError(f"{res.status_code}: {data}")
+    return data
+```
+
+</CodeGroup>
+
+Check that your token works before you go on:
+
+```curl
+curl https://app.fractura.org/api/users/@me \
+  -H "Authorization: $BOT_TOKEN"
+```
+
+You should get back your bot as a [user object](/docs/users#user-object). Its `id` is the same as your Application ID.
+
+## 4. Register a slash command
+
+Register `/deploy` with one optional text option called `service`. You only do this once, not every time the bot starts, so it gets its own script. See [Slash commands](/docs/slash-commands) for everything a command can have.
+
+<CodeGroup>
+
+```typescript
+// register.ts
+import { APPLICATION_ID, api } from "./client";
+
+const command = await api<{ name: string }>("POST", `/applications/${APPLICATION_ID}/commands`, {
+  name: "deploy",
+  description: "Post a deploy approval card.",
+  options: [
+    {
+      type: 3, // String
+      name: "service",
+      description: "Service name.",
+      required: false,
+      maxLength: 64,
+    },
+  ],
 });
 
-socket.addEventListener("message", (message) => {
-  const { event, data } = JSON.parse(message.data);
+console.log(`Registered /${command.name}`);
+```
+
+```python
+# register.py
+import asyncio
+from client import APPLICATION_ID, api
+
+
+async def main():
+    command = await api("POST", f"/applications/{APPLICATION_ID}/commands", {
+        "name": "deploy",
+        "description": "Post a deploy approval card.",
+        "options": [
+            {
+                "type": 3,  # String
+                "name": "service",
+                "description": "Service name.",
+                "required": False,
+                "maxLength": 64,
+            },
+        ],
+    })
+    print(f"Registered /{command['name']}")
+
+
+asyncio.run(main())
+```
+
+</CodeGroup>
+
+Run it with `npx tsx register.ts` or `python register.py`.
+
+## 5. Reply to the command and the button
+
+When someone runs `/deploy`, your bot receives an [interaction](/docs/receiving). You reply with a [callback](/docs/responding), and you have **8 seconds** to do it.
+
+This bot handles two kinds of interaction:
+
+1. **The command.** Read the `service` option and reply with a message that has a button.
+2. **The button click.** Read the button's `customId` and update the message.
+
+The `customId` is yours to choose. Here it includes the service name, so the bot knows what was approved without storing anything.
+
+Click **Approve** to see what your bot receives:
+
+<ComponentPreview
+  caption="Deploy approval card"
+  components={[
+    {
+      type: 17,
+      accentColor: 6143310,
+      components: [
+        { type: 10, content: "### Deploy `payments`\nWaiting for approval." },
+        {
+          type: 1,
+          components: [
+            { type: 2, style: 1, label: "Approve", customId: "approve:payments" },
+          ],
+        },
+      ],
+    },
+  ]}
+/>
+
+Save this as `interactions.ts` or `interactions.py`:
+
+<CodeGroup>
+
+```typescript
+// interactions.ts
+import { api } from "./client";
+
+interface Interaction {
+  id: string;
+  type: number;
+  user: { displayName: string };
+  commandData?: { name: string; options: Array<{ name: string; value?: string }> };
+  componentData?: { customId: string };
+}
+
+const deployCard = (service: string, status: string, approved: boolean) => [
+  {
+    type: 17, // Container
+    accentColor: 0x5dbd4e,
+    components: [
+      { type: 10, content: `### Deploy \`${service}\`\n${status}` }, // TextDisplay
+      {
+        type: 1, // ActionRow
+        components: [
+          {
+            type: 2, // Button
+            style: 1, // Standard
+            label: approved ? "Approved" : "Approve",
+            customId: `approve:${service}`,
+            disabled: approved,
+          },
+        ],
+      },
+    ],
+  },
+];
+
+const handleDeployCommand = async (interaction: Interaction) => {
+  const option = interaction.commandData?.options.find((opt) => opt.name === "service");
+  const service = option?.value ?? "api";
+
+  await api("POST", `/interactions/${interaction.id}/callback`, {
+    type: 1, // Message
+    data: { components: deployCard(service, "Waiting for approval.", false) },
+  });
+};
+
+const handleApproveClick = async (interaction: Interaction, customId: string) => {
+  const service = customId.replace("approve:", "");
+
+  await api("POST", `/interactions/${interaction.id}/callback`, {
+    type: 3, // UpdateMessage
+    data: { components: deployCard(service, `Approved by **${interaction.user.displayName}**.`, true) },
+  });
+};
+
+export const handleInteraction = async (interaction: Interaction) => {
+  if (interaction.commandData?.name === "deploy") {
+    await handleDeployCommand(interaction);
+  }
+
+  const customId = interaction.componentData?.customId;
+  if (customId?.startsWith("approve:")) {
+    await handleApproveClick(interaction, customId);
+  }
+};
+```
+
+```python
+# interactions.py
+from client import api
+
+
+def deploy_card(service: str, status: str, approved: bool) -> list[dict]:
+    return [
+        {
+            "type": 17,  # Container
+            "accentColor": 0x5DBD4E,
+            "components": [
+                {"type": 10, "content": f"### Deploy `{service}`\n{status}"},  # TextDisplay
+                {
+                    "type": 1,  # ActionRow
+                    "components": [
+                        {
+                            "type": 2,  # Button
+                            "style": 1,  # Standard
+                            "label": "Approved" if approved else "Approve",
+                            "customId": f"approve:{service}",
+                            "disabled": approved,
+                        },
+                    ],
+                },
+            ],
+        }
+    ]
+
+
+async def handle_deploy_command(interaction: dict):
+    options = {opt["name"]: opt.get("value") for opt in interaction["commandData"]["options"]}
+    service = options.get("service") or "api"
+
+    await api("POST", f"/interactions/{interaction['id']}/callback", {
+        "type": 1,  # Message
+        "data": {"components": deploy_card(service, "Waiting for approval.", False)},
+    })
+
+
+async def handle_approve_click(interaction: dict, custom_id: str):
+    service = custom_id.removeprefix("approve:")
+    status = f"Approved by **{interaction['user']['displayName']}**."
+
+    await api("POST", f"/interactions/{interaction['id']}/callback", {
+        "type": 3,  # UpdateMessage
+        "data": {"components": deploy_card(service, status, True)},
+    })
+
+
+async def handle_interaction(interaction: dict):
+    if interaction.get("commandData", {}).get("name") == "deploy":
+        await handle_deploy_command(interaction)
+
+    custom_id = interaction.get("componentData", {}).get("customId", "")
+    if custom_id.startswith("approve:"):
+        await handle_approve_click(interaction, custom_id)
+```
+
+</CodeGroup>
+
+## 6. Connect to the gateway
+
+The last file keeps the bot online. It does four things:
+
+1. Asks the API for the gateway address and opens a WebSocket.
+2. Sends `Identify` with your token.
+3. Waits for `Ready`, then sends a `Heartbeat` as often as `heartbeatInterval` says. Without heartbeats, the connection is closed.
+4. Passes each `InteractionCreate` event to your handler.
+
+Save this as `bot.ts` or `bot.py`:
+
+<CodeGroup>
+
+```typescript
+// bot.ts
+import WebSocket from "ws";
+import { TOKEN, api } from "./client";
+import { handleInteraction } from "./interactions";
+
+const { url } = await api<{ url: string }>("GET", "/gateway/bot");
+const ws = new WebSocket(url);
+let heartbeat: ReturnType<typeof setInterval>;
+
+ws.on("open", () => {
+  ws.send(JSON.stringify({ event: "Identify", data: { token: TOKEN } }));
+});
+
+ws.on("message", (raw) => {
+  const { event, data } = JSON.parse(raw.toString());
 
   if (event === "Ready") {
-    console.log(`Online as ${data.user.username}.`);
-
-    heartbeatTimer = setInterval(() => {
-      socket.send(JSON.stringify({ event: "Heartbeat", data: null }));
+    console.log(`Connected as ${data.user.displayName} (${data.servers.length} servers)`);
+    heartbeat = setInterval(() => {
+      ws.send(JSON.stringify({ event: "Heartbeat", data: null }));
     }, data.heartbeatInterval);
   }
 
@@ -121,9 +412,9 @@ socket.addEventListener("message", (message) => {
   }
 });
 
-socket.addEventListener("close", ({ code }) => {
-  clearInterval(heartbeatTimer);
-  console.log(`The gateway closed the connection with code ${code}.`);
+ws.on("close", (code) => {
+  clearInterval(heartbeat);
+  console.log(`Gateway closed (${code})`);
 });
 ```
 
@@ -131,66 +422,40 @@ socket.addEventListener("close", ({ code }) => {
 # bot.py
 import asyncio
 import json
-import os
 
 import aiohttp
-
-API_URL = "https://fractura.org/api"
-GATEWAY_URL = "wss://fractura.org/gateway"
-TOKEN = os.environ["BOT_TOKEN"]
-APPLICATION_ID = os.environ["APPLICATION_ID"]
+from client import TOKEN, api
+from interactions import handle_interaction
 
 
-async def api(session, method, path, body=None):
-    async with session.request(method, API_URL + path, json=body) as response:
-        if response.status == 204:
-            return None
-        data = await response.json()
-        if response.status >= 400:
-            raise RuntimeError(f"{response.status} {data['code']}: {data['message']}")
-        return data
-
-
-async def heartbeat(socket, interval_ms):
+async def heartbeat(socket, interval_ms: int):
     while True:
         await asyncio.sleep(interval_ms / 1000)
         await socket.send_json({"event": "Heartbeat", "data": None})
 
 
-async def handle_interaction(session, interaction):
-    if interaction["type"] != 2 or interaction["commandData"]["name"] != "ping":
-        return
-
-    await api(session, "POST", f"/interactions/{interaction['id']}/callback", {
-        "type": 1,
-        "data": {"content": "Pong."},
-    })
-
-
 async def main():
-    async with aiohttp.ClientSession(headers={"Authorization": TOKEN}) as session:
-        await api(session, "PUT", f"/applications/{APPLICATION_ID}/commands", [
-            {"name": "ping", "description": "Check that the bot is online."},
-        ])
-
-        async with session.ws_connect(GATEWAY_URL) as socket:
+    gateway = await api("GET", "/gateway/bot")
+    async with aiohttp.ClientSession() as ws_session:
+        async with ws_session.ws_connect(gateway["url"]) as socket:
             await socket.send_json({"event": "Identify", "data": {"token": TOKEN}})
             heartbeat_task = None
 
-            async for message in socket:
-                payload = json.loads(message.data)
-                event, data = payload["event"], payload["data"]
+            try:
+                async for message in socket:
+                    if message.type != aiohttp.WSMsgType.TEXT:
+                        break
+                    payload = json.loads(message.data)
+                    event, data = payload["event"], payload["data"]
 
-                if event == "Ready":
-                    print(f"Online as {data['user']['username']}.")
-                    heartbeat_task = asyncio.create_task(heartbeat(socket, data["heartbeatInterval"]))
-
-                if event == "InteractionCreate":
-                    asyncio.create_task(handle_interaction(session, data["interaction"]))
-
-            if heartbeat_task:
-                heartbeat_task.cancel()
-            print(f"The gateway closed the connection with code {socket.close_code}.")
+                    if event == "Ready":
+                        print(f"Connected as {data['user']['displayName']} ({len(data['servers'])} servers)")
+                        heartbeat_task = asyncio.create_task(heartbeat(socket, data["heartbeatInterval"]))
+                    if event == "InteractionCreate":
+                        asyncio.create_task(handle_interaction(data["interaction"]))
+            finally:
+                if heartbeat_task:
+                    heartbeat_task.cancel()
 
 
 asyncio.run(main())
@@ -198,31 +463,43 @@ asyncio.run(main())
 
 </CodeGroup>
 
-## 5. Run the bot
+This bot stops when the connection closes. Before you run it for real, add [reconnecting](/docs/connecting).
 
-For JavaScript, save the code as `bot.mjs`. Run `node bot.mjs` or `bun bot.mjs`.
+## 7. Run it
 
-For Python, save the code as `bot.py`. Install the client library with `pip install aiohttp`. Then run `python bot.py`.
+Start the bot with `npx tsx bot.ts` or `python bot.py`. In your test server, run `/deploy service:payments` and click **Approve**.
 
-The terminal shows `Online as` and the name of your bot.
+If something goes wrong:
 
-## 6. Test the command
-
-1. Open your server in Fractura.
-2. In a text channel, type `/ping`.
-3. Select the command, and send it.
-
-The bot answers `Pong.`
-
-<Note>
-
-If the command does not show, reload the Fractura app. If the bot does not answer, make sure that the code is running. Fractura does not keep interactions while the bot is offline.
-
-</Note>
+| What you see | What to check |
+| --- | --- |
+| `401` | The token is wrong, was reset, or has a prefix in front of it. |
+| `403` with code `90001` | Turn on the `commands` scope, then install the bot again. |
+| `404` with code `50005`, or `403` with code `80001` | Give the bot **View Channels** and **Send Messages** in the channel. |
+| `/deploy` is missing | Reload Fractura after registering the command. |
+| The command fails after a few seconds | Check that the bot is running. If the work is slow, [defer the reply](/docs/responding#defer-a-reply). |
 
 ## Next steps
 
-- This bot does not reconnect after a disconnect. Read [Connect to the gateway](/docs/connecting) for a full client with resume.
-- Add options to your command. Read [Slash commands](/docs/slash-commands).
-- Add buttons to the reply. Read [Message components](/docs/components).
-- Choose the capabilities for a real bot. Read [Capabilities](/docs/capabilities).
+<CardGrid cols={2}>
+  <Card
+    title="Reconnect and resume"
+    description="Keep your bot online when the connection drops."
+    href="/docs/connecting"
+  />
+  <Card
+    title="Modals"
+    description="Ask users for text, choices, and files."
+    href="/docs/modals"
+  />
+  <Card
+    title="Scopes"
+    description="Get access to messages, members, presence, and voice."
+    href="/docs/scopes"
+  />
+  <Card
+    title="Component builder guide"
+    description="Design messages and modals without writing JSON."
+    href="/docs/component-builder"
+  />
+</CardGrid>

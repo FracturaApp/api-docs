@@ -1,0 +1,73 @@
+---
+title: Direct messages
+description: Send private messages to people who share a server with your bot.
+keywords: [direct messages, dm, private channels, recipientId, 40022]
+order: 45
+---
+
+Your bot can send a direct message to anyone who shares a server with it. It doesn't need a scope for this.
+
+Direct messages work best for notifications, such as "Your export is ready". They aren't a good way to talk with someone:
+
+- People can't start a direct message with a bot.
+- Your bot can't read what people write in them, even with `messages.read`.
+- Your bot can't list or search their messages.
+
+To ask someone for input, use a [slash command](/docs/slash-commands) and answer with an [ephemeral message](/docs/responding#ephemeral-messages).
+
+## Open a direct message
+
+<Endpoint method="POST" path="/users/@me/channels" auth="Bot token" status={200} />
+
+<Fields title="Request body">
+  <Field name="recipientId" type="snowflake" required>User to message. Can't be a bot.</Field>
+</Fields>
+
+Returns the channel's `id`. If you already have a direct message with this person, you get the same channel again.
+
+Then [create a message](/docs/messages#create-a-message) in that channel:
+
+<CodeGroup>
+
+```typescript
+const sendDirectMessage = async (userId: string, content: string) => {
+  const { id } = await api<{ id: string }>("POST", "/users/@me/channels", { recipientId: userId });
+  return api("POST", `/channels/${id}/messages`, { content });
+};
+
+await sendDirectMessage(userId, "Your export is ready.");
+```
+
+```python
+async def send_direct_message(user_id: str, content: str):
+    channel = (await api.post("/users/@me/channels", json={"recipientId": user_id})).json()
+    return (await api.post(f"/channels/{channel['id']}/messages", json={"content": content})).json()
+
+
+await send_direct_message(user_id, "Your export is ready.")
+```
+
+</CodeGroup>
+
+This fails with `80001` if the person blocked your bot or doesn't accept direct messages from people in shared servers.
+
+## List open direct messages
+
+<Endpoint method="GET" path="/users/@me/channels" auth="Bot token" status={200} />
+
+Returns an array of [Channel objects](/docs/channels#channel-object) with the `DM` type. Each one has a `recipients` array with a [User object](/docs/users#user-object) for the person and one for your bot.
+
+## Close a direct message
+
+<Endpoint method="DELETE" path="/users/@me/channels/:channelId" auth="Bot token" status={204} />
+
+Removes it from your bot's list. No messages are deleted, and you can open it again.
+
+## Errors
+
+| Code | Status | What happened |
+| --- | --- | --- |
+| `40022` | 400 | Bots and webhooks can't receive direct messages. |
+| `50004` | 403 | Your bot doesn't share a server with this user, or the user doesn't exist. |
+| `50005` | 404 | The channel doesn't exist, or the person blocked your bot. |
+| `80001` | 403 | The person doesn't accept direct messages from your bot. |

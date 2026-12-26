@@ -1,0 +1,279 @@
+---
+title: Channels
+description: List, create, update, reorder, delete, and restore channels, and control who can access them.
+keywords: [channels, categories, slowmode, bitrate, hidden channels, restore, permission overrides]
+order: 51
+---
+
+Everything in a server happens in a channel: text conversations, voice calls, stages, and GitHub activity. Categories group channels together.
+
+Threads and direct messages are channels too, with their own pages: [Threads](/docs/threads) and [Direct messages](/docs/direct-messages).
+
+## Channel object
+
+<Fields title="Channel fields" kind="response">
+  <Field name="id" type="snowflake">Channel ID.</Field>
+  <Field name="serverId" type="snowflake" optional nullable>Server ID. Empty for direct messages.</Field>
+  <Field name="name" type="string">Channel name.</Field>
+  <Field name="type" type="integer">One of the [channel types](#channel-types).</Field>
+  <Field name="position" type="integer">Sort order within the category.</Field>
+  <Field name="parentId" type="snowflake" nullable>Category the channel is in.</Field>
+  <Field name="description" type="string" nullable>Channel description.</Field>
+  <Field name="flags" type="string">[Channel flags](#channel-flags).</Field>
+  <Field name="slowmode" type="integer" nullable>Seconds each member must wait between messages.</Field>
+  <Field name="bitrate" type="integer" nullable>Audio bitrate in kbps. Voice and stage channels only.</Field>
+  <Field name="permissionOverrides" type="PermissionOverride[]">[Permission overrides](#permission-overrides) for roles and members.</Field>
+  <Field name="meetingId" type="snowflake" optional nullable>[Meeting](/docs/meetings) taking place in the channel.</Field>
+  <Field name="activityThreadId" type="snowflake" optional nullable>Thread where a GitHub channel posts repository activity.</Field>
+  <Field name="uploadLimitBytes" type="integer" optional>Largest file allowed, in bytes. Direct messages only. In a server, use the [server's limit](/docs/servers#server-object).</Field>
+</Fields>
+
+### Channel types
+
+| Value | Name | Description |
+| --- | --- | --- |
+| `0` | `Text` | Text channel. |
+| `1` | `Category` | Groups other channels. |
+| `2` | `DM` | [Direct message](/docs/direct-messages). |
+| `4` | `Thread` | [Thread](/docs/threads) that anyone who can view the channel can open. |
+| `5` | `PrivateThread` | [Thread](/docs/threads) that only its members can open. |
+| `6` | `Voice` | Voice channel. |
+| `7` | `Stage` | Voice channel with speakers and an audience. |
+| `8` | `GitHub` | Shows issues and pull requests from a GitHub repository. |
+
+### Channel flags
+
+| Bit | Name | Description |
+| --- | --- | --- |
+| `2` | `SyncWithParent` | Uses the permission overrides of its category. |
+| `32` | `Shared` | Shared with another organization. |
+| `64` | `GithubThread` | Thread linked to a GitHub issue or pull request. |
+| `128` | `Hidden` | Your bot [can't view](#hidden-channels) this channel. |
+| `256` | `SlackImportThread` | Thread imported from Slack. |
+| `512` | `GithubActivity` | Thread that shows GitHub activity. |
+
+### Hidden channels
+
+Channel lists include channels your bot can't view, with the details removed. A hidden channel has the `Hidden` flag, the name `"__HIDDEN__"`, and no permission overrides. Only its `id`, `type`, `position`, and `parentId` are real.
+
+<CodeGroup>
+
+```typescript
+const isHidden = (channel: { flags: string }) => (BigInt(channel.flags) & 128n) !== 0n;
+```
+
+```python
+def is_hidden(channel):
+    return int(channel["flags"]) & 128 != 0
+```
+
+</CodeGroup>
+
+## List channels
+
+<Endpoint method="GET" path="/servers/:serverId/channels" auth="Bot token" status={200} />
+
+Returns every channel in the server, sorted by `position`. The list includes [hidden channels](#hidden-channels) and the threads your bot can view.
+
+## Get a channel
+
+<Endpoint method="GET" path="/channels/:channelId" auth="Bot token" permissions={["View Channels"]} status={200} />
+
+Returns a [Channel object](#channel-object).
+
+## Create a channel
+
+<Endpoint method="POST" path="/servers/:serverId/channels" auth="Bot token" permissions={["Manage Channels"]} status={200} />
+
+A server can have up to 500 channels, including categories. Threads and temporary meeting channels don't count.
+
+<Fields title="Request body">
+  <Field name="name" type="string" required constraint="1-100 characters">Letters, numbers, emoji, spaces, `-`, and `_`. Can't start or end with a space.</Field>
+  <Field name="type" type="integer" required>`Text`, `Category`, `Voice`, `Stage`, or `GitHub` from the [channel types](#channel-types).</Field>
+  <Field name="parentId" type="snowflake" optional>Category to put the channel in.</Field>
+  <Field name="position" type="integer" optional constraint="0-500">Sort order. New channels go last by default.</Field>
+  <Field name="description" type="string" optional constraint="up to 1,000 characters">Channel description. Not available for GitHub channels.</Field>
+</Fields>
+
+<CodeGroup>
+
+```typescript
+const channel = await api("POST", `/servers/${serverId}/channels`, {
+  name: "incident-412",
+  type: 0, // Text
+  parentId: incidentsCategoryId,
+  description: "Checkout errors in eu-west.",
+});
+```
+
+```python
+response = await api.post(
+    f"/servers/{server_id}/channels",
+    json={
+        "name": "incident-412",
+        "type": 0,  # Text
+        "parentId": incidents_category_id,
+        "description": "Checkout errors in eu-west.",
+    },
+)
+channel = response.json()
+```
+
+</CodeGroup>
+
+Returns the new [Channel object](#channel-object).
+
+## Update a channel
+
+<Endpoint method="PATCH" path="/channels/:channelId" auth="Bot token" permissions={["Manage Channels"]} status={200} />
+
+Send only the fields you want to change. Threads use [different fields](/docs/threads#update-a-thread).
+
+<Fields title="Request body">
+  <Field name="name" type="string" optional constraint="1-100 characters">Channel name.</Field>
+  <Field name="description" type="string" optional nullable constraint="up to 1,000 characters">Channel description. `null` removes it.</Field>
+  <Field name="slowmode" type="integer" optional nullable constraint="0-21,600 seconds">Seconds between messages. `null` turns slowmode off.</Field>
+  <Field name="bitrate" type="integer" optional nullable constraint="32-128 kbps">Audio bitrate. Voice and stage channels only.</Field>
+  <Field name="flags" type="string" optional>Turns the `SyncWithParent` [flag](#channel-flags) on or off. Other flags are ignored.</Field>
+</Fields>
+
+Returns the updated [Channel object](#channel-object).
+
+## Reorder channels
+
+<Endpoint method="PATCH" path="/servers/:serverId/channels/reorder" auth="Bot token" permissions={["Manage Channels"]} status={200} />
+
+```json
+{
+  "channels": [
+    { "id": "1270000000000000005", "position": 0, "parentId": "1270000000000000001" },
+    { "id": "1270000000000000006", "position": 1, "parentId": "1270000000000000001" }
+  ]
+}
+```
+
+<Caution title="Always include parentId">
+
+A channel sent without `parentId` moves out of its category.
+
+</Caution>
+
+Returns the channels with their new positions, in the same shape.
+
+## Delete a channel
+
+<Endpoint method="DELETE" path="/channels/:channelId" auth="Bot token" permissions={["Manage Channels"]} status={204} />
+
+A deleted channel can be [restored](#restore-a-channel) for one day. Some servers have a [longer period](/docs/servers#server-features). Deleted threads can't be restored.
+
+## List deleted channels
+
+<Endpoint method="GET" path="/servers/:serverId/channels/deleted" auth="Bot token" permissions={["Restore Channels"]} status={200} />
+
+Returns the channels that can still be restored.
+
+<Fields title="Deleted channel fields" kind="response">
+  <Field name="id" type="snowflake">Channel ID.</Field>
+  <Field name="name" type="string">Channel name.</Field>
+  <Field name="type" type="integer">One of the [channel types](#channel-types).</Field>
+  <Field name="position" type="integer">Position it had.</Field>
+  <Field name="parentId" type="snowflake" nullable>Category it was in.</Field>
+  <Field name="description" type="string" nullable>Channel description.</Field>
+  <Field name="flags" type="string">[Channel flags](#channel-flags).</Field>
+  <Field name="deletedAt" type="string">When it was deleted.</Field>
+  <Field name="restoreUntil" type="string">Last moment it can be restored.</Field>
+  <Field name="deletedBy" type="User" nullable>User who deleted it.</Field>
+</Fields>
+
+## Restore a channel
+
+<Endpoint method="POST" path="/channels/:channelId/restore" auth="Bot token" permissions={["Restore Channels"]} status={200} />
+
+Brings back the channel. Returns the [Channel object](#channel-object).
+
+## Permission overrides
+
+An override changes what one role or member can do in one channel. See [how permissions are calculated](/docs/permissions#how-permissions-are-calculated).
+
+<Fields title="Permission override fields" kind="response">
+  <Field name="id" type="snowflake">Override ID.</Field>
+  <Field name="targetType" type="integer">One of the [target types](#target-types).</Field>
+  <Field name="targetId" type="snowflake">Role ID or user ID.</Field>
+  <Field name="allow" type="PermissionArray">Permissions granted here.</Field>
+  <Field name="deny" type="PermissionArray">Permissions removed here.</Field>
+  <Field name="slowmode" type="integer" nullable>Slowmode for this role or member, in seconds. Replaces the channel's own.</Field>
+</Fields>
+
+### Target types
+
+| Value | Name | `targetId` is a |
+| --- | --- | --- |
+| `0` | `Role` | Role ID |
+| `1` | `User` | User ID |
+
+### List overrides
+
+<Endpoint method="GET" path="/channels/:channelId/permissions" auth="Bot token" permissions={["View Channels"]} status={200} />
+
+Returns an array of [permission overrides](#permission-overrides).
+
+### Set an override
+
+<Endpoint method="PUT" path="/channels/:channelId/permissions/:targetId" auth="Bot token" permissions={["Manage Channels"]} status={200} />
+
+Creates the override, or replaces the existing one for this role or member. The channel stops syncing with its category.
+
+<Fields title="Request body">
+  <Field name="targetType" type="integer" required>One of the [target types](#target-types).</Field>
+  <Field name="allow" type="PermissionArray" required>Permissions to grant. Your bot must have them itself.</Field>
+  <Field name="deny" type="PermissionArray" required>Permissions to remove.</Field>
+  <Field name="slowmode" type="integer" optional nullable constraint="0-21,600 seconds">Slowmode for this role or member.</Field>
+</Fields>
+
+The role or member must rank below your bot. See [Role hierarchy](/docs/permissions#role-hierarchy-and-grant-rule).
+
+This hides a channel from everyone by denying **View Channels** to the `@everyone` role:
+
+<CodeGroup>
+
+```typescript
+// The @everyone role has the same ID as the server.
+await api("PUT", `/channels/${channelId}/permissions/${serverId}`, {
+  targetType: 0, // Role
+  allow: [],
+  deny: [["1", "2"]], // General: View Channels
+});
+```
+
+```python
+# The @everyone role has the same ID as the server.
+await api.put(
+    f"/channels/{channel_id}/permissions/{server_id}",
+    json={
+        "targetType": 0,  # Role
+        "allow": [],
+        "deny": [["1", "2"]],  # General: View Channels
+    },
+)
+```
+
+</CodeGroup>
+
+### Delete an override
+
+<Endpoint method="DELETE" path="/channels/:channelId/permissions/:targetId" auth="Bot token" permissions={["Manage Channels"]} status={204} />
+
+<Fields title="Request body">
+  <Field name="targetType" type="integer" required>One of the [target types](#target-types).</Field>
+</Fields>
+
+## Errors
+
+| Code | Status | What happened |
+| --- | --- | --- |
+| `50002` | 400 | `parentId` is not a category in this server. |
+| `50004` | 403 | Your bot is missing a permission, or the role or member doesn't rank below it. |
+| `50005` | 404 | The channel doesn't exist, or your bot can't view it. |
+| `50012` | 400 | The restore period has passed. |
+| `50049` | 400 | The server has reached its channel limit. |
+| `50019` | 400 | The change isn't allowed for this channel type. |

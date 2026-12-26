@@ -1,0 +1,152 @@
+---
+title: Markdown
+description: Format messages with bold text, lists, tables, code blocks, mentions, and timestamps.
+keywords: [markdown, formatting, tables, mentions, timestamps, code blocks, spoilers, bio]
+order: 41
+---
+
+You can format text with Markdown in messages, [`TextDisplay`](/docs/component-reference#textdisplay) components, and [`FieldsGrid`](/docs/component-reference#fieldsgrid) values.
+
+Fractura uses its own open source parser, [`@fractura/markdown`](https://github.com/FracturaApp/markdown). You can use it to show Fractura messages in your own app.
+
+## Inline formatting
+
+| Syntax | Result |
+| --- | --- |
+| `**bold**` | **bold** |
+| `*italic*` or `_italic_` | *italic* |
+| `__underline__` | Underlined text |
+| `~~strikethrough~~` | ~~strikethrough~~ |
+| `\|\|spoiler\|\|` | Hidden until clicked |
+| `` `code` `` | `code` |
+| `***bold italic***` | ***Bold and italic*** |
+
+To show a formatting character as plain text, put a backslash before it: `\*`. Underscores inside words, such as `snake_case_name`, are left alone.
+
+## Headings and subtext
+
+```text
+# Large heading
+## Medium heading
+### Small heading
+-# Small muted subtext
+```
+
+There are three heading levels. The marker must be at the start of a line, with a space after it.
+
+## Block quotes
+
+```text
+> Single quoted line
+> Second quoted line
+
+>>> Everything from here to the end
+of the message is quoted.
+```
+
+Quotes can't be nested.
+
+## Lists
+
+```text
+- Bullet item
+* Another bullet item
+  - Nested item (up to 10 levels)
+
+1. Ordered item
+2. Second item
+```
+
+Ordered lists keep the number you start with.
+
+## Tables
+
+Use colons in the second row to align columns:
+
+```markdown
+| Service | Status | Latency |
+| :--- | :---: | ---: |
+| API | Online | 18 ms |
+| Gateway | Online | 24 ms |
+```
+
+## Code blocks
+
+````text
+```typescript
+console.log("Hello");
+```
+````
+
+Write a language after the opening backticks to highlight the code. Highlighting uses our open source library, [`colorfulcode`](https://github.com/FracturaApp/colorfulcode).
+
+Supported languages include `bash`, `c`, `cpp`, `csharp`, `css`, `diff`, `dockerfile`, `go`, `graphql`, `html`, `ini`, `java`, `javascript` (`js`), `json`, `jsx`, `kotlin`, `lua`, `markdown`, `php`, `python` (`py`), `ruby`, `rust`, `scala`, `shell`, `sql`, `swift`, `toml`, `tsx`, `typescript` (`ts`), `xml`, and `yaml`.
+
+## Links
+
+```text
+[Fractura Developer Portal](https://frta.dev)
+https://frta.dev
+<https://frta.dev>
+```
+
+Links must start with `http://` or `https://`. A link's text can't be another URL or contain a mention.
+
+Put a URL in angle brackets to hide its [preview](/docs/link-previews).
+
+## Mentions
+
+| Syntax | Result |
+| --- | --- |
+| `<@USER_ID>` | Mentions a user. |
+| `<@&ROLE_ID>` | Mentions a role. |
+| `<#CHANNEL_ID>` | Links to a channel. |
+| `@everyone` | Mentions everyone in the channel. |
+| `@here` | Mentions everyone in the channel who is active. |
+| `</name:COMMAND_ID>` | Link that starts a slash command. |
+| `</name subcommand:COMMAND_ID>` | Link that starts a subcommand. |
+
+A user is notified only if they can view the channel. To notify `@everyone`, `@here`, or a role that isn't `mentionable`, your bot needs **Mention Everyone**.
+
+<Caution title="Mentions notify people even in code blocks">
+
+If your bot repeats text that someone else wrote, use [`allowedMentions`](/docs/messages#allowed-mentions) to control who gets notified.
+
+</Caution>
+
+## Emoji
+
+| Syntax | Result |
+| --- | --- |
+| `👋` | Unicode emoji. |
+| `<:name:EMOJI_ID>` | [Custom emoji](/docs/emojis). |
+| `<a:name:EMOJI_ID>` | Animated custom emoji. |
+
+Shortcodes such as `:wave:` are not converted. A message with only emojis, up to 10, shows them larger.
+
+## Timestamps
+
+Timestamps are shown in each reader's own time zone and language. Write the time in Unix seconds:
+
+```text
+<t:1790000000>
+<t:1790000000:R>
+```
+
+Add a style to choose the format:
+
+| Style | Shows |
+| --- | --- |
+| `t` | Time |
+| `T` | Time with seconds |
+| `d` | Short date |
+| `D` | Long date |
+| `f` | Date and time (default) |
+| `F` | Day of the week, date, and time |
+| `s` | Short date and time |
+| `S` | Short date and time with seconds |
+| `R` | Relative time, such as "in 5 minutes" |
+
+## Bot bio
+
+A bot's bio can be up to 190 characters. It supports inline formatting, inline code, subtext, quotes, links, emojis, and timestamps. Headings, lists, tables, code blocks, and mentions don't work there.

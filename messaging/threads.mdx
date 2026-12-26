@@ -1,0 +1,204 @@
+---
+title: Threads
+description: Start threads from messages, list and filter them, archive or lock them, and manage who is in them.
+keywords: [threads, private thread, archiveDuration, cursor, thread-members]
+order: 44
+---
+
+A thread is a side conversation that starts from a message. To post in one, use its ID as the channel ID in the [message endpoints](/docs/messages).
+
+There are two kinds, both listed in the [channel types](/docs/channels#channel-types):
+
+- `Thread`: anyone who can view the channel can open it.
+- `PrivateThread`: only its members can open it, along with anyone who has **Manage Channels** or **Manage Threads**.
+
+GitHub channels have a thread for each issue and pull request.
+
+## Thread object
+
+<Fields title="Thread fields" kind="response">
+  <Field name="id" type="snowflake">Thread ID.</Field>
+  <Field name="serverId" type="snowflake">Server ID.</Field>
+  <Field name="parentId" type="snowflake">Channel the thread is in.</Field>
+  <Field name="name" type="string">Thread name.</Field>
+  <Field name="type" type="integer">`Thread` or `PrivateThread` from the [channel types](/docs/channels#channel-types).</Field>
+  <Field name="flags" type="string">[Channel flags](/docs/channels#channel-flags).</Field>
+  <Field name="ownerId" type="snowflake" nullable>User who started it.</Field>
+  <Field name="owner" type="User" nullable>The same user, in full.</Field>
+  <Field name="lastMessageId" type="snowflake" nullable>Latest message.</Field>
+  <Field name="threadMetadata" type="object">
+    State of the thread.
+    <Fields nested>
+      <Field name="messageId" type="snowflake">Message it was started from.</Field>
+      <Field name="archived" type="boolean">`true` if it's archived.</Field>
+      <Field name="archivedAt" type="string" nullable>When it was archived.</Field>
+      <Field name="archiveDuration" type="integer">Minutes without activity before it's archived.</Field>
+      <Field name="locked" type="boolean">`true` if it's locked.</Field>
+      <Field name="messageCount" type="integer">Number of messages.</Field>
+      <Field name="memberCount" type="integer">Number of members.</Field>
+      <Field name="lastActivityAt" type="string">Time of the latest message.</Field>
+      <Field name="originalCreatedAt" type="string" nullable>For a synced or imported thread, when the original was created.</Field>
+      <Field name="recentParticipants" type="User[]">People who posted recently. Empty for private threads.</Field>
+    </Fields>
+  </Field>
+  <Field name="github" type="object" nullable>
+    Issue or pull request the thread is linked to.
+    <Fields nested>
+      <Field name="kind" type="string">`"issue"` or `"pull"`.</Field>
+      <Field name="number" type="integer">Issue or pull request number.</Field>
+      <Field name="state" type="string">`"open"`, `"closed"`, `"merged"`, or `"draft"`.</Field>
+      <Field name="repository" type="string">Repository it belongs to.</Field>
+      <Field name="labels" type="object[]">Labels, each with an `id` and `name`.</Field>
+      <Field name="author" type="object">Who opened it, with their GitHub `login`. `userId` and `avatarHash` are `null` if Fractura has no user for them.</Field>
+      <Field name="activityAt" type="string">Time of its latest activity.</Field>
+    </Fields>
+  </Field>
+  <Field name="member" type="object" optional nullable>Your bot's membership, with `joinedAt`. `null` if it hasn't joined. Included when you [list](#list-threads) or [get](#get-a-thread) threads.</Field>
+</Fields>
+
+## Start a thread
+
+<Endpoint method="POST" path="/channels/:channelId/messages/:messageId/threads" auth="Bot token" permissions={["View Channels", "Create Threads"]} status={200} />
+
+Starts a thread from a message in a text channel. Each message can have one thread.
+
+<Fields title="Request body">
+  <Field name="name" type="string" required constraint="1-100 characters">Thread name.</Field>
+  <Field name="archiveDuration" type="integer" optional defaultValue="10080">Minutes without activity before it's archived: `60`, `1440` (one day), `4320` (three days), or `10080` (one week).</Field>
+  <Field name="private" type="boolean" optional defaultValue="false">`true` starts a private thread.</Field>
+</Fields>
+
+<CodeGroup>
+
+```typescript
+const thread = await api("POST", `/channels/${channelId}/messages/${messageId}/threads`, {
+  name: "Incident 412",
+  archiveDuration: 4320, // Three days
+});
+
+await api("POST", `/channels/${thread.id}/messages`, {
+  content: "Post status updates here.",
+});
+```
+
+```python
+response = await api.post(
+    f"/channels/{channel_id}/messages/{message_id}/threads",
+    json={"name": "Incident 412", "archiveDuration": 4320},  # Three days
+)
+thread = response.json()
+
+await api.post(
+    f"/channels/{thread['id']}/messages",
+    json={"content": "Post status updates here."},
+)
+```
+
+</CodeGroup>
+
+Returns the new [Thread object](#thread-object).
+
+## List threads
+
+<Endpoint method="GET" path="/channels/:channelId/threads" auth="Bot token" permissions={["View Channels"]} status={200} />
+
+| Query | Description |
+| --- | --- |
+| `state` | `active` (default), `archived`, or `all`. |
+| `sort` | `activity` (default), `created`, or `number`. |
+| `order` | `desc` (default) or `asc`. |
+| `q` | Search text, up to 100 characters. |
+| `joined` | `true` returns only threads your bot has joined. |
+| `limit` | Threads per page, from 1 to 100. Default 25. |
+| `cursor` | Where to continue. See [Get the next page](#get-the-next-page). |
+
+In GitHub channels, `active` means open issues and pull requests, and `archived` means closed ones. You can sort by `number` but not by `created`. There are also more filters:
+
+| Query | Description |
+| --- | --- |
+| `kind` | `issue` or `pull`. |
+| `labels` | Only threads with all of these label IDs. Separate several with commas. |
+| `author` | Only threads by this author. Use `github.author.userId`. |
+
+Returns an array of [Thread objects](#thread-object).
+
+### Get the next page
+
+Build `cursor` from the last thread on the page. The format depends on `sort`:
+
+| Sort | Cursor | Example |
+| --- | --- | --- |
+| `activity` | `threadMetadata.lastActivityAt`, `_`, `id` | `2026-10-02T12:00:00.000Z_1290000000000000000` |
+| `created` | `id` | `1290000000000000000` |
+| `number` | `github.number`, `_`, `id` | `812_1290000000000000000` |
+
+In a GitHub channel sorted by `activity`, use `github.activityAt` as the time.
+
+## Count threads
+
+<Endpoint method="GET" path="/channels/:channelId/threads/counts" auth="Bot token" permissions={["View Channels"]} status={200} />
+
+Takes the same filters as [List threads](#list-threads).
+
+```json
+{ "active": 12, "archived": 48 }
+```
+
+## Get a thread
+
+<Endpoint method="GET" path="/channels/:channelId/thread" auth="Bot token" permissions={["View Channels"]} status={200} />
+
+Returns a [Thread object](#thread-object). Use the thread's ID as `:channelId`.
+
+## Update a thread
+
+<Endpoint method="PATCH" path="/channels/:channelId" auth="Bot token" status={200} />
+
+Your bot can update threads it started. It needs **Manage Threads** for others.
+
+<Fields title="Request body">
+  <Field name="name" type="string" optional constraint="1-100 characters">Thread name.</Field>
+  <Field name="archived" type="boolean" optional>`true` archives the thread, and `false` opens it again.</Field>
+  <Field name="archiveDuration" type="integer" optional>`60`, `1440`, `4320`, or `10080` minutes.</Field>
+  <Field name="locked" type="boolean" optional>`true` stops people from posting. Always needs **Manage Threads**.</Field>
+</Fields>
+
+Returns the updated [Thread object](#thread-object).
+
+## Delete a thread
+
+<Endpoint method="DELETE" path="/channels/:channelId" auth="Bot token" status={204} />
+
+Your bot can delete threads it started. It needs **Manage Threads** for others. A deleted thread can't be restored.
+
+## List thread members
+
+<Endpoint method="GET" path="/channels/:channelId/thread-members" auth="Bot token" permissions={["View Channels"]} status={200} />
+
+<Fields title="Thread member fields" kind="response">
+  <Field name="user" type="User">The member.</Field>
+  <Field name="joinedAt" type="string">When they joined.</Field>
+</Fields>
+
+## Join a thread
+
+<Endpoint method="PUT" path="/channels/:channelId/thread-members/@me" auth="Bot token" permissions={["View Channels"]} status={204} />
+
+Your bot can join a `Thread`, but not a `PrivateThread`. It can read a `Thread` without joining, and posting in one joins it automatically.
+
+## Leave a thread
+
+<Endpoint method="DELETE" path="/channels/:channelId/thread-members/@me" auth="Bot token" status={204} />
+
+## Errors
+
+| Code | Status | What happened |
+| --- | --- | --- |
+| `80013` | 400 | The message already has a thread. |
+| `80014` | 400 | `archiveDuration` isn't one of the allowed values. |
+| `80015` | 400 | The thread is archived. |
+| `80016` | 400 or 403 | The thread is locked. |
+| `80018` | 400 | Your bot has already joined the thread. |
+| `80019` | 400 | Your bot isn't in the thread. |
+| `80031` | 400 | GitHub controls whether this thread is archived. |
+| `80032` | 400 | The `cursor` is invalid. |

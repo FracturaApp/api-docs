@@ -1,0 +1,118 @@
+---
+title: Scopes
+description: How server, user, and workspace scopes control API endpoints and gateway data.
+keywords: [scopes, oauth2, messages.read, members.read, presence.read, voice.read, commands, bot, missing scope, 90001]
+order: 12
+---
+
+Scopes decide which data and features your integration can use. Turn them on under **Scopes** in the [developer portal](https://frta.dev).
+
+A server admin also has to approve each scope when they install your bot. If you turn on a scope later, it does nothing in existing servers until an admin installs the bot again. If you turn one off, it stops working everywhere straight away, and users who signed in with it have to sign in again.
+
+<Danger title="Keep the bot scope on">
+
+Turning off `bot` deletes your bot user and its token, and removes it from every server.
+
+</Danger>
+
+<Note title="Scopes and permissions">
+
+Scopes cover what your bot can see and use, such as messages from other people. [Permissions](/docs/permissions) cover what it can do, such as sending a message or kicking a member.
+
+</Note>
+
+## Server scopes
+
+Users approve these when they add your integration to a server.
+
+| Scope | What it allows |
+| --- | --- |
+| `bot` | Adds your bot to the server. Every scope below except `webhook.incoming` needs it. |
+| `commands` | [Slash commands](/docs/slash-commands) and [autocomplete](/docs/autocomplete). |
+| `messages.read` | Read other people's messages, search, and polls. |
+| `members.read` | List members, and receive events when they join, leave, or change. |
+| `presence.read` | See when people are online, what they are doing, and when they are out of office. |
+| `voice.read` | See who is in voice and stage channels. |
+| `webhook.incoming` | Creates a [webhook](/docs/webhooks) in a channel the user picks. They need **Manage Webhooks** there, and you need a redirect URI. |
+
+Admins can turn off most scopes while installing. They cannot turn off `messages.read`, `members.read`, or `bot`, so they either accept those or do not install the bot.
+
+## When a scope is missing
+
+A request that needs a missing scope returns `403` with code `90001`, and the `scope` field names the scope. Other responses and events arrive with some fields left empty.
+
+### `commands`
+
+- **HTTP API:** You cannot register commands.
+- **Gateway:** You receive no command or autocomplete interactions. Buttons, menus, forms, and modals still work.
+
+### `messages.read`
+
+- **HTTP API:** You cannot list or search messages, find a message by time, or vote on and export other people's polls. You can still get a single message or list pins, but other people's messages arrive empty.
+- **Gateway:** `MessageCreate` and `MessageUpdate` arrive with empty `content`, `attachments`, `components`, `linkPreviews`, `emojis`, and `invites`, and with no `poll`. `mentions` lists only your bot. Poll results arrive only for your bot's own polls.
+
+Your bot can always read:
+
+- Its own messages.
+- Messages that mention it or its managed role.
+- Replies to its messages.
+
+### `members.read`
+
+- **HTTP API:** You cannot list members. You can still [get one member](/docs/members#get-a-member).
+- **Gateway:** `ServerMembersSync` includes only your bot. You do not receive `MemberJoin`, `MemberLeave`, `MemberUpdate`, `MemberBan`, `MemberUnban`, `SharedMembersUpdate`, `ThreadMemberAdd`, `ThreadMemberRemove`, or `UserUpdate` for other people.
+
+### `presence.read`
+
+- **HTTP API:** `outOfOffice` is `null` for other people when you get a member or a profile.
+- **Gateway:** You do not receive `PresenceUpdate` for other people. `ServerMembersSync` leaves out `presences` and `outOfOffice`.
+
+### `voice.read`
+
+- **HTTP API:** Nothing changes. [Voice moderation](/docs/voice#voice-moderation) depends on permissions, not this scope.
+- **Gateway:** You see only your bot's own voice and stage state.
+
+You always receive events about your own bot, whichever scopes you have.
+
+<Caution title="Direct messages">
+
+You can [message a user](/docs/direct-messages) if you share a server with them, and no scope is needed. You cannot read what they write back. To get input from a user, use [slash commands](/docs/slash-commands) or [modals](/docs/modals) in a server.
+
+</Caution>
+
+## User scopes
+
+These let your app act for a user who signs in with [OAuth2](/docs/oauth2).
+
+| Scope | What it allows |
+| --- | --- |
+| `identify` | Read the user's ID, display name, and avatar. |
+| `identify.email` | Read the user's email address. Needs `identify`. |
+| `servers` | List the user's servers. |
+| `activities.read` | Read what the user is doing now. |
+| `activities.write` | Show your app's activity on the user's profile. |
+
+## Workspace scopes
+
+These let your app work with the workspaces a user picks when they sign in.
+
+| Scope | What it allows |
+| --- | --- |
+| `workspaces.read` | Read the name, icon, and plan of a workspace, and the user's role in it. |
+| `workspaces.members` | List and search members. |
+| `workspaces.members.manage` | Invite and remove members, and change their roles. |
+| `workspaces.audit` | Read the audit log. |
+| `workspaces.administration` | Manage settings, servers, and teams. |
+
+<Note title="Restricted scopes">
+
+These scopes work only in workspaces you belong to, unless Fractura support has approved your app.
+
+</Note>
+
+## Combining scopes
+
+- You cannot ask for server scopes and workspace scopes in the same link.
+- You can add user scopes to either kind. The link then needs a `redirect_uri` and a `state`.
+
+When your bot's scopes change in a server, it receives a `MemberUpdate` event with its new `applicationScopes`.

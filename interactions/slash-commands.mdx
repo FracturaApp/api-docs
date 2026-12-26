@@ -1,121 +1,194 @@
 ---
 title: Slash commands
-description: Register the commands that people can run with your bot.
-order: 20
+description: Register global slash commands with typed options, subcommands, choices, and variadic arguments.
+keywords: [slash commands, application commands, options, subcommands, variadic, command mentions]
+order: 30
 ---
 
-A slash command is an action that a person starts from the message box. The person types `/`, selects your command, and fills in the options. Fractura then sends an [interaction](/docs/receiving) to your bot.
+Users run slash commands by typing `/` in the message box. When someone runs one of yours, your bot receives an [interaction](/docs/receiving) over the gateway.
 
-The application must have the **Slash commands** capability. The server install must also grant it. Read [Capabilities](/docs/capabilities).
+To use slash commands, turn on the `commands` scope under **Scopes** in the [developer portal](https://frta.dev). Your commands then appear in every server that installed your application with that scope.
 
-## Routes
+## Endpoints
 
-The bot token and the token of the application owner can call these routes.
+### List commands
 
-| Method | Path | Result |
-| --- | --- | --- |
-| `GET` | `/applications/:appId/commands` | Returns all commands, sorted by name. |
-| `PUT` | `/applications/:appId/commands` | Replaces all commands. Returns the new list. |
-| `POST` | `/applications/:appId/commands` | Creates or replaces one command with the same name. Returns status `201`. |
-| `DELETE` | `/applications/:appId/commands/:commandId` | Deletes one command. Returns status `204`. |
+<Endpoint method="GET" path="/applications/:appId/commands" auth="Bot or app owner" scopes={["commands"]} status={200} />
 
-Use `PUT` when you deploy the bot. Send the full list of commands. Fractura deletes each command that is not in the list.
+Returns a list of [command objects](#command-object), sorted by name.
 
-<Note>
+### Replace all commands
 
-Each `PUT` gives every command a new `id`. Do not store command ids between deploys. Read them again with `GET` when you need them.
+<Endpoint method="PUT" path="/applications/:appId/commands" auth="Bot or app owner" scopes={["commands"]} status={200} />
+
+Replaces your whole command list. The body is a list of [command objects](#command-object), and any command you leave out is deleted. Send an empty list to delete them all.
+
+Returns the new list of commands.
+
+<Note title="Command IDs change">
+
+Replacing the list gives every command a new `id`. Read the IDs from [List commands](#list-commands) instead of saving them in your code.
 
 </Note>
 
-All commands are global. A command is available in every server that installed the application. You cannot register a command for one server only.
+### Create or update a command
 
-The routes share one rate limit: 30 requests in 5 minutes for each application.
+<Endpoint method="POST" path="/applications/:appId/commands" auth="Bot or app owner" scopes={["commands"]} status={201} />
+
+Creates a command. If you already have one with the same `name`, it is updated and keeps its `id`. Returns a [command object](#command-object).
+
+### Delete a command
+
+<Endpoint method="DELETE" path="/applications/:appId/commands/:commandId" auth="Bot or app owner" scopes={["commands"]} status={204} />
+
+Deletes one command.
 
 ## Command object
 
-| Field | Type | Rule |
-| --- | --- | --- |
-| `name` | string | 1 to 32 characters. Use only `a-z`, `0-9`, `_`, and `-`. |
-| `description` | string | 1 to 100 characters. |
-| `options?` | array | At most 25 [options](#options). |
-| `contexts?` | array | The only value is `"server"`. This is also the default. |
+An application can register up to **100 commands**.
 
-The response also contains these fields:
-
-| Field | Type | Description |
-| --- | --- | --- |
-| `id` | string | The command id. |
-| `applicationId` | string | Your application id. |
-| `serverId` | ?string | Always `null`. |
-| `version` | string | Increases each time the command list changes. |
-
-An application can have at most 100 commands.
+<Fields title="Command fields">
+  <Field name="name" type="string" required constraint="1-32 characters · lowercase letters, numbers, - and _">
+    Lowercase command name typed after `/`. Must be unique across your application.
+  </Field>
+  <Field name="description" type="string" required constraint="1-100 characters">
+    Shown in the command picker.
+  </Field>
+  <Field name="options" type="CommandOption[]" optional constraint="up to 25 per level">
+    Typed parameters, subcommands, or subcommand groups.
+  </Field>
+  <Field name="contexts" type="string[]" optional>
+    Where the command can be used. The only value is `"server"`, which is also the default.
+  </Field>
+  <Field name="id" type="snowflake" readOnly>
+    Assigned by Fractura.
+  </Field>
+  <Field name="applicationId" type="snowflake" readOnly>
+    Your Application ID.
+  </Field>
+</Fields>
 
 ## Options
 
-An option is a value that the person enters after the command name. Set `type` to one of these values:
+### Option types
 
-| Type | Name | The person enters |
-| --- | --- | --- |
-| `1` | Subcommand | A nested command. |
-| `2` | SubcommandGroup | A group of subcommands. |
-| `3` | String | Text. |
-| `4` | Integer | A whole number. |
-| `5` | Boolean | `true` or `false`. |
-| `6` | User | A user. |
-| `7` | Channel | A channel. |
-| `8` | Role | A role. |
-| `9` | Mentionable | A user or a role. |
-| `10` | Number | A decimal number. |
-| `11` | Attachment | A file. |
+| Value | Name | Value you receive | Supports `variadic` |
+| --- | --- | --- | --- |
+| `1` | `Subcommand` | Its own list of options | No |
+| `2` | `SubcommandGroup` | The subcommand that was used | No |
+| `3` | `String` | `string` | Yes |
+| `4` | `Integer` | `integer` | Yes |
+| `5` | `Boolean` | `boolean` | No |
+| `6` | `User` | User ID | Yes |
+| `7` | `Channel` | Channel ID | Yes |
+| `8` | `Role` | Role ID | Yes |
+| `9` | `Mentionable` | User or role ID | Yes |
+| `10` | `Number` | `number` | Yes |
+| `11` | `Attachment` | Attachment ID. The file details are in `attachments`. | No |
 
-Each option has these fields:
+### Option fields
 
-| Field | Type | Rule |
-| --- | --- | --- |
-| `type` | integer | A value from the table above. |
-| `name` | string | Same rule as the command name. Must be unique at its level. |
-| `description` | string | 1 to 100 characters. |
-| `required?` | boolean | The default is `false`. |
-| `choices?` | array | At most 25 choices. Each choice has `name` (1 to 100 characters) and `value`. |
-| `autocomplete?` | boolean | Read [Autocomplete](/docs/autocomplete). |
-| `variadic?` | boolean | The person can enter 1 to 25 values. |
-| `minValue?`, `maxValue?` | number | For Integer and Number options. |
-| `minLength?`, `maxLength?` | integer | For String options. |
-| `options?` | array | Only for Subcommand and SubcommandGroup options. |
+<Fields title="Option fields">
+  <Field name="type" type="integer" required>
+    One of the [option types](#option-types).
+  </Field>
+  <Field name="name" type="string" required constraint="1-32 characters · lowercase letters, numbers, - and _">
+    Must be unique among sibling options.
+  </Field>
+  <Field name="description" type="string" required constraint="1-100 characters">
+    Shown next to the option in the composer.
+  </Field>
+  <Field name="required" type="boolean" optional defaultValue="false">
+    Whether the user must supply a value.
+  </Field>
+  <Field name="choices" type="Choice[]" optional constraint="up to 25 choices">
+    Static choices shown in a dropdown.
+    <Fields nested>
+      <Field name="name" type="string" required constraint="1-100 characters">
+        Label shown to the user.
+      </Field>
+      <Field name="value" type="string | number" required constraint="string 0-100 characters">
+        Value delivered when the user selects this choice.
+      </Field>
+    </Fields>
+  </Field>
+  <Field name="autocomplete" type="boolean" optional defaultValue="false">
+    Asks your bot for suggestions as the user types. Works best on `String`, `Integer`, and `Number` options. See [Autocomplete](/docs/autocomplete).
+  </Field>
+  <Field name="variadic" type="boolean" optional defaultValue="false">
+    Lets the user enter 1 to 25 values. You receive them in `values` instead of `value`.
+  </Field>
+  <Field name="minValue" type="number" optional>
+    Minimum value for `Integer` and `Number` options.
+  </Field>
+  <Field name="maxValue" type="number" optional>
+    Maximum value for `Integer` and `Number` options.
+  </Field>
+  <Field name="minLength" type="integer" optional constraint="0 or more">
+    Minimum character length for `String` options.
+  </Field>
+  <Field name="maxLength" type="integer" optional constraint="1 or more">
+    Maximum character length for `String` options.
+  </Field>
+  <Field name="options" type="CommandOption[]" optional constraint="up to 25">
+    Nested options for `Subcommand` and `SubcommandGroup`.
+  </Field>
+</Fields>
 
-A choice `value` is a string of at most 100 characters, or a number.
+### Validation rules
 
-### Rules
+A command that breaks one of these rules is rejected:
 
-Fractura rejects the command list if an option breaks one of these rules:
+- Required options must come before optional options at the same level.
+- Subcommands or subcommand groups cannot share a level with value options.
+- `SubcommandGroup` is allowed only at the top level and must contain at least one `Subcommand`. Subcommands cannot nest.
+- `variadic: true` is allowed only on the last option in its list, and only on `String`, `Integer`, `User`, `Channel`, `Role`, `Mentionable`, and `Number`.
+- `autocomplete` cannot be combined with `choices` or `variadic`.
 
-- Put all required options before the optional options.
-- Do not put subcommands and value options at the same level.
-- Put a subcommand group only at the top level. A group contains only subcommands.
-- Do not put a subcommand in a subcommand.
-- Do not set `choices` and `autocomplete` on the same option.
-- Do not set `variadic` and `autocomplete` on the same option.
-- Set `variadic` only on the last option. Boolean, Attachment, and subcommand options cannot be variadic.
+<Note>
+
+Make sure `minValue` is not higher than `maxValue`. Fractura does not check this for you.
+
+</Note>
 
 ## Example
 
-This example registers `/echo`. The command has one required String option.
+This example registers `/echo` and `/tag add` using the `api` helper from [HTTP API](/docs/http#make-a-request):
 
 <CodeGroup>
 
-```javascript
+```typescript
 await api("PUT", `/applications/${APPLICATION_ID}/commands`, [
   {
     name: "echo",
     description: "Repeat a message.",
     options: [
       {
-        type: 3,
+        type: 3, // String
         name: "text",
-        description: "The text to repeat.",
+        description: "Text to repeat.",
         required: true,
         maxLength: 200,
+      },
+    ],
+  },
+  {
+    name: "tag",
+    description: "Manage issue tags.",
+    options: [
+      {
+        type: 1, // Subcommand
+        name: "add",
+        description: "Add tags.",
+        options: [
+          {
+            type: 3, // String
+            name: "labels",
+            description: "Tags to add.",
+            required: true,
+            variadic: true,
+          },
+        ],
       },
     ],
   },
@@ -123,46 +196,104 @@ await api("PUT", `/applications/${APPLICATION_ID}/commands`, [
 ```
 
 ```python
-await api("PUT", f"/applications/{APPLICATION_ID}/commands", [
-    {
-        "name": "echo",
-        "description": "Repeat a message.",
-        "options": [
-            {
-                "type": 3,
-                "name": "text",
-                "description": "The text to repeat.",
-                "required": True,
-                "maxLength": 200,
-            }
-        ],
-    }
-])
+await api.put(
+    f"/applications/{APPLICATION_ID}/commands",
+    json=[
+        {
+            "name": "echo",
+            "description": "Repeat a message.",
+            "options": [
+                {
+                    "type": 3,  # String
+                    "name": "text",
+                    "description": "Text to repeat.",
+                    "required": True,
+                    "maxLength": 200,
+                },
+            ],
+        },
+        {
+            "name": "tag",
+            "description": "Manage issue tags.",
+            "options": [
+                {
+                    "type": 1,  # Subcommand
+                    "name": "add",
+                    "description": "Add tags.",
+                    "options": [
+                        {
+                            "type": 3,  # String
+                            "name": "labels",
+                            "description": "Tags to add.",
+                            "required": True,
+                            "variadic": True,
+                        },
+                    ],
+                },
+            ],
+        },
+    ],
+)
 ```
 
 ```curl
-curl -X PUT "https://fractura.org/api/applications/$APPLICATION_ID/commands" \
+curl -X PUT "https://app.fractura.org/api/applications/$APPLICATION_ID/commands" \
   -H "Authorization: $BOT_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '[{"name":"echo","description":"Repeat a message.","options":[{"type":3,"name":"text","description":"The text to repeat.","required":true,"maxLength":200}]}]'
+  -d '[
+    {
+      "name": "echo",
+      "description": "Repeat a message.",
+      "options": [
+        { "type": 3, "name": "text", "description": "Text to repeat.", "required": true, "maxLength": 200 }
+      ]
+    },
+    {
+      "name": "tag",
+      "description": "Manage issue tags.",
+      "options": [
+        {
+          "type": 1,
+          "name": "add",
+          "description": "Add tags.",
+          "options": [
+            { "type": 3, "name": "labels", "description": "Tags to add.", "required": true, "variadic": true }
+          ]
+        }
+      ]
+    }
+  ]'
 ```
 
 </CodeGroup>
 
-The examples on this page use the `api` helper from [HTTP API](/docs/http#make-a-request).
-
-When a person runs `/echo text:hello`, the interaction contains this `commandData`:
+Running `/tag add labels:bug urgent` delivers this `interaction.commandData`:
 
 ```json
 {
   "commandId": "1290000000000000000",
-  "name": "echo",
-  "options": [{ "type": 3, "name": "text", "value": "hello" }]
+  "name": "tag",
+  "options": [
+    {
+      "type": 1,
+      "name": "add",
+      "options": [
+        { "type": 3, "name": "labels", "values": ["bug", "urgent"] }
+      ]
+    }
+  ]
 }
 ```
 
-A variadic option has `values` (an array) instead of `value`. A subcommand option has its own `options` array. User, Channel, Role, and Mentionable options contain the id as a string.
+## Mentioning commands in Markdown
 
-## Mention a command
+Link to a registered command inside message text with `</name:COMMAND_ID>`, `</name subcommand:COMMAND_ID>`, or `</name group subcommand:COMMAND_ID>`. See [Markdown](/docs/markdown#mentions).
 
-Write `</name:COMMAND_ID>` in message text to show a command that a person can select. For a subcommand, write `</name subcommand:COMMAND_ID>`. Read [Markdown](/docs/markdown#mentions).
+## Errors
+
+| Code | Status | What happened |
+| --- | --- | --- |
+| `10006` | 400 | The command is invalid. Check for duplicate names and the [validation rules](#validation-rules). |
+| `90000` | 404 | The application does not exist or is not yours. |
+| `90001` | 403 | The `commands` scope is not turned on for your application. |
+| `90005` | 404 | The command does not exist. |

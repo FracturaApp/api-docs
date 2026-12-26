@@ -1,44 +1,72 @@
 ---
 title: Modals
-description: Open a dialog with inputs, then read the values that the person submits.
-order: 24
+description: Open input dialogs with validation errors, conditional fields, and multi-step flows.
+keywords: [modals, dialog, ModalSubmit, ModalError, ModalComponent, ModalCancel, steps, multi-step]
+order: 35
 ---
 
-A modal is a dialog with inputs. Only the person who started the interaction sees it. The person fills in the inputs and selects **Submit**. Fractura then sends a ModalSubmit interaction (type `5`) to your bot.
+A modal is a dialog that only the user who opened it can see. Use one to ask for text, choices, dates, or files, and to check the answers before accepting them.
 
-To open a modal, send callback type `6`. You can open a modal from these interaction types: ApplicationCommand, MessageComponent, ModalSubmit, FormSubmit, and ModalComponent. You cannot open a modal from an autocomplete interaction.
+To open a modal, reply to an interaction with a `Modal` [callback](/docs/responding#callback-types). You can do this for every interaction type except `Autocomplete` and `ModalCancel`.
 
 ## Modal object
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `customId` | string | 1 to 100 characters. |
-| `title` | string | 1 to 45 characters. |
-| `components` | array | 1 to 10 components. |
-| `size?` | integer | `1` small, `2` medium, `3` large, or `4` extra large. The default is `2`. |
-| `steps?` | object | A step indicator. `labels` has 2 to 8 strings of 1 to 40 characters. `current` is the active step, starting at 1. |
+<Fields title="Modal fields">
+  <Field name="customId" type="string" required constraint="1-100 characters">
+    Returned in `modalData.customId` on submit or cancel.
+  </Field>
+  <Field name="title" type="string" required constraint="1-45 characters">
+    Dialog header title.
+  </Field>
+  <Field name="components" type="Component[]" required constraint="1-10 top-level · up to 40 total · up to 30,720 bytes">
+    Allowed top-level components: [`ActionRow`](/docs/component-reference#actionrow) (buttons only), [`TextDisplay`](/docs/component-reference#textdisplay), [`File`](/docs/component-reference#file), [`Label`](/docs/component-reference#label), [`FieldsGrid`](/docs/component-reference#fieldsgrid), [`Progress`](/docs/component-reference#progress), [`Collapsible`](/docs/component-reference#collapsible), [`FieldGroup`](/docs/component-reference#fieldgroup), and [`FileGallery`](/docs/component-reference#filegallery). Maximum nesting depth is **3**. Text-only modals are valid.
+  </Field>
+  <Field name="size" type="integer" optional defaultValue="2">
+    One of the [modal sizes](#modal-sizes).
+  </Field>
+  <Field name="steps" type="object" optional>
+    Display-only step indicator shown in the modal header.
+    <Fields nested>
+      <Field name="labels" type="string[]" required constraint="2-8 items · 1-40 characters each">
+        Step titles shown in order.
+      </Field>
+      <Field name="current" type="integer" required constraint="1-based">
+        Active step number (`1` through `labels.length`).
+      </Field>
+    </Fields>
+  </Field>
+</Fields>
 
-Put each input in a label (type `18`). The modal can also contain text displays, files, fields grids, and action rows with buttons. Read [Component reference](/docs/component-reference) for the inputs.
+### Modal sizes
 
-The tree of a modal can have at most 3 levels.
+| Value | Name |
+| --- | --- |
+| `1` | `Small` |
+| `2` | `Medium` (default) |
+| `3` | `Large` |
+| `4` | `ExtraLarge` |
+
+<Note>
+
+Wrap every input in a [`Label`](/docs/component-reference#label), optionally grouped in a [`FieldGroup`](/docs/component-reference#fieldgroup). Inside a modal, [`ActionRow`](/docs/component-reference#actionrow) accepts [`Standard`](/docs/components#button-styles) and `Link` buttons; you cannot set `submit` on a button, because every modal already has a Submit button.
+
+</Note>
 
 ## Open a modal
 
-This example opens a modal when a person runs `/report`.
+Fill in and submit this preview to see what your bot receives.
 
-<CodeGroup>
-
-```javascript
-await api("POST", `/interactions/${interaction.id}/callback`, {
-  type: 6,
-  data: {
-    customId: "report",
-    title: "Report a problem",
+<ComponentPreview
+  caption="Issue report modal"
+  modal={{
+    customId: "bug_report",
+    title: "Report an issue",
+    size: 2,
     components: [
       {
         type: 18,
         label: "Summary",
-        component: { type: 4, customId: "summary", style: 1, required: true, maxLength: 100 },
+        component: { type: 4, customId: "summary", style: 1, required: true, maxLength: 100, placeholder: "Short description" },
       },
       {
         type: 18,
@@ -57,8 +85,58 @@ await api("POST", `/interactions/${interaction.id}/callback`, {
       {
         type: 18,
         label: "Details",
-        description: "Tell us what you expected to happen.",
+        description: "What happened vs. what you expected.",
         component: { type: 4, customId: "details", style: 2, maxLength: 2000 },
+      },
+    ],
+  }}
+/>
+
+<CodeGroup>
+
+```typescript
+await api("POST", `/interactions/${interaction.id}/callback`, {
+  type: 6, // Modal
+  data: {
+    customId: "bug_report",
+    title: "Report an issue",
+    size: 2, // Medium
+    components: [
+      {
+        type: 18, // Label
+        label: "Summary",
+        component: {
+          type: 4, // TextInput
+          customId: "summary",
+          style: 1, // Short
+          required: true,
+          maxLength: 100,
+        },
+      },
+      {
+        type: 18, // Label
+        label: "Area",
+        component: {
+          type: 21, // RadioGroup
+          customId: "area",
+          required: true,
+          options: [
+            { label: "Chat", value: "chat" },
+            { label: "Voice", value: "voice" },
+            { label: "Other", value: "other" },
+          ],
+        },
+      },
+      {
+        type: 18, // Label
+        label: "Details",
+        description: "What happened vs. what you expected.",
+        component: {
+          type: 4, // TextInput
+          customId: "details",
+          style: 2, // Paragraph
+          maxLength: 2000,
+        },
       },
     ],
   },
@@ -66,175 +144,220 @@ await api("POST", `/interactions/${interaction.id}/callback`, {
 ```
 
 ```python
-await api("POST", f"/interactions/{interaction['id']}/callback", {
-    "type": 6,
-    "data": {
-        "customId": "report",
-        "title": "Report a problem",
-        "components": [
-            {
-                "type": 18,
-                "label": "Summary",
-                "component": {"type": 4, "customId": "summary", "style": 1, "required": True, "maxLength": 100},
-            },
-            {
-                "type": 18,
-                "label": "Area",
-                "component": {
-                    "type": 21,
-                    "customId": "area",
-                    "required": True,
-                    "options": [
-                        {"label": "Chat", "value": "chat"},
-                        {"label": "Voice", "value": "voice"},
-                        {"label": "Other", "value": "other"},
-                    ],
+await api.post(
+    f"/interactions/{interaction['id']}/callback",
+    json={
+        "type": 6,  # Modal
+        "data": {
+            "customId": "bug_report",
+            "title": "Report an issue",
+            "size": 2,  # Medium
+            "components": [
+                {
+                    "type": 18,  # Label
+                    "label": "Summary",
+                    "component": {
+                        "type": 4,  # TextInput
+                        "customId": "summary",
+                        "style": 1,  # Short
+                        "required": True,
+                        "maxLength": 100,
+                    },
                 },
-            },
-            {
-                "type": 18,
-                "label": "Details",
-                "description": "Tell us what you expected to happen.",
-                "component": {"type": 4, "customId": "details", "style": 2, "maxLength": 2000},
-            },
-        ],
+                {
+                    "type": 18,  # Label
+                    "label": "Area",
+                    "component": {
+                        "type": 21,  # RadioGroup
+                        "customId": "area",
+                        "required": True,
+                        "options": [
+                            {"label": "Chat", "value": "chat"},
+                            {"label": "Voice", "value": "voice"},
+                            {"label": "Other", "value": "other"},
+                        ],
+                    },
+                },
+                {
+                    "type": 18,  # Label
+                    "label": "Details",
+                    "description": "What happened vs. what you expected.",
+                    "component": {
+                        "type": 4,  # TextInput
+                        "customId": "details",
+                        "style": 2,  # Paragraph
+                        "maxLength": 2000,
+                    },
+                },
+            ],
+        },
     },
-})
+)
 ```
 
 </CodeGroup>
 
-<Note>
+## Handle `ModalSubmit`
 
-Design the modal in the [component builder](/component-builder). Add a modal page, then select **Copy JSON**. The JSON is the `data` of the callback.
-
-</Note>
-
-## Read the submit
-
-`modalData.customId` is the `customId` of the modal. `modalData.fields` has one object for each input.
-
-```json
-{
-  "customId": "report",
-  "fields": [
-    { "type": 4, "customId": "summary", "value": "Messages load slowly" },
-    { "type": 21, "customId": "area", "value": "chat" },
-    { "type": 4, "customId": "details", "value": "" }
-  ]
-}
-```
+When the user submits the modal, you receive a `ModalSubmit` [interaction](/docs/receiving#interaction-types). The answers are in `modalData.fields`. Inputs hidden by `visibleWhen` are left out.
 
 <CodeGroup>
 
-```javascript
-async function handleModalSubmit(interaction) {
+```typescript
+interface ModalField {
+  customId: string;
+  value?: unknown;
+  values?: string[];
+}
+
+const handleModalSubmit = async (interaction: {
+  id: string;
+  modalData: { fields: ModalField[] };
+}) => {
   const values = Object.fromEntries(
     interaction.modalData.fields.map((field) => [field.customId, field.value ?? field.values]),
   );
 
-  await saveReport(values.summary, values.area, values.details);
+  const summary = String(values.summary ?? "");
+  if (summary.trim().length < 10) {
+    await api("POST", `/interactions/${interaction.id}/callback`, {
+      type: 7, // ModalError
+      data: {
+        fields: [{ customId: "summary", message: "Enter at least 10 characters." }],
+      },
+    });
+    return;
+  }
+
+  await saveReport(summary, String(values.area), String(values.details ?? ""));
 
   await api("POST", `/interactions/${interaction.id}/callback`, {
-    type: 1,
-    data: { content: "Thank you. We received your report.", flags: 128 },
+    type: 1, // Message
+    data: { content: "Report filed.", flags: 128 }, // Ephemeral
   });
-}
+};
 ```
 
 ```python
-async def handle_modal_submit(interaction):
+async def handle_modal_submit(interaction: dict):
     values = {
         field["customId"]: field.get("value", field.get("values"))
         for field in interaction["modalData"]["fields"]
     }
 
+    if len(values["summary"].strip()) < 10:
+        await api.post(
+            f"/interactions/{interaction['id']}/callback",
+            json={
+                "type": 7,  # ModalError
+                "data": {
+                    "fields": [{"customId": "summary", "message": "Enter at least 10 characters."}],
+                },
+            },
+        )
+        return
+
     await save_report(values["summary"], values["area"], values["details"])
 
-    await api("POST", f"/interactions/{interaction['id']}/callback", {
-        "type": 1,
-        "data": {"content": "Thank you. We received your report.", "flags": 128},
-    })
+    await api.post(
+        f"/interactions/{interaction['id']}/callback",
+        json={"type": 1, "data": {"content": "Report filed.", "flags": 128}},  # Message, Ephemeral
+    )
 ```
 
 </CodeGroup>
 
 ### Submitted values
 
-| Input | Type | Field |
-| --- | --- | --- |
-| TextInput | `4` | `value`: string |
-| RadioGroup | `21` | `value`: string |
-| DatePicker | `24` | `value`: string, `YYYY-MM-DD` |
-| TimePicker | `35` | `value`: string, `HH:MM` |
-| Checkbox | `23` | `value`: boolean |
-| NumberInput | `32` | `value`: number or `null` |
-| Rating | `34` | `value`: number or `null` |
-| ColorPicker | `38` | `value`: number or `null` |
-| Slider | `33` | `value`: number |
-| StringSelect | `3` | `values`: array of strings |
-| CheckboxGroup | `22` | `values`: array of strings |
-| UserSelect | `5` | `values`: array of user ids |
-| RoleSelect | `6` | `values`: array of role ids |
-| ChannelSelect | `8` | `values`: array of channel ids |
-| StringListInput | `37` | `values`: array of strings |
-| FileUpload | `19` | `values`: array of attachment ids |
+Each submitted field in `modalData.fields` (and `formData.fields` for inline forms) includes the input's `type` and `customId`. Inputs with one answer return `value`, and inputs with several return `values`. A text, radio, date, or time input that was left blank returns an empty string.
 
-For a FileUpload, the files are in `interaction.attachments`.
+| Input | Property | Type | Notes |
+| --- | --- | --- | --- |
+| [`TextInput`](/docs/component-reference#textinput) | `value` | `string` | Text the user entered. |
+| [`RadioGroup`](/docs/component-reference#radiogroup-and-checkboxgroup) | `value` | `string` | Selected option's `value`. |
+| [`DatePicker`](/docs/component-reference#datepicker) | `value` | `string` | `YYYY-MM-DD`. |
+| [`TimePicker`](/docs/component-reference#timepicker) | `value` | `string` | 24-hour `HH:MM`. |
+| [`Checkbox`](/docs/component-reference#checkbox) | `value` | `boolean` | Checked state. |
+| [`NumberInput`](/docs/component-reference#numberinput) | `value` | `number \| null` | `null` if left blank. |
+| [`Rating`](/docs/component-reference#rating) | `value` | `integer \| null` | `null` if unselected. |
+| [`ColorPicker`](/docs/component-reference#colorpicker) | `value` | `integer \| null` | RGB integer (`0`-`16777215`), or `null` if unset. |
+| [`Slider`](/docs/component-reference#slider) | `value` | `number` | Selected numeric value. |
+| [`StringSelect`](/docs/component-reference#stringselect) | `values` | `string[]` | Selected option values. |
+| [`CheckboxGroup`](/docs/component-reference#radiogroup-and-checkboxgroup) | `values` | `string[]` | Selected option values. |
+| [`UserSelect`](/docs/component-reference#entity-selects) | `values` | `snowflake[]` | User IDs. |
+| [`RoleSelect`](/docs/component-reference#entity-selects) | `values` | `snowflake[]` | Role IDs. |
+| [`MentionableSelect`](/docs/component-reference#entity-selects) | `values` | `snowflake[]` | User and role IDs, mixed together. |
+| [`ChannelSelect`](/docs/component-reference#entity-selects) | `values` | `snowflake[]` | Channel IDs. |
+| [`StringListInput`](/docs/component-reference#stringlistinput) | `values` | `string[]` | Entered strings. |
+| [`FileUpload`](/docs/component-reference#fileupload) | `values` | `snowflake[]` | Attachment IDs; metadata is in `interaction.attachments`. |
 
-## Show errors
+## Show validation errors
 
-Send callback type `7` to keep the modal open and show errors. The values that the person entered stay in the inputs. The person can then correct them and submit again.
+Reply with `ModalError` to keep the modal open and show what needs fixing. The user keeps everything they typed.
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `message?` | string | An error for the full modal. 1 to 200 characters. |
-| `fields?` | array | Errors for inputs. Each has `customId` and `message` (1 to 200 characters). |
+<Fields title="ModalError data">
+  <Field name="message" type="string" optional constraint="1-200 characters">
+    Banner error shown at the top of the modal.
+  </Field>
+  <Field name="fields" type="FieldError[]" optional constraint="at least 1">
+    Errors attached to individual inputs.
+    <Fields nested>
+      <Field name="customId" type="string" required>
+        The input's `customId`.
+      </Field>
+      <Field name="message" type="string" required constraint="1-200 characters">
+        Error message displayed under that input.
+      </Field>
+    </Fields>
+  </Field>
+</Fields>
 
-Send `message`, `fields`, or both.
+Send `message`, `fields`, or both. When the user submits again, you receive a new `ModalSubmit` interaction.
 
-```json
-{
-  "type": 7,
-  "data": {
-    "fields": [{ "customId": "summary", "message": "Enter at least 10 characters." }]
-  }
-}
-```
+## Multi-step modals
 
-## Steps
+To ask questions over several steps, reply to `ModalSubmit` with another `Modal`. It replaces the one that is open. Set `steps` to show the user how far along they are.
 
-To make a modal with more than one page, answer a ModalSubmit with a new modal (callback type `6`). The new modal replaces the old modal. Use `steps` to show the progress.
-
-```json
-{
-  "type": 6,
-  "data": {
-    "customId": "signup_2",
-    "title": "Create an account",
-    "steps": { "labels": ["Account", "Profile", "Confirm"], "current": 2 },
-    "components": [
+<ComponentPreview
+  caption="Multi-step modal (step 2 of 3)"
+  modal={{
+    customId: "onboarding_step_2",
+    title: "Project setup",
+    size: 2,
+    steps: { labels: ["Basics", "Notifications", "Confirm"], current: 2 },
+    components: [
       {
-        "type": 18,
-        "label": "Display name",
-        "component": { "type": 4, "customId": "display_name", "style": 1, "maxLength": 32 }
-      }
-    ]
-  }
-}
-```
+        type: 18,
+        label: "Alert channel",
+        component: { type: 8, customId: "alert_channel", channelTypes: [0], required: true },
+      },
+      {
+        type: 18,
+        label: "Digest interval",
+        component: {
+          type: 33,
+          customId: "digest_hours",
+          minValue: 1,
+          maxValue: 24,
+          step: 1,
+          value: 6,
+          unit: "h",
+        },
+      },
+    ],
+  }}
+/>
 
 ## Buttons in a modal
 
-A modal can contain buttons in an action row. A click sends a ModalComponent interaction (type `8`). The interaction contains:
+Clicking a `Standard` button in a modal sends a `ModalComponent` [interaction](/docs/receiving#interaction-types). It includes:
 
-- `componentData`: the button that the person clicked.
-- `modalData`: the current values of the inputs. Fractura does not check `required` or the length limits for these values.
+- `componentData`: the button that was clicked.
+- `modalData`: what the user has entered so far. It may be incomplete, because `required` and the minimum and maximum rules are not checked yet.
 
-Answer with type `6` to change the modal, type `7` to show errors, or type `4` to accept the click. You cannot send a message while the modal is open.
+Reply with `DeferredUpdate` to do nothing, `Modal` to replace the modal, or `ModalError` to show an error.
 
-## Close and timeout
+## Cancellation and timeout
 
-If the person closes the modal, Fractura sends a ModalCancel interaction (type `6`). `modalData.fields` is empty. Do not send a callback.
-
-A person has 15 minutes to submit a modal.
+- If the user closes the modal, you receive `ModalCancel` with no answers. Do not reply to it.
+- The user has **15 minutes** to submit a modal after it opens. Showing an error does not add more time.

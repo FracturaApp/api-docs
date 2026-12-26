@@ -1,420 +1,567 @@
 ---
 title: Component reference
-description: The fields and limits of each component type.
-order: 25
+description: Field schemas, enum values, defaults, and nesting rules for every Fractura component type.
+keywords: [component reference, types, ActionRow, Button, Select, MentionableSelect, Thumbnail, Overflow, TextInput, FileGallery, Author, Label, visibleWhen]
+order: 36
 ---
 
-Each component has a `type`. Each component can also have `id?`, a unique integer in the tree. Fractura sets `id` if you omit it.
-
-Read [Field notation](/docs/http#field-notation) for the meaning of `?` in the tables.
+Every component has a numeric `type` and an optional integer `id`. If you set `id`, it must be 0 or higher and unique in the message. Fractura assigns one if you leave it out.
 
 ## Component types
 
-| Type | Name | Message | Modal | Form |
+### Controls
+
+| Value | Name | Message | Modal | Inline Form |
 | --- | --- | --- | --- | --- |
-| `1` | [ActionRow](#actionrow) | Yes | Buttons only | Buttons only |
-| `2` | [Button](#button) | Yes | Yes | Yes |
-| `3` | [StringSelect](#stringselect) | Yes | Yes | Yes |
-| `4` | [TextInput](#textinput) | No | Yes | Yes |
-| `5` | [UserSelect](#userselect-roleselect-channelselect) | Yes | Yes | Yes |
-| `6` | [RoleSelect](#userselect-roleselect-channelselect) | Yes | Yes | Yes |
-| `8` | [ChannelSelect](#userselect-roleselect-channelselect) | Yes | Yes | Yes |
+| `1` | [ActionRow](#actionrow) | Controls | Buttons only | Buttons only |
+| `2` | [Button](#button) | Yes | Yes (no `submit`) | Yes |
+| `3` | [StringSelect](#stringselect) | Yes | In Label | In Label |
+| `5` | [UserSelect](#entity-selects) | Yes | In Label | In Label |
+| `6` | [RoleSelect](#entity-selects) | Yes | In Label | In Label |
+| `7` | [MentionableSelect](#entity-selects) | Yes | In Label | In Label |
+| `8` | [ChannelSelect](#entity-selects) | Yes | In Label | In Label |
+| `31` | [Overflow](#overflow) | Section accessory | No | No |
+
+### Layout
+
+| Value | Name | Message | Modal | Inline Form |
+| --- | --- | --- | --- | --- |
 | `9` | [Section](#section) | Yes | No | No |
 | `10` | [TextDisplay](#textdisplay) | Yes | Yes | Yes |
-| `12` | [MediaGallery](#mediagallery) | Yes | No | No |
-| `13` | [File](#file) | Yes | Yes | No |
-| `14` | [Separator](#separator) | Yes | No | Yes |
+| `14` | [Separator](#separator) | Yes | In Collapsible | Yes |
 | `17` | [Container](#container) | Yes | No | No |
-| `18` | [Label](#label) | No | Yes | Yes |
-| `19` | [FileUpload](#fileupload) | No | Yes | No |
-| `21` | [RadioGroup](#radiogroup-and-checkboxgroup) | No | Yes | No |
-| `22` | [CheckboxGroup](#radiogroup-and-checkboxgroup) | No | Yes | Yes |
-| `23` | [Checkbox](#checkbox) | No | Yes | Yes |
-| `24` | [DatePicker](#datepicker) | No | Yes | Yes |
 | `25` | [Form](#form) | Yes | No | No |
 | `28` | [FieldsGrid](#fieldsgrid) | Yes | Yes | No |
 | `29` | [Progress](#progress) | Yes | Yes | No |
 | `30` | [Collapsible](#collapsible) | Yes | Yes | No |
-| `31` | [Overflow](#overflow) | In a section | No | No |
-| `32` | [NumberInput](#numberinput) | No | Yes | Yes |
-| `33` | [Slider](#slider) | No | Yes | Yes |
-| `34` | [Rating](#rating) | No | Yes | Yes |
-| `35` | [TimePicker](#timepicker) | No | Yes | Yes |
-| `36` | [FieldGroup](#fieldgroup) | No | Yes | Yes |
-| `37` | [StringListInput](#stringlistinput) | No | Yes | Yes |
-| `38` | [ColorPicker](#colorpicker) | No | Yes | Yes |
-| `39` | [FileGallery](#filegallery) | Yes | Yes | No |
 | `40` | [Author](#author) | Yes | No | No |
 
-In a modal or a form, put each input in a [Label](#label).
+### Media
+
+| Value | Name | Message | Modal | Inline Form |
+| --- | --- | --- | --- | --- |
+| `11` | [Thumbnail](#thumbnail) | Section accessory | No | No |
+| `12` | [MediaGallery](#mediagallery) | Yes | In Collapsible | No |
+| `13` | [File](#file) | Yes | Yes | No |
+| `39` | [FileGallery](#filegallery) | Yes | Yes | No |
+
+### Inputs
+
+| Value | Name | Message | Modal | Inline Form |
+| --- | --- | --- | --- | --- |
+| `4` | [TextInput](#textinput) | No | In Label | In Label |
+| `18` | [Label](#label) | No | Yes | Yes |
+| `19` | [FileUpload](#fileupload) | No | In Label | No |
+| `21` | [RadioGroup](#radiogroup-and-checkboxgroup) | No | In Label | No |
+| `22` | [CheckboxGroup](#radiogroup-and-checkboxgroup) | No | In Label | In Label |
+| `23` | [Checkbox](#checkbox) | No | In Label | In Label |
+| `24` | [DatePicker](#datepicker) | No | In Label | In Label |
+| `32` | [NumberInput](#numberinput) | No | In Label | In Label |
+| `33` | [Slider](#slider) | No | In Label | In Label |
+| `34` | [Rating](#rating) | No | In Label | In Label |
+| `35` | [TimePicker](#timepicker) | No | In Label | In Label |
+| `36` | [FieldGroup](#fieldgroup) | No | Yes | Yes |
+| `37` | [StringListInput](#stringlistinput) | No | In Label | In Label |
+| `38` | [ColorPicker](#colorpicker) | No | In Label | In Label |
+
+### Placement rules
+
+<Accordion title="What each component can contain">
+
+| Parent | Allowed children |
+| --- | --- |
+| Message root | [ActionRow](#actionrow), [Section](#section), [TextDisplay](#textdisplay), [MediaGallery](#mediagallery), [File](#file), [Separator](#separator), [Container](#container), [Form](#form), [FieldsGrid](#fieldsgrid), [Progress](#progress), [Collapsible](#collapsible), [FileGallery](#filegallery), [Author](#author) |
+| Modal root (1-10 items) | [ActionRow](#actionrow), [TextDisplay](#textdisplay), [File](#file), [Label](#label), [FieldsGrid](#fieldsgrid), [Progress](#progress), [Collapsible](#collapsible), [FieldGroup](#fieldgroup), [FileGallery](#filegallery) |
+| [Container](#container) | Any message root component except another [Container](#container) |
+| [ActionRow](#actionrow) in Message | 1-10 of [Button](#button), [StringSelect](#stringselect), [UserSelect](#entity-selects), [RoleSelect](#entity-selects), [MentionableSelect](#entity-selects), [ChannelSelect](#entity-selects) |
+| [ActionRow](#actionrow) in Modal / Form | 1-10 [Button](#button) |
+| [Section](#section) | `components`: 1-3 [TextDisplay](#textdisplay); `accessory`: [Button](#button), [Thumbnail](#thumbnail), [File](#file), or [Overflow](#overflow) |
+| [Collapsible](#collapsible) | At least 1 of [TextDisplay](#textdisplay), [MediaGallery](#mediagallery), [File](#file), [Separator](#separator), [FieldsGrid](#fieldsgrid), [FileGallery](#filegallery) |
+| [FileGallery](#filegallery) | 1-10 [File](#file) |
+| [Form](#form) | At least 2 of [ActionRow](#actionrow), [TextDisplay](#textdisplay), [Separator](#separator), [Label](#label), [FieldGroup](#fieldgroup); at least 1 `Label` or `FieldGroup`; exactly 1 submit button |
+| [FieldGroup](#fieldgroup) | 1-9 [Label](#label) |
+| [Label](#label) in Modal | One of [StringSelect](#stringselect), [TextInput](#textinput), [UserSelect](#entity-selects), [RoleSelect](#entity-selects), [MentionableSelect](#entity-selects), [ChannelSelect](#entity-selects), [FileUpload](#fileupload), [RadioGroup](#radiogroup-and-checkboxgroup), [CheckboxGroup](#radiogroup-and-checkboxgroup), [Checkbox](#checkbox), [DatePicker](#datepicker), [NumberInput](#numberinput), [Slider](#slider), [Rating](#rating), [TimePicker](#timepicker), [StringListInput](#stringlistinput), [ColorPicker](#colorpicker) |
+| [Label](#label) in Form | Any modal `Label` input except [FileUpload](#fileupload) and [RadioGroup](#radiogroup-and-checkboxgroup) |
+
+</Accordion>
 
 ## Shared objects
 
 ### Emoji
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `id?` | ?string | The id of a custom emoji. |
-| `name` | string | The name of a custom emoji, or one Unicode emoji when there is no `id`. 1 to 64 characters. |
-| `animated?` | boolean | `true` for an animated custom emoji. |
+Used by [Button](#button), [StringSelect](#stringselect) options, and [Overflow](#overflow) options. For a custom emoji, the bot must belong to that emoji's server.
+
+<Fields>
+  <Field name="id" type="snowflake" optional nullable>Custom emoji ID. Omit or set `null` for a Unicode emoji.</Field>
+  <Field name="name" type="string" required constraint="1-64 characters">Custom emoji name, or a single Unicode emoji when `id` is absent.</Field>
+  <Field name="animated" type="boolean" optional>`true` for an animated custom emoji.</Field>
+</Fields>
 
 ### Option
 
-Used by StringSelect, RadioGroup, and CheckboxGroup.
+Used by [StringSelect](#stringselect), [RadioGroup](#radiogroup-and-checkboxgroup), and [CheckboxGroup](#radiogroup-and-checkboxgroup).
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `label` | string | 1 to 80 characters. |
-| `value` | string | 1 to 100 characters. Must be unique in the component. |
-| `description?` | string | At most 150 characters. |
-| `emoji?` | object | An [emoji](#emoji). StringSelect only. |
-| `default?` | boolean | `true` selects the option at the start. |
+<Fields>
+  <Field name="label" type="string" required constraint="1-80 characters">Display text.</Field>
+  <Field name="value" type="string" required constraint="1-100 characters">Returned on selection. Must be unique within the component.</Field>
+  <Field name="description" type="string" optional constraint="up to 150 characters">Secondary text.</Field>
+  <Field name="emoji" type="object" optional>[StringSelect](#stringselect) only. See [Emoji](#emoji).</Field>
+  <Field name="default" type="boolean" optional>Preselects this option. [RadioGroup](#radiogroup-and-checkboxgroup) allows at most one default.</Field>
+</Fields>
 
 ## Controls
 
 ### ActionRow
 
-A row of 1 to 10 controls. In a message, a row holds buttons and selects. In a modal or a form, a row holds only buttons.
+Type `1`. Horizontal row of **1 to 10** controls. Holds buttons and selects in messages, and buttons only in modals or inline forms.
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `components` | array | The controls in the row. |
+<Fields>
+  <Field name="components" type="Component[]" required>1-10 child controls.</Field>
+</Fields>
 
 ### Button
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `style` | integer | `1` Standard or `2` Link. |
-| `label` | string | 1 to 80 characters. |
-| `customId?` | string | Required for Standard. Not allowed for Link. |
-| `url?` | string | Required for Link. An `http` or `https` URL of at most 512 characters. |
-| `color?` | integer | A background color as an RGB integer. Standard only. |
-| `emoji?` | object | An [emoji](#emoji). |
-| `disabled?` | boolean | `true` shows the button but blocks clicks. |
-| `submit?` | boolean | `true` for the submit button of a [form](#form). |
-| `tooltip?` | string | At most 150 characters. |
+Type `2`.
+
+<Fields>
+  <Field name="style" type="integer" required>One of the [button styles](/docs/components#button-styles).</Field>
+  <Field name="label" type="string" required constraint="1-80 characters">Button text.</Field>
+  <Field name="customId" type="string" optional constraint="1-100 characters">Required for `Standard`, forbidden for `Link`.</Field>
+  <Field name="url" type="string" optional constraint="up to 512 characters">`http://` or `https://` URL. Required for `Link`, forbidden for `Standard`.</Field>
+  <Field name="color" type="integer" optional>RGB background color (`0`-`16777215`). `Standard` only.</Field>
+  <Field name="emoji" type="object" optional>Leading emoji. See [Emoji](#emoji).</Field>
+  <Field name="disabled" type="boolean" optional>Disables clicks when `true`.</Field>
+  <Field name="submit" type="boolean" optional>Marks the submit button of an inline [Form](#form). Rejected in modals.</Field>
+  <Field name="tooltip" type="string" optional constraint="up to 150 characters">Hover tooltip.</Field>
+</Fields>
 
 ### StringSelect
 
-| Field | Type | Description |
+Type `3`.
+
+<Fields>
+  <Field name="customId" type="string" required constraint="1-100 characters">Your ID for this input. Sent back in the interaction.</Field>
+  <Field name="options" type="object[]" required>1-25 options. See [Option](#option).</Field>
+  <Field name="placeholder" type="string" optional constraint="up to 150 characters">Placeholder text.</Field>
+  <Field name="minValues" type="integer" optional>Fewest options the user can pick, from 0 to 25. Default 1. Cannot be higher than `maxValues`.</Field>
+  <Field name="maxValues" type="integer" optional>Most options the user can pick, from 1 to 25. Default 1.</Field>
+  <Field name="disabled" type="boolean" optional>Disables changes when `true`.</Field>
+  <Field name="required" type="boolean" optional>Required inside a modal or form.</Field>
+  <Field name="searchable" type="boolean" optional>Adds an inline search box when `true`.</Field>
+</Fields>
+
+### Entity selects
+
+`UserSelect` (type `5`), `RoleSelect` (type `6`), `MentionableSelect` (type `7`), and `ChannelSelect` (type `8`).
+
+<Fields>
+  <Field name="customId" type="string" required constraint="1-100 characters">Your ID for this input. Sent back in the interaction.</Field>
+  <Field name="placeholder" type="string" optional constraint="up to 150 characters">Placeholder text.</Field>
+  <Field name="minValues" type="integer" optional>Fewest options the user can pick, from 0 to 25. Default 1. Cannot be higher than `maxValues`.</Field>
+  <Field name="maxValues" type="integer" optional>Most options the user can pick, from 1 to 25. Default 1.</Field>
+  <Field name="defaultValues" type="snowflake[]" optional>Up to 25 preselected IDs.</Field>
+  <Field name="disabled" type="boolean" optional>Disables changes when `true`.</Field>
+  <Field name="required" type="boolean" optional>Required inside a modal or form.</Field>
+  <Field name="kind" type="integer" optional>`UserSelect` only. One of the [user select kinds](#user-select-kinds).</Field>
+  <Field name="allowedUsers" type="snowflake[]" optional>`UserSelect`, `MentionableSelect` only. 1-100 selectable user IDs.</Field>
+  <Field name="allowedRoles" type="snowflake[]" optional>`RoleSelect`, `MentionableSelect` only. 1-100 selectable role IDs.</Field>
+  <Field name="channelTypes" type="integer[]" optional>`ChannelSelect` only. At least 1 [channel type](/docs/channels#channel-types) to show.</Field>
+  <Field name="allowedChannels" type="snowflake[]" optional>`ChannelSelect` only. 1-100 selectable channel IDs.</Field>
+</Fields>
+
+In a `MentionableSelect`, `allowedUsers` limits which users appear and `allowedRoles` limits which roles appear. The selected user and role IDs arrive together in `values`.
+
+#### User select kinds
+
+| Value | Name | Description |
 | --- | --- | --- |
-| `customId` | string | 1 to 100 characters. |
-| `options` | array | 1 to 25 [options](#option). |
-| `placeholder?` | string | At most 150 characters. |
-| `minValues?` | integer | 0 to 25. The default is 1. |
-| `maxValues?` | integer | 1 to 25. The default is 1. |
-| `disabled?` | boolean | `true` blocks changes. |
-| `required?` | boolean | In a modal or a form, `true` makes a selection necessary. |
-| `searchable?` | boolean | `true` adds a search box. |
-
-### UserSelect, RoleSelect, ChannelSelect
-
-| Field | Type | Description |
-| --- | --- | --- |
-| `customId` | string | 1 to 100 characters. |
-| `placeholder?` | string | At most 150 characters. |
-| `minValues?` | integer | 0 to 25. The default is 1. |
-| `maxValues?` | integer | 1 to 25. The default is 1. |
-| `defaultValues?` | array | At most 25 ids to select at the start. |
-| `disabled?` | boolean | `true` blocks changes. |
-| `required?` | boolean | In a modal or a form, `true` makes a selection necessary. |
-| `kind?` | integer | UserSelect only. `1` all users, `2` people only, `3` bots only. |
-| `allowedUsers?` | array | UserSelect only. 1 to 100 user ids. |
-| `allowedRoles?` | array | RoleSelect only. The role ids that the person can select. |
-| `channelTypes?` | array | ChannelSelect only. The [channel types](/docs/channels#channel-types) to show. |
-| `allowedChannels?` | array | ChannelSelect only. The channel ids that the person can select. |
-
-The values are ids. To get the objects, call the API.
+| `1` | `All` | People and bots. The default. |
+| `2` | `Humans` | People only. |
+| `3` | `Bots` | Bots only. |
 
 ### Overflow
 
-A menu button with a list of actions. Put it in the `accessory` of a [Section](#section).
+Type `31`. Compact action menu allowed only as a [Section](#section) `accessory`. The chosen option's value arrives in `componentData.values[0]`.
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `customId` | string | 1 to 100 characters. |
-| `options` | array | 1 to 10 items. See below. |
-| `emoji?` | object | An [emoji](#emoji). |
-| `emojiPosition?` | string | `"start"` or `"end"`. |
-| `disabled?` | boolean | `true` blocks clicks. |
-| `tooltip?` | string | At most 150 characters. |
+<Fields>
+  <Field name="customId" type="string" required constraint="1-100 characters">Your ID for this menu. Sent back in the interaction.</Field>
+  <Field name="options" type="object[]" required>1-10 items per level, up to **5 levels** deep. See [Overflow option](#overflow-option-fields).</Field>
+  <Field name="disabled" type="boolean" optional>Disables clicks when `true`.</Field>
+  <Field name="tooltip" type="string" optional constraint="1-150 characters">Hover tooltip.</Field>
+</Fields>
 
-Each item has these fields. Menus can nest 5 levels.
+#### Overflow option fields
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `label` | string | 1 to 80 characters. |
-| `value?` | string | 1 to 100 characters. Required when the item has no `options`. |
-| `options?` | array | A nested menu. Not allowed when the item has a `value`. |
-| `destructive?` | boolean | `true` shows the item in red. |
+<Fields>
+  <Field name="label" type="string" required constraint="1-80 characters">Display text.</Field>
+  <Field name="value" type="string" optional>Leaf value (1-100 characters, unique across the menu). Provide either `value` or `options`, never both.</Field>
+  <Field name="options" type="object[]" optional>Nested submenu (1-10 items). Cannot be combined with `value` or `destructive`. See [Overflow option](#overflow-option-fields).</Field>
+  <Field name="emoji" type="object" optional>Optional icon for this option. See [Emoji](#emoji).</Field>
+  <Field name="emojiPosition" type="string" optional>`"start"` (default) or `"end"`.</Field>
+  <Field name="destructive" type="boolean" optional>Highlights a leaf option in red. Forbidden on parent items.</Field>
+</Fields>
 
-The selected item `value` is in `componentData.values[0]`.
-
-## Layout
+## Layout and media
 
 ### TextDisplay
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `content` | string | 1 to 4000 characters of [Markdown](/docs/markdown). |
+Type `10`.
+
+<Fields>
+  <Field name="content" type="string" required>1-4,000 characters of [Markdown](/docs/markdown).</Field>
+</Fields>
 
 ### Section
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `components` | array | 1 to 3 TextDisplay components. |
-| `accessory?` | object | One Button, File, or Overflow at the side. |
+Type `9`. Message-only horizontal layout pairing text with a side accessory.
+
+<Fields>
+  <Field name="components" type="Component[]" required>1-3 [TextDisplay](#textdisplay) components.</Field>
+  <Field name="accessory" type="Component" optional>One [Button](#button), [Thumbnail](#thumbnail), [File](#file), or [Overflow](#overflow).</Field>
+</Fields>
+
+### Thumbnail
+
+Type `11`. Side image used as a [Section](#section) accessory.
+
+<Fields>
+  <Field name="url" type="string" required constraint="up to 2,048 characters">Image URL.</Field>
+  <Field name="description" type="string" optional constraint="up to 80 characters">Alt text.</Field>
+  <Field name="spoiler" type="boolean" optional>Blurs the thumbnail until clicked.</Field>
+</Fields>
 
 ### Separator
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `divider?` | boolean | `true` shows a line. |
-| `spacing?` | integer | `1` small or `2` large. |
+Type `14`. Allowed in messages, inline forms, and inside a modal [Collapsible](#collapsible).
+
+<Fields>
+  <Field name="divider" type="boolean" optional>Draws a horizontal rule when `true`.</Field>
+  <Field name="spacing" type="integer" optional>One of the [separator spacings](#separator-spacings).</Field>
+</Fields>
+
+#### Separator spacings
+
+| Value | Name |
+| --- | --- |
+| `1` | `Small` |
+| `2` | `Large` |
 
 ### Container
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `components` | array | At least 1 component. All message components are allowed except Container. |
-| `accentColor?` | ?integer | An RGB integer from `0` to `16777215`. |
+Type `17`. Message-only grouped card.
+
+<Fields>
+  <Field name="components" type="Component[]" required>At least 1 message component (cannot nest another `Container`).</Field>
+  <Field name="accentColor" type="integer" optional nullable>RGB integer (`0`-`16777215`).</Field>
+</Fields>
 
 ### Collapsible
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `label` | string | 1 to 80 characters. |
-| `components` | array | At least 1 TextDisplay, MediaGallery, Separator, FieldsGrid, File, or FileGallery. |
-| `defaultOpen?` | boolean | `true` shows the content at the start. |
+Type `30`. Allowed in messages and modals.
+
+<Fields>
+  <Field name="label" type="string" required constraint="1-80 characters">Header text.</Field>
+  <Field name="components" type="Component[]" required>At least 1 of [TextDisplay](#textdisplay), [MediaGallery](#mediagallery), [File](#file), [Separator](#separator), [FieldsGrid](#fieldsgrid), or [FileGallery](#filegallery).</Field>
+  <Field name="defaultOpen" type="boolean" optional>Starts expanded when `true`.</Field>
+</Fields>
 
 ### FieldsGrid
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `fields` | array | 1 to 10 objects. Each has `name` (1 to 80 characters) and `value` (1 to 500 characters of Markdown). |
-| `columns?` | integer | `1` or `2`. |
+Type `28`. Allowed in messages and modals.
+
+<Fields>
+  <Field name="fields" type="object[]" required constraint="1-10 items">
+    The fields to show.
+    <Fields nested>
+      <Field name="name" type="string" required constraint="1-80 characters">Field heading.</Field>
+      <Field name="value" type="string" required constraint="1-500 characters">Field text. Supports [Markdown](/docs/markdown).</Field>
+    </Fields>
+  </Field>
+  <Field name="columns" type="integer" optional>`1` or `2` (default `2`).</Field>
+</Fields>
 
 ### Progress
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `value` | integer | 0 to 100. |
-| `label?` | string | Text above the bar. |
-| `color?` | integer | An RGB integer. |
-| `showValue?` | boolean | `true` shows the percentage. |
+Type `29`. Allowed in messages and modals.
+
+<Fields>
+  <Field name="value" type="integer" required>`0`-`100`.</Field>
+  <Field name="label" type="string" optional constraint="1-80 characters">Caption above the bar.</Field>
+  <Field name="color" type="integer" optional>RGB integer (`0`-`16777215`).</Field>
+  <Field name="showValue" type="boolean" optional>Shows the percentage when `true`.</Field>
+</Fields>
 
 ### Author
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `name` | string | 1 to 80 characters. |
-| `url?` | string | A link for the name. |
-| `imageUrl?` | string | An image URL of at most 2048 characters. |
+Type `40`. Message-only attribution header.
+
+<Fields>
+  <Field name="name" type="string" required constraint="1-80 characters">Display name.</Field>
+  <Field name="url" type="string" optional constraint="up to 2,048 characters">Link URL.</Field>
+  <Field name="imageUrl" type="string" optional constraint="up to 2,048 characters">Avatar URL.</Field>
+  <Field name="userId" type="snowflake" optional>Links to a Fractura user so clients show their current display name and avatar.</Field>
+</Fields>
 
 ### MediaGallery
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `items` | array | 1 to 10 media items. See below. |
+Type `12`. Allowed in messages and inside a modal [Collapsible](#collapsible).
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `url` | string | At most 2048 characters. |
-| `alt?` | string | At most 80 characters. |
-| `width?` | integer | The width in pixels. |
-| `height?` | integer | The height in pixels. |
+<Fields>
+  <Field name="items" type="object[]" required constraint="1-10 items">
+    The images or videos to show.
+    <Fields nested>
+      <Field name="url" type="string" required constraint="up to 2,048 characters">Image or video URL.</Field>
+      <Field name="alt" type="string" optional constraint="up to 80 characters">Alt text.</Field>
+      <Field name="width" type="integer" optional>Width in pixels.</Field>
+      <Field name="height" type="integer" optional>Height in pixels.</Field>
+    </Fields>
+  </Field>
+</Fields>
 
 ### File
 
-Shows a file that the bot uploaded to the same channel. Read [Attachments](/docs/attachments).
+Type `13`. Renders an [attachment](/docs/attachments) uploaded to the same channel. Allowed in messages and modals.
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `attachmentId` | string | The attachment id. |
-| `width?` | integer | 64 to 640 pixels. |
-| `radius?` | integer | Corner radius, 0 to 32 pixels. |
-| `align?` | integer | `1` left, `2` center, or `3` right. |
-| `compact?` | boolean | `true` shows a small card. |
+<Fields>
+  <Field name="attachmentId" type="snowflake" required>Uploaded attachment ID.</Field>
+  <Field name="width" type="integer" optional>Width in pixels (`64`-`640`).</Field>
+  <Field name="radius" type="integer" optional>Corner radius in pixels (`0`-`32`).</Field>
+  <Field name="align" type="integer" optional>One of the [file alignments](#file-alignments).</Field>
+  <Field name="compact" type="boolean" optional>Compact card style when `true`.</Field>
+  <Field name="attachment" type="Attachment" readOnly>The [attachment](/docs/attachments), added by Fractura when you receive the component.</Field>
+</Fields>
+
+#### File alignments
+
+| Value | Name |
+| --- | --- |
+| `1` | `Left` (default) |
+| `2` | `Center` |
+| `3` | `Right` |
 
 ### FileGallery
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `components` | array | 1 to 10 File components. |
-| `columns?` | integer | 1 to 4. |
+Type `39`. Allowed in messages and modals.
 
-## Inputs
+<Fields>
+  <Field name="components" type="Component[]" required>1-10 [File](#file) components.</Field>
+</Fields>
+
+## Inputs and forms
 
 ### Label
 
-A label holds one input and its name.
+Type `18`. Wraps one input inside a modal or inline form.
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `label` | string | 1 to 80 characters. |
-| `description?` | string | At most 150 characters. |
-| `component` | object | One input. |
-| `visibleWhen?` | object | Shows the label only when another input has a value. See below. |
-
-`visibleWhen` has `customId` and exactly one of these fields:
-
-| Field | Type | Description |
-| --- | --- | --- |
-| `equals?` | string | The value of the other input. |
-| `in?` | array | A list of 1 to 25 values. |
-| `checked?` | boolean | The state of a checkbox. |
-
-```json
-{
-  "type": 18,
-  "label": "Other reason",
-  "visibleWhen": { "customId": "reason", "equals": "other" },
-  "component": { "type": 4, "customId": "reason_text", "style": 1 }
-}
-```
+<Fields title="Label fields">
+  <Field name="label" type="string" required constraint="1-80 characters">
+    Field label.
+  </Field>
+  <Field name="description" type="string" optional constraint="up to 150 characters">
+    Helper text displayed under the label.
+  </Field>
+  <Field name="component" type="Component" required>
+    One input component.
+  </Field>
+  <Field name="visibleWhen" type="object" optional>
+    Shows this field only when another input matches a condition. Hidden inputs are omitted on submit. Supply `customId` plus **one** condition field:
+    <Fields nested>
+      <Field name="customId" type="string" required>
+        The controlling input's `customId`.
+      </Field>
+      <Field name="equals" type="string" optional>
+        Show when the target value equals this string.
+      </Field>
+      <Field name="in" type="string[]" optional constraint="1-25 items">
+        Show when the target value matches any item in this list.
+      </Field>
+      <Field name="checked" type="boolean" optional>
+        Show when a [Checkbox](#checkbox) matches this boolean state.
+      </Field>
+    </Fields>
+  </Field>
+</Fields>
 
 ### FieldGroup
 
-Shows labels side by side.
+Type `36`. Groups **1 to 9** [Label](#label) components into columns inside a modal or form.
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `components` | array | 1 to 9 Label components. |
-| `label?` | string | A heading for the group. |
-| `description?` | string | Text under the heading. |
-| `columns?` | integer | 1 to 3. |
+<Fields>
+  <Field name="components" type="Component[]" required>1-9 [Label](#label) components.</Field>
+  <Field name="label" type="string" optional constraint="1-80 characters">Group heading.</Field>
+  <Field name="description" type="string" optional constraint="up to 150 characters">Helper text.</Field>
+  <Field name="columns" type="integer" optional>`1`, `2`, or `3` (default `2`).</Field>
+</Fields>
 
 ### TextInput
 
-| Field | Type | Description |
+Type `4`.
+
+<Fields>
+  <Field name="customId" type="string" required constraint="1-100 characters">Your ID for this input. Sent back in the interaction.</Field>
+  <Field name="style" type="integer" required>One of the [text input styles](#text-input-styles).</Field>
+  <Field name="placeholder" type="string" optional constraint="up to 150 characters">Text shown while it is empty.</Field>
+  <Field name="value" type="string" optional constraint="up to 4,000 characters">Initial text.</Field>
+  <Field name="minLength" type="integer" optional>`0`-`4000`.</Field>
+  <Field name="maxLength" type="integer" optional>`1`-`4000`.</Field>
+  <Field name="required" type="boolean" optional>Marks the field required.</Field>
+  <Field name="slate" type="boolean" optional>Enables a Markdown editor. `Paragraph` style only.</Field>
+  <Field name="pattern" type="string" optional constraint="up to 200 characters">Client-side full-match regex. Validate in your bot as well.</Field>
+  <Field name="patternError" type="string" optional constraint="up to 150 characters">Error text shown when `pattern` fails.</Field>
+</Fields>
+
+#### Text input styles
+
+| Value | Name | Description |
 | --- | --- | --- |
-| `customId` | string | 1 to 100 characters. |
-| `style` | integer | `1` one line, or `2` paragraph. |
-| `placeholder?` | string | At most 150 characters. |
-| `value?` | string | Text at the start. At most 4000 characters. |
-| `minLength?` | integer | 0 to 4000. |
-| `maxLength?` | integer | 1 to 4000. |
-| `required?` | boolean | `true` makes the input necessary. |
-| `pattern?` | string | A regular expression of at most 200 characters. Fractura does not check the submitted value against it, so check the value in your bot. |
-| `patternError?` | string | The error text for `pattern`. At most 150 characters. |
+| `1` | `Short` | One line of text. |
+| `2` | `Paragraph` | Several lines of text. |
+
+<Caution title="Keep patterns simple">
+
+Fractura rejects patterns that could be slow to run: patterns with lookarounds (`(?=...)`), backreferences (`\1`), quantified groups (`(ab)+`), quantified dots (`.*`), more than one unbounded quantifier (`+` or `*`), or more than 8 variable quantifiers. Fixed-shape patterns like `^\d{3}-\d{4}$` are accepted.
+
+</Caution>
 
 ### NumberInput
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `customId` | string | 1 to 100 characters. |
-| `value?` | number | The start value. |
-| `minValue?` | number | The smallest value. |
-| `maxValue?` | number | The largest value. |
-| `step?` | number | Greater than 0. |
-| `placeholder?` | string | At most 150 characters. |
-| `required?` | boolean | `true` makes a value necessary. |
+Type `32`.
+
+<Fields>
+  <Field name="customId" type="string" required constraint="1-100 characters">Your ID for this input. Sent back in the interaction.</Field>
+  <Field name="value" type="number" optional>Initial value.</Field>
+  <Field name="minValue" type="number" optional>Lowest value allowed.</Field>
+  <Field name="maxValue" type="number" optional>Highest value allowed.</Field>
+  <Field name="step" type="number" optional>Step size. Must be more than 0. Default `1`.</Field>
+  <Field name="placeholder" type="string" optional constraint="up to 150 characters">Text shown while it is empty.</Field>
+  <Field name="required" type="boolean" optional>Marks the field required.</Field>
+</Fields>
 
 ### Slider
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `customId` | string | 1 to 100 characters. |
-| `minValue` | number | The smallest value. Must be less than `maxValue`. |
-| `maxValue` | number | The largest value. |
-| `step?` | number | Greater than 0. |
-| `value?` | number | The start value. |
-| `unit?` | string | Text after the value. At most 10 characters. |
+Type `33`.
+
+<Fields>
+  <Field name="customId" type="string" required constraint="1-100 characters">Your ID for this input. Sent back in the interaction.</Field>
+  <Field name="minValue" type="number" required>Lowest value. Must be less than `maxValue`.</Field>
+  <Field name="maxValue" type="number" required>Highest value.</Field>
+  <Field name="step" type="number" optional>Step size. Must be more than 0. Default `1`.</Field>
+  <Field name="value" type="number" optional>Initial value (default `minValue`).</Field>
+  <Field name="unit" type="string" optional constraint="up to 10 characters">Text shown after the value, such as `"%"` or `"ms"`.</Field>
+</Fields>
 
 ### Rating
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `customId` | string | 1 to 100 characters. |
-| `scale?` | integer | 2 to 10. The default is 5. |
-| `value?` | integer | The start value. |
-| `required?` | boolean | `true` makes a rating necessary. |
+Type `34`.
+
+<Fields>
+  <Field name="customId" type="string" required constraint="1-100 characters">Your ID for this input. Sent back in the interaction.</Field>
+  <Field name="scale" type="integer" optional>`2`-`10` (default `5`).</Field>
+  <Field name="value" type="integer" optional>Initial rating.</Field>
+  <Field name="required" type="boolean" optional>Marks the field required.</Field>
+</Fields>
 
 ### Checkbox
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `customId` | string | 1 to 100 characters. |
-| `label?` | string | At most 150 characters. |
-| `defaultChecked?` | boolean | `true` checks the box at the start. |
-| `required?` | boolean | `true` means the person must check the box. |
+Type `23`.
+
+<Fields>
+  <Field name="customId" type="string" required constraint="1-100 characters">Your ID for this input. Sent back in the interaction.</Field>
+  <Field name="label" type="string" optional constraint="up to 150 characters">Inline label beside the checkbox.</Field>
+  <Field name="defaultChecked" type="boolean" optional>Checked initially when `true`.</Field>
+  <Field name="required" type="boolean" optional>Requires the user to check the box.</Field>
+</Fields>
 
 ### RadioGroup and CheckboxGroup
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `customId` | string | 1 to 100 characters. |
-| `options` | array | 1 to 25 [options](#option). A RadioGroup can have only 1 default. |
-| `minValues?` | integer | CheckboxGroup only. |
-| `maxValues?` | integer | CheckboxGroup only. |
-| `required?` | boolean | `true` makes a selection necessary. |
-| `layout?` | integer | `1` list, `2` cards, or `3` grid. |
+`RadioGroup` (type `21`, modal-only) and `CheckboxGroup` (type `22`, modal or form).
+
+<Fields>
+  <Field name="customId" type="string" required constraint="1-100 characters">Your ID for this input. Sent back in the interaction.</Field>
+  <Field name="options" type="object[]" required>1-25 options. `RadioGroup` allows at most one `default: true`. See [Option](#option).</Field>
+  <Field name="minValues" type="integer" optional>`CheckboxGroup` only. Fewest options the user can pick.</Field>
+  <Field name="maxValues" type="integer" optional>`CheckboxGroup` only. Most options the user can pick.</Field>
+  <Field name="required" type="boolean" optional>Marks selection required.</Field>
+  <Field name="layout" type="integer" optional>One of the [choice layouts](#choice-layouts).</Field>
+</Fields>
+
+#### Choice layouts
+
+| Value | Name |
+| --- | --- |
+| `1` | `List` (default) |
+| `2` | `Cards` |
+| `3` | `Grid` |
 
 ### DatePicker
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `customId` | string | 1 to 100 characters. |
-| `value?` | string | The start date, as `YYYY-MM-DD`. |
-| `minDate?` | string | The earliest date, as `YYYY-MM-DD`. |
-| `maxDate?` | string | The latest date, as `YYYY-MM-DD`. |
-| `placeholder?` | string | At most 150 characters. |
-| `required?` | boolean | `true` makes a date necessary. |
+Type `24`. Dates use `YYYY-MM-DD`.
+
+<Fields>
+  <Field name="customId" type="string" required constraint="1-100 characters">Your ID for this input. Sent back in the interaction.</Field>
+  <Field name="value" type="string" optional>Initial date.</Field>
+  <Field name="minDate" type="string" optional>Earliest date allowed.</Field>
+  <Field name="maxDate" type="string" optional>Latest date allowed.</Field>
+  <Field name="placeholder" type="string" optional constraint="up to 150 characters">Text shown while it is empty.</Field>
+  <Field name="required" type="boolean" optional>Marks a date required.</Field>
+</Fields>
 
 ### TimePicker
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `customId` | string | 1 to 100 characters. |
-| `value?` | string | The start time, as `HH:MM` on a 24-hour clock. |
-| `minTime?` | string | The earliest time, as `HH:MM`. |
-| `maxTime?` | string | The latest time, as `HH:MM`. |
-| `minuteStep?` | integer | `1`, `5`, `10`, `15`, `30`, or `60`. |
-| `placeholder?` | string | At most 150 characters. |
-| `required?` | boolean | `true` makes a time necessary. |
+Type `35`. Times use 24-hour `HH:MM`.
+
+<Fields>
+  <Field name="customId" type="string" required constraint="1-100 characters">Your ID for this input. Sent back in the interaction.</Field>
+  <Field name="value" type="string" optional>Initial time.</Field>
+  <Field name="minTime" type="string" optional>Earliest time allowed.</Field>
+  <Field name="maxTime" type="string" optional>Latest time allowed.</Field>
+  <Field name="minuteStep" type="integer" optional>Minutes between choices: `1`, `5`, `10`, `15` (default), `30`, or `60`.</Field>
+  <Field name="placeholder" type="string" optional constraint="up to 150 characters">Text shown while it is empty.</Field>
+  <Field name="required" type="boolean" optional>Marks a time required.</Field>
+</Fields>
 
 ### StringListInput
 
-The person enters a list of short texts.
+Type `37`. List input for entering multiple short strings.
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `customId` | string | 1 to 100 characters. |
-| `values?` | array | At most 25 unique start values. Each has 1 to 100 characters. |
-| `minValues?` | integer | 0 to 25. |
-| `maxValues?` | integer | 1 to 25. |
-| `minLength?` | integer | The smallest length of each value, 1 to 100. |
-| `maxLength?` | integer | The largest length of each value, 1 to 100. |
-| `placeholder?` | string | At most 150 characters. |
-| `required?` | boolean | `true` makes a value necessary. |
+<Fields>
+  <Field name="customId" type="string" required constraint="1-100 characters">Your ID for this input. Sent back in the interaction.</Field>
+  <Field name="values" type="string[]" optional>Up to 25 unique initial values (1-100 characters each).</Field>
+  <Field name="minValues" type="integer" optional>Fewest entries allowed (`0`-`25`).</Field>
+  <Field name="maxValues" type="integer" optional>Most entries allowed (`1`-`25`).</Field>
+  <Field name="minLength" type="integer" optional>Shortest entry allowed (`1`-`100` characters).</Field>
+  <Field name="maxLength" type="integer" optional>Longest entry allowed (`1`-`100` characters).</Field>
+  <Field name="placeholder" type="string" optional constraint="up to 150 characters">Text shown while it is empty.</Field>
+  <Field name="required" type="boolean" optional>Marks at least one entry required.</Field>
+</Fields>
 
 ### ColorPicker
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `customId` | string | 1 to 100 characters. |
-| `value?` | integer | An RGB integer from `0` to `16777215`. |
-| `required?` | boolean | `true` makes a color necessary. |
+Type `38`.
+
+<Fields>
+  <Field name="customId" type="string" required constraint="1-100 characters">Your ID for this input. Sent back in the interaction.</Field>
+  <Field name="value" type="integer" optional>Initial RGB integer (`0`-`16777215`).</Field>
+  <Field name="required" type="boolean" optional>Marks a color required.</Field>
+</Fields>
 
 ### FileUpload
 
-Modal only.
+Type `19`. Modal-only. Submitted attachment IDs arrive in `values`, and file metadata arrives in `interaction.attachments`.
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `customId` | string | 1 to 100 characters. |
-| `minValues?` | integer | 0 to 10. |
-| `maxValues?` | integer | 1 to 10. The default is 1. |
-| `accept?` | array | 1 to 10 MIME types, for example `image/*`. |
-| `required?` | boolean | `true` makes a file necessary. |
-
-The submit contains attachment ids in `values`. The files are in `interaction.attachments`.
+<Fields>
+  <Field name="customId" type="string" required constraint="1-100 characters">Your ID for this input. Sent back in the interaction.</Field>
+  <Field name="minValues" type="integer" optional>Fewest files the user can upload, from 0 to 10. Cannot be higher than `maxValues`.</Field>
+  <Field name="maxValues" type="integer" optional>Most files the user can upload, from 1 to 10. Default 1.</Field>
+  <Field name="accept" type="string[]" optional>1-10 MIME patterns (1-128 characters each): exact MIME types like `"application/pdf"` or wildcards like `"image/*"`. File extensions like `".png"` do not match.</Field>
+  <Field name="required" type="boolean" optional>Marks at least one file required.</Field>
+</Fields>
 
 ### Form
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `customId` | string | 1 to 100 characters. |
-| `components` | array | At least 2 components: Label, FieldGroup, TextDisplay, Separator, or an ActionRow with buttons. |
+Type `25`. Message-only inline form.
 
-A form needs at least one input and exactly one button with `"submit": true`. Read [Forms](/docs/components#forms).
+<Fields>
+  <Field name="customId" type="string" required constraint="1-100 characters">Your ID for this form. Sent back in the interaction.</Field>
+  <Field name="components" type="Component[]" required>At least 2 children ([Label](#label), [FieldGroup](#fieldgroup), [TextDisplay](#textdisplay), [Separator](#separator), or [ActionRow](#actionrow) with buttons). Must include at least 1 input and exactly 1 button with `"submit": true`.</Field>
+</Fields>

@@ -1,0 +1,223 @@
+---
+title: Meetings
+description: Schedule server meetings, invite members, and start, end, or cancel them.
+keywords: [meetings, scheduled meetings, stage meetings, rsvp]
+order: 58
+---
+
+A meeting is a scheduled voice or stage call in a server. When it starts, Fractura creates a temporary channel for it.
+
+Changes arrive over the gateway. See [meeting events](/docs/events#meetings).
+
+## Meeting object
+
+<Fields title="Meeting fields" kind="response">
+  <Field name="id" type="snowflake">Meeting ID.</Field>
+  <Field name="serverId" type="snowflake">Server ID.</Field>
+  <Field name="title" type="string">Meeting title.</Field>
+  <Field name="description" type="string" nullable>Agenda or notes.</Field>
+  <Field name="type" type="integer">One of the [meeting types](#meeting-types).</Field>
+  <Field name="status" type="integer">One of the [meeting statuses](#meeting-statuses).</Field>
+  <Field name="creatorId" type="snowflake">User who scheduled it.</Field>
+  <Field name="creator" type="User">The same user, in full.</Field>
+  <Field name="scheduledAt" type="string">When it is planned to start.</Field>
+  <Field name="startedAt" type="string" optional nullable>When it started.</Field>
+  <Field name="endedAt" type="string" optional nullable>When it ended.</Field>
+  <Field name="createdAt" type="string">When it was scheduled.</Field>
+  <Field name="channelId" type="snowflake" nullable>Voice or stage channel chosen for the meeting.</Field>
+  <Field name="parentChannelId" type="snowflake" nullable>Category for the temporary channel.</Field>
+  <Field name="createdChannelId" type="snowflake" optional nullable>Temporary channel, while the meeting is running.</Field>
+  <Field name="invitees" type="object[]">
+    Users and roles that are invited.
+    <Fields nested>
+      <Field name="id" type="snowflake">Invitation ID.</Field>
+      <Field name="type" type="integer">One of the [invitee types](#invitee-types).</Field>
+      <Field name="contextId" type="snowflake">User ID or role ID.</Field>
+      <Field name="user" type="User" optional>The user, if a user is invited.</Field>
+      <Field name="role" type="Role" optional>The role, if a role is invited.</Field>
+    </Fields>
+  </Field>
+  <Field name="rsvps" type="object[]">
+    Responses to the invitation.
+    <Fields nested>
+      <Field name="id" type="snowflake">Response ID.</Field>
+      <Field name="userId" type="snowflake">User ID.</Field>
+      <Field name="user" type="User">The user.</Field>
+      <Field name="rsvp" type="integer">One of the [responses](#responses).</Field>
+    </Fields>
+  </Field>
+  <Field name="requiredAttendees" type="object[]">
+    Everyone who is expected to come, with invited roles expanded to their members.
+    <Fields nested>
+      <Field name="userId" type="snowflake">User ID.</Field>
+      <Field name="user" type="User">The user.</Field>
+      <Field name="source" type="string">How they were invited: `"user"`, `"role"`, `"host_user"`, or `"host_role"`.</Field>
+      <Field name="sourceId" type="snowflake">User ID or role ID they were invited through.</Field>
+    </Fields>
+  </Field>
+  <Field name="attendees" type="object[]">
+    People who joined.
+    <Fields nested>
+      <Field name="id" type="snowflake">Attendance ID.</Field>
+      <Field name="userId" type="snowflake">User ID.</Field>
+      <Field name="user" type="User">The user.</Field>
+      <Field name="firstJoinedAt" type="string">When they first joined.</Field>
+      <Field name="lastSeenAt" type="string">When they were last in the meeting.</Field>
+      <Field name="leftAt" type="string" nullable>When they left, or `null` if they are still there.</Field>
+    </Fields>
+  </Field>
+</Fields>
+
+### Meeting types
+
+| Value | Name | Who can join |
+| --- | --- | --- |
+| `0` | `Private` | Only people who are invited. |
+| `1` | `Public` | Anyone in the server. |
+| `2` | `StagePrivate` | Only people who are invited. Hosts choose who speaks. |
+| `3` | `StagePublic` | Anyone in the server. Hosts choose who speaks. |
+
+### Meeting statuses
+
+| Value | Name | Description |
+| --- | --- | --- |
+| `0` | `Scheduled` | Hasn't started yet. |
+| `1` | `Active` | In progress. |
+| `2` | `Ended` | Finished. |
+| `3` | `Cancelled` | Cancelled or deleted. |
+
+### Invitee types
+
+| Value | Name | Description |
+| --- | --- | --- |
+| `0` | `User` | An invited user. |
+| `1` | `Role` | An invited role. |
+| `2` | `HostUser` | A user who hosts a stage meeting. |
+| `3` | `HostRole` | A role that hosts a stage meeting. |
+
+### Responses
+
+| Value | Name | Description |
+| --- | --- | --- |
+| `0` | `Pending` | Hasn't answered. |
+| `1` | `Accepted` | Will come. |
+| `2` | `Declined` | Won't come. |
+| `3` | `Interested` | Interested in a public meeting. |
+
+## List meetings
+
+<Endpoint method="GET" path="/servers/:serverId/meetings" auth="Bot token" status={200} />
+
+| Query | Description |
+| --- | --- |
+| `filter` | `upcoming`, `active`, or `past`. Returns all meetings by default. |
+
+Returns an array of [Meeting objects](#meeting-object). Private meetings are included only if your bot created them or is invited.
+
+## Get a meeting
+
+<Endpoint method="GET" path="/servers/:serverId/meetings/:meetingId" auth="Bot token" status={200} />
+
+Returns a [Meeting object](#meeting-object).
+
+## Schedule a meeting
+
+<Endpoint method="POST" path="/servers/:serverId/meetings" auth="Bot token" permissions={["Create Meetings"]} status={200} />
+
+The two private [meeting types](#meeting-types) also need **Create Private Meetings**.
+
+<Fields title="Request body">
+  <Field name="title" type="string" required constraint="1-100 characters">Meeting title.</Field>
+  <Field name="type" type="integer" required>One of the [meeting types](#meeting-types).</Field>
+  <Field name="scheduledAt" type="string" required>When it starts. Must be in the future.</Field>
+  <Field name="description" type="string" optional nullable constraint="up to 256 characters">Agenda or notes.</Field>
+  <Field name="channelId" type="snowflake" optional>Voice or stage channel to link the meeting to.</Field>
+  <Field name="parentChannelId" type="snowflake" optional>Category for the temporary channel.</Field>
+  <Field name="invitees" type="object" optional>
+    Who to invite. Each list can have up to 100 IDs.
+    <Fields nested>
+      <Field name="userIds" type="snowflake[]" optional>Users to invite.</Field>
+      <Field name="roleIds" type="snowflake[]" optional>Roles to invite.</Field>
+      <Field name="hostUserIds" type="snowflake[]" optional>Users who host a stage meeting.</Field>
+      <Field name="hostRoleIds" type="snowflake[]" optional>Roles that host a stage meeting.</Field>
+    </Fields>
+  </Field>
+</Fields>
+
+<CodeGroup>
+
+```typescript
+const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
+
+const meeting = await api("POST", `/servers/${serverId}/meetings`, {
+  title: "Weekly triage",
+  description: "Open bugs and release blockers.",
+  type: 1, // Public
+  scheduledAt: tomorrow.toISOString(),
+  invitees: { roleIds: [engineeringRoleId] },
+});
+```
+
+```python
+from datetime import datetime, timedelta, timezone
+
+tomorrow = datetime.now(timezone.utc) + timedelta(days=1)
+
+response = await api.post(
+    f"/servers/{server_id}/meetings",
+    json={
+        "title": "Weekly triage",
+        "description": "Open bugs and release blockers.",
+        "type": 1,  # Public
+        "scheduledAt": tomorrow.isoformat(),
+        "invitees": {"roleIds": [engineering_role_id]},
+    },
+)
+meeting = response.json()
+```
+
+</CodeGroup>
+
+Returns the new [Meeting object](#meeting-object).
+
+## Update a meeting
+
+<Endpoint method="PATCH" path="/servers/:serverId/meetings/:meetingId" auth="Bot token" status={200} />
+
+Takes the same fields as [Schedule a meeting](#schedule-a-meeting), except `channelId`. Send only the ones you want to change. Set `parentChannelId` to `null` to clear it. You can't update a meeting after it starts.
+
+Needs **Edit Meetings**, unless your bot created the meeting. Returns the updated [Meeting object](#meeting-object).
+
+## Start a meeting
+
+<Endpoint method="POST" path="/servers/:serverId/meetings/:meetingId/start" auth="Bot token" status={200} />
+
+Creates the temporary channel and opens the meeting. Needs **Edit Meetings**, unless your bot created the meeting.
+
+## End a meeting
+
+<Endpoint method="POST" path="/servers/:serverId/meetings/:meetingId/end" auth="Bot token" status={200} />
+
+Needs **Edit Meetings**, unless your bot created the meeting.
+
+## Cancel a meeting
+
+<Endpoint method="DELETE" path="/servers/:serverId/meetings/:meetingId" auth="Bot token" status={204} />
+
+Needs **Delete Meetings**, unless your bot created the meeting.
+
+## Respond to a meeting
+
+<Endpoint method="POST" path="/servers/:serverId/meetings/:meetingId/rsvp" auth="Bot token" status={200} />
+
+<Fields title="Request body">
+  <Field name="rsvp" type="integer" required>`Accepted`, `Declined`, or `Interested` from the [responses](#responses).</Field>
+</Fields>
+
+## Errors
+
+| Code | Status | What happened |
+| --- | --- | --- |
+| `10003` | 404 | The meeting doesn't exist, or your bot can't see it. |
+| `10006` | 400 | A field is invalid, or the meeting's status doesn't allow this. Check `errors`. |
+| `50004` | 403 | Your bot is missing a permission. |

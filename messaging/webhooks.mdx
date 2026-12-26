@@ -1,0 +1,146 @@
+---
+title: Webhooks
+description: Post messages to a channel from any service with a single HTTP request.
+keywords: [webhooks, incoming webhook, slack webhook, components, regenerate-token, 50032]
+order: 46
+---
+
+A webhook is a private URL that posts messages to one channel. Give the URL to a build server or monitoring tool, and it can post there without a bot token.
+
+Webhooks only send messages. If you need to read messages or respond to people, use a bot.
+
+You can create one with this API, or let people pick a channel themselves with the [`webhook.incoming` OAuth2 scope](/docs/oauth2#3-exchange-the-code-for-tokens).
+
+## Webhook object
+
+<Fields title="Webhook fields" kind="response">
+  <Field name="id" type="snowflake">Webhook ID.</Field>
+  <Field name="channelId" type="snowflake">Channel it posts to.</Field>
+  <Field name="serverId" type="snowflake">Server ID.</Field>
+  <Field name="user" type="User">Name and avatar shown on its messages.</Field>
+  <Field name="creator" type="User">Who created it.</Field>
+  <Field name="flags" type="string">`"1"` if a bot created it.</Field>
+  <Field name="createdAt" type="string">When it was created.</Field>
+  <Field name="updatedAt" type="string">When it was last changed.</Field>
+  <Field name="token" type="string" optional>Secret token. Returned only when you create the webhook or [reset its URL](#reset-a-webhooks-url).</Field>
+  <Field name="url" type="string" optional>Full URL to post to, including the token. Returned at the same times as `token`.</Field>
+</Fields>
+
+## Create a webhook
+
+<Endpoint method="POST" path="/channels/:channelId/webhooks" auth="Bot token" permissions={["Manage Webhooks"]} status={200} />
+
+Webhooks work in text channels. Each channel can have up to 15.
+
+<Fields title="Request body">
+  <Field name="name" type="string" required constraint="1-80 characters">Name shown on its messages. Can't be `everyone` or `here`.</Field>
+  <Field name="avatarAttachmentId" type="snowflake" optional nullable>[Uploaded](/docs/attachments#choose-the-type-and-context) avatar.</Field>
+</Fields>
+
+Returns the new [Webhook object](#webhook-object) with its `token` and `url`.
+
+<Danger title="Save the URL and keep it secret">
+
+You can't get the URL again later. Anyone who has it can post to the channel. If it leaks, [reset it](#reset-a-webhooks-url).
+
+</Danger>
+
+## Post a message
+
+<Endpoint method="POST" path="/webhooks/:webhookId/:token" auth="None" status={201} />
+
+Send this to the webhook's `url`. Don't add an `Authorization` header, or the request fails with `401`.
+
+<Fields title="Request body">
+  <Field name="content" type="string" optional constraint="1-4,000 characters">Text, in [Markdown](/docs/markdown). Required if you don't send `components`.</Field>
+  <Field name="components" type="Component[]" optional>[Components](/docs/components). Buttons and other interactive components work only if a bot created the webhook.</Field>
+  <Field name="allowedMentions" type="object" optional>Who gets notified. See [Allowed mentions](/docs/messages#allowed-mentions).</Field>
+  <Field name="flags" type="integer" optional>`SuppressLinkPreviews` from the [message flags](/docs/messages#message-flags).</Field>
+</Fields>
+
+<CodeGroup>
+
+```typescript
+await fetch(process.env.WEBHOOK_URL!, {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ content: "Build #412 finished in 3m 12s." }),
+});
+```
+
+```python
+import os
+
+import httpx
+
+httpx.post(os.environ["WEBHOOK_URL"], json={"content": "Build #412 finished in 3m 12s."})
+```
+
+```curl
+curl -X POST "$WEBHOOK_URL" \
+  -H "Content-Type: application/json" \
+  -d '{"content": "Build #412 finished in 3m 12s."}'
+```
+
+</CodeGroup>
+
+Returns the new [Message object](/docs/messages#message-object). To post in a thread of the same channel, add `?threadId=` to the URL.
+
+Webhooks can't send files, polls, or replies, and can't edit or delete their messages.
+
+## Slack-compatible webhooks
+
+<Endpoint method="POST" path="/webhooks/:webhookId/:token/slack" auth="None" status={200} />
+
+Many tools can already send messages to Slack. Add `/slack` to the end of your webhook URL and use it in their Slack settings. Fractura converts the message.
+
+- `text`, `blocks`, and `attachments` are supported. Text over 4,000 characters is cut off.
+- `username` and `icon_url` change the name and avatar for that message.
+- `thread_ts` posts in a thread. Use the ID of the thread, or of the message it started from.
+- Links have no previews unless the message asks for them with `unfurl_links` or `unfurl_media`.
+
+The response is the text `ok`.
+
+## List webhooks
+
+<Endpoint method="GET" path="/channels/:channelId/webhooks" auth="Bot token" permissions={["Manage Webhooks"]} status={200} />
+
+Returns an array of [Webhook objects](#webhook-object) without `token` and `url`.
+
+## Update a webhook
+
+<Endpoint method="PATCH" path="/webhooks/:webhookId" auth="Bot token" permissions={["Manage Webhooks"]} status={200} />
+
+<Fields title="Request body">
+  <Field name="name" type="string" optional constraint="1-80 characters">New name.</Field>
+  <Field name="avatarAttachmentId" type="snowflake" optional nullable>[Uploaded](/docs/attachments#choose-the-type-and-context) avatar. `null` removes it.</Field>
+</Fields>
+
+Returns the updated [Webhook object](#webhook-object).
+
+## Reset a webhook's URL
+
+<Endpoint method="POST" path="/webhooks/:webhookId/regenerate-token" auth="Bot token" permissions={["Manage Webhooks"]} status={200} />
+
+Creates a new token. The old URL stops working right away. Returns the [Webhook object](#webhook-object) with its new `token` and `url`.
+
+## Delete a webhook
+
+<Endpoint method="DELETE" path="/webhooks/:webhookId" auth="Bot token" permissions={["Manage Webhooks"]} status={204} />
+
+Messages it already posted stay in the channel.
+
+## Errors
+
+| Code | Status | What happened |
+| --- | --- | --- |
+| `10007` | 401 | The token in the URL is wrong, or you sent an `Authorization` header. |
+| `50019` | 400 | Webhooks don't work in this type of channel. |
+| `50026` | 404 | The webhook doesn't exist. |
+| `50027` | 400 | This name isn't allowed. |
+| `50028` | 400 | Direct messages can't have webhooks. |
+| `50029` | 400 | Threads can't have webhooks. |
+| `50030` | 400 | The channel already has 15 webhooks. |
+| `50031` | 400 | The thread isn't in the webhook's channel. |
+| `80015` | 400 | The thread is archived. |
+| `80016` | 400 | The thread is locked. |

@@ -1,0 +1,65 @@
+---
+title: Emojis
+description: List, add, rename, and delete a server's custom emojis.
+keywords: [emojis, custom emoji, animated, upload, 250 limit]
+order: 57
+---
+
+A server can have up to 250 custom emojis. To use one in a message, write `<:name:id>`, or `<a:name:id>` if it is animated. See [Markdown](/docs/markdown#emoji).
+
+## Emoji object
+
+<Fields title="Emoji fields" kind="response">
+  <Field name="id" type="snowflake">Emoji ID.</Field>
+  <Field name="name" type="string">Emoji name.</Field>
+  <Field name="animated" type="boolean">`true` if the emoji is animated.</Field>
+  <Field name="creatorId" type="snowflake">User ID of who added it.</Field>
+  <Field name="user" type="User" optional>Who added it. Not included in `ServerCreate` or when you [get a server](/docs/servers#get-a-server).</Field>
+</Fields>
+
+The image is at `https://fracturacdn.org/icons/emoji/{id}/{name}.webp`. For an animated emoji, use `.gif`.
+
+## List emojis
+
+<Endpoint method="GET" path="/servers/:serverId/emojis" auth="Bot token" status={200} />
+
+Returns an array of [Emoji objects](#emoji-object).
+
+## Add an emoji
+
+<Endpoint method="POST" path="/servers/:serverId/emojis" auth="Bot token" permissions={["Create Emojis"]} status={200} />
+
+First [upload the image](/docs/attachments#choose-the-type-and-context) as a custom emoji. It can be a PNG, GIF, or WebP up to 256 KiB. Then send its attachment ID:
+
+<Fields title="Request body">
+  <Field name="name" type="string" required constraint="2-32 characters">Letters, numbers, and underscores. Must be unique in the server.</Field>
+  <Field name="attachmentId" type="snowflake" required>ID of the uploaded image.</Field>
+</Fields>
+
+Returns the new [Emoji object](#emoji-object).
+
+## Rename an emoji
+
+<Endpoint method="PATCH" path="/servers/:serverId/emojis/:emojiId" auth="Bot token" permissions={["Create Emojis"]} status={200} />
+
+<Fields title="Request body">
+  <Field name="name" type="string" required constraint="2-32 characters">New name.</Field>
+</Fields>
+
+Returns the updated [Emoji object](#emoji-object).
+
+## Delete an emoji
+
+<Endpoint method="DELETE" path="/servers/:serverId/emojis/:emojiId" auth="Bot token" permissions={["Delete Emojis"]} status={204} />
+
+## Errors
+
+| Code | Status | What happened |
+| --- | --- | --- |
+| `50033` | 404 | The emoji doesn't exist. |
+| `50034` | 400 | The server already has an emoji with this name. |
+| `50035` | 400 | The server has 250 emojis already. |
+| `61000` | 404 | The attachment doesn't exist. |
+| `61005` | 403 | Someone else uploaded the attachment. |
+| `61006` | 400 | The attachment wasn't uploaded as an emoji. |
+| `61013` | 400 | The image couldn't be processed. |

@@ -1,0 +1,124 @@
+---
+title: Moderation
+description: Time out, kick, and ban members, and record why.
+keywords: [moderation, timeout, kick, ban, unban, Fractura-Audit-Context, hierarchy]
+order: 55
+---
+
+To moderate a member, your bot needs the right permission and a role that [ranks above theirs](/docs/permissions#role-hierarchy-and-grant-rule). Nobody can moderate the server owner.
+
+<Tip title="Say why">
+
+Add a [`Fractura-Audit-Context` header](/docs/http#audit-context-header) to record a reason in the audit log:
+
+```http
+Fractura-Audit-Context: reason="Spam", ref="CASE-88"
+```
+
+</Tip>
+
+## Timeouts
+
+<Endpoint method="PATCH" path="/servers/:serverId/members/:userId" auth="Bot token" permissions={["Timeout Members"]} status={200} />
+
+A member who is timed out can read channels but can't post, react, or speak. Timeouts don't affect the owner or members with **Administrator**.
+
+Set `timeoutUntil` to when the timeout should end, or to `null` to end it now:
+
+<CodeGroup>
+
+```typescript
+const tenMinutes = new Date(Date.now() + 10 * 60 * 1000);
+
+await api("PATCH", `/servers/${serverId}/members/${userId}`, {
+  timeoutUntil: tenMinutes.toISOString(),
+});
+```
+
+```python
+from datetime import datetime, timedelta, timezone
+
+ten_minutes = datetime.now(timezone.utc) + timedelta(minutes=10)
+
+await api.patch(
+    f"/servers/{server_id}/members/{user_id}",
+    json={"timeoutUntil": ten_minutes.isoformat()},
+)
+```
+
+</CodeGroup>
+
+## Kick a member
+
+<Endpoint method="DELETE" path="/servers/:serverId/kick/:userId" auth="Bot token" permissions={["Kick Members"]} status={204} />
+
+Removes the member. They can join again with an invite.
+
+## Ban object
+
+<Fields title="Ban fields" kind="response">
+  <Field name="id" type="snowflake">Ban ID.</Field>
+  <Field name="serverId" type="snowflake">Server ID.</Field>
+  <Field name="userId" type="snowflake">Banned user's ID.</Field>
+  <Field name="user" type="User" nullable>Banned user. `null` when you create a ban.</Field>
+  <Field name="moderatorId" type="snowflake" nullable>User ID of who banned them.</Field>
+  <Field name="moderator" type="User" nullable>Who banned them. `null` when you create or remove a ban.</Field>
+  <Field name="reason" type="string" nullable>Reason for the ban.</Field>
+  <Field name="createdAt" type="string">When they were banned.</Field>
+</Fields>
+
+## Ban a user
+
+<Endpoint method="PUT" path="/servers/:serverId/bans/:userId" auth="Bot token" permissions={["Ban Members"]} status={200} />
+
+Removes the user and stops them from joining again. You can ban someone who isn't in the server. Their messages are not deleted.
+
+<Fields title="Request body">
+  <Field name="reason" type="string" optional constraint="up to 512 characters">Reason saved with the ban.</Field>
+</Fields>
+
+<CodeGroup>
+
+```typescript
+await api("PUT", `/servers/${serverId}/bans/${userId}`, { reason: "Posted phishing links" });
+```
+
+```python
+await api.put(f"/servers/{server_id}/bans/{user_id}", json={"reason": "Posted phishing links"})
+```
+
+</CodeGroup>
+
+Returns the new [Ban object](#ban-object).
+
+## Unban a user
+
+<Endpoint method="DELETE" path="/servers/:serverId/bans/:userId" auth="Bot token" permissions={["Ban Members"]} status={200} />
+
+Returns the removed [Ban object](#ban-object).
+
+## List bans
+
+<Endpoint method="GET" path="/servers/:serverId/bans" auth="Bot token" permissions={["Ban Members"]} status={200} />
+
+| Query | Description |
+| --- | --- |
+| `limit` | Bans per page, from 1 to 1,000. Default 100. |
+| `after` | Return bans after this ban `id`. |
+| `before` | Return bans before this ban `id`. |
+
+Returns an array of [Ban objects](#ban-object), sorted by `id`.
+
+## Errors
+
+| Code | Status | What happened |
+| --- | --- | --- |
+| `50004` | 403 | Your bot is missing a permission, or the member doesn't rank below it. |
+| `50007` | 404 | The user is not a member of the server. |
+| `50009` | 400 | Your bot tried to time itself out. |
+| `50013` | 400 | Your bot tried to ban itself. |
+| `50014` | 400 | The server owner can't be banned. |
+| `50015` | 400 | The user is already banned. |
+| `50016` | 404 | The user is not banned. |
+| `50017` | 400 | Your bot tried to kick itself. |
+| `50018` | 400 | The server owner can't be kicked. |

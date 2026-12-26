@@ -1,24 +1,25 @@
 ---
 title: Autocomplete
-description: Suggest values while a person types a command option.
-order: 26
+description: Return dynamic slash command suggestions while users type.
+keywords: [autocomplete, focused, choices, AutocompleteResult, subcommands]
+order: 33
 ---
 
-Autocomplete shows suggestions while a person types an option value. Use it when the list of values is too long for `choices`, or when the values change.
+Autocomplete lets your bot suggest values while a user fills in a slash command. Use it when the choices come from a database, change often, or do not fit in the 25 fixed `choices`.
 
-## Enable autocomplete
+## 1. Enable autocomplete
 
-Set `autocomplete: true` on a String, Integer, or Number option. Do not set `choices` or `variadic` on the same option.
+Set `autocomplete` to `true` on a command option. You cannot combine it with `choices` or `variadic`.
 
 ```json
 {
-  "name": "weather",
-  "description": "Show the weather in a city.",
+  "name": "deploy",
+  "description": "Deploy a service.",
   "options": [
     {
       "type": 3,
-      "name": "city",
-      "description": "The city name.",
+      "name": "service",
+      "description": "Service name.",
       "required": true,
       "autocomplete": true
     }
@@ -26,58 +27,107 @@ Set `autocomplete: true` on a String, Integer, or Number option. Do not set `cho
 }
 ```
 
-## Respond with choices
+## 2. Find the focused option and respond
 
-While the person types, Fractura sends Autocomplete interactions (type `4`). `commandData.options` contains the current values. The option that the person is typing in has `focused: true`.
+When the user pauses typing, your bot receives an [`Autocomplete` interaction](/docs/receiving#interaction-types). The option they are typing in has `focused` set to `true`.
 
-Answer with callback type `5` within **3 seconds**. If you are late, the person sees no suggestions.
+<Caution title="Subcommands nest options">
 
-| Field | Type | Rule |
-| --- | --- | --- |
-| `choices` | array | At most 25 choices. |
-| `choices[].name` | string | The text that the person sees. 1 to 100 characters. |
-| `choices[].value` | string or number | The value that the bot receives. A string has at most 100 characters. |
+If the option belongs to a subcommand, it is inside that subcommand's own `options`. Search each level, not just the top one.
+
+</Caution>
+
+Reply with an `AutocompleteResult` [callback](/docs/responding#callback-types) within **3 seconds**. If you miss the deadline, the user sees no suggestions.
+
+<Fields title="AutocompleteResult data">
+  <Field name="choices" type="Choice[]" required constraint="0-25 items">
+    Suggestions to display in the dropdown.
+    <Fields nested>
+      <Field name="name" type="string" required constraint="1-100 characters">
+        Label shown in the dropdown.
+      </Field>
+      <Field name="value" type="string | number" required constraint="string 0-100 characters">
+        Value delivered when the user submits the command.
+      </Field>
+    </Fields>
+  </Field>
+</Fields>
 
 <CodeGroup>
 
-```javascript
-const CITIES = ["Amsterdam", "Berlin", "Lisbon", "London", "Madrid", "Paris", "Prague", "Vienna"];
+```typescript
+const SERVICES = ["storefront", "payments", "search", "website"];
 
-async function handleAutocomplete(interaction) {
-  const focused = interaction.commandData.options.find((option) => option.focused);
-  const query = String(focused?.value ?? "").toLowerCase();
+interface CommandOption {
+  name: string;
+  value?: string | number | boolean;
+  focused?: boolean;
+  options?: CommandOption[];
+}
 
-  const choices = CITIES.filter((city) => city.toLowerCase().startsWith(query))
+const findFocusedOption = (options: CommandOption[] = []): CommandOption | null => {
+  for (const option of options) {
+    if (option.focused) return option;
+    if (option.options) {
+      const nested = findFocusedOption(option.options);
+      if (nested) return nested;
+    }
+  }
+  return null;
+};
+
+const handleAutocomplete = async (interaction: {
+  id: string;
+  commandData: { options: CommandOption[] };
+}) => {
+  const focused = findFocusedOption(interaction.commandData.options);
+  if (!focused || focused.name !== "service") return;
+
+  const query = String(focused.value ?? "").toLowerCase();
+  const choices = SERVICES.filter((name) => name.includes(query))
     .slice(0, 25)
-    .map((city) => ({ name: city, value: city.toLowerCase() }));
+    .map((name) => ({ name, value: name }));
 
   await api("POST", `/interactions/${interaction.id}/callback`, {
-    type: 5,
+    type: 5, // AutocompleteResult
     data: { choices },
   });
-}
+};
 ```
 
 ```python
-CITIES = ["Amsterdam", "Berlin", "Lisbon", "London", "Madrid", "Paris", "Prague", "Vienna"]
+SERVICES = ["storefront", "payments", "search", "website"]
 
 
-async def handle_autocomplete(interaction):
-    focused = next(option for option in interaction["commandData"]["options"] if option.get("focused"))
+def find_focused_option(options: list[dict]):
+    for option in options:
+        if option.get("focused"):
+            return option
+        if "options" in option:
+            nested = find_focused_option(option["options"])
+            if nested:
+                return nested
+    return None
+
+
+async def handle_autocomplete(interaction: dict):
+    focused = find_focused_option(interaction["commandData"]["options"])
+    if not focused or focused["name"] != "service":
+        return
+
     query = str(focused.get("value", "")).lower()
+    choices = [{"name": name, "value": name} for name in SERVICES if query in name][:25]
 
-    choices = [
-        {"name": city, "value": city.lower()}
-        for city in CITIES
-        if city.lower().startswith(query)
-    ][:25]
-
-    await api("POST", f"/interactions/{interaction['id']}/callback", {
-        "type": 5,
-        "data": {"choices": choices},
-    })
+    await api.post(
+        f"/interactions/{interaction['id']}/callback",
+        json={"type": 5, "data": {"choices": choices}},  # AutocompleteResult
+    )
 ```
 
 </CodeGroup>
 
-When the person runs the command, the bot receives a normal ApplicationCommand interaction. The person can also enter a value that is not in your choices. Always validate the value.
+<Note title="Validate submitted values">
+
+Suggestions are only hints. The user can submit any value, so check it in your command handler. While they are still typing, other required options may be missing.
+
+</Note>

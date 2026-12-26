@@ -1,79 +1,100 @@
 ---
 title: Authentication
-description: Send the bot token with each request and each gateway connection.
+description: Header formats for bot tokens, OAuth2 Bearer tokens, and incoming webhook URLs.
+keywords: [auth, token, authorization, bearer, bot token, security]
 order: 3
 ---
 
-The bot authenticates with its bot token. Get the token on the **Bot** page of the [developer portal](https://frta.dev). Read [Bot user](/docs/bot-user#bot-token).
+There are three ways to authenticate. Most bots only need a bot token.
 
-## HTTP requests
+| Caller | `Authorization` header | Used for |
+| --- | --- | --- |
+| Bot | `fra_...` with no prefix | The API routes in these docs, and the gateway |
+| OAuth2 app | `Bearer fra_...` | [OAuth2 routes](/docs/oauth2#oauth2-endpoints), on behalf of a user |
+| Webhook | No header | [Posting to a webhook](/docs/webhooks#post-a-message) |
 
-Put the token in the `Authorization` header of each request. Send only the token. Do not add `Bot` or `Bearer` before it.
+## Bot tokens
+
+Generate a bot token on the **Bot** tab of your integration in the [developer portal](https://frta.dev). See [Applications](/docs/applications#bot-token).
+
+### HTTP requests
+
+Put the bot token in the `Authorization` header, with no `Bot` or `Bearer` in front.
 
 ```http
+GET /api/users/@me HTTP/1.1
+Host: app.fractura.org
 Authorization: fra_...
 ```
 
 <CodeGroup>
 
-```javascript
-const response = await fetch("https://fractura.org/api/users/@me", {
-  headers: { Authorization: process.env.BOT_TOKEN },
+```typescript
+const res = await fetch("https://app.fractura.org/api/users/@me", {
+  headers: { Authorization: process.env.BOT_TOKEN! },
 });
 
-const bot = await response.json();
-console.log(bot.id, bot.username);
+const bot = await res.json();
+console.log(bot.id, bot.displayName);
 ```
 
 ```python
-import asyncio
 import os
+import httpx
 
-import aiohttp
+api = httpx.Client(
+    base_url="https://app.fractura.org/api",
+    headers={"Authorization": os.environ["BOT_TOKEN"]},
+)
 
-
-async def main():
-    headers = {"Authorization": os.environ["BOT_TOKEN"]}
-    async with aiohttp.ClientSession(headers=headers) as http:
-        async with http.get("https://fractura.org/api/users/@me") as response:
-            bot = await response.json()
-            print(bot["id"], bot["username"])
-
-
-asyncio.run(main())
+bot = api.get("/users/@me").json()
+print(bot["id"], bot["displayName"])
 ```
 
 ```curl
-curl https://fractura.org/api/users/@me \
+curl https://app.fractura.org/api/users/@me \
   -H "Authorization: $BOT_TOKEN"
 ```
 
 </CodeGroup>
 
-## Gateway connections
+### Gateway connections
 
-Send the token in the `Identify` event. Read [Connect to the gateway](/docs/connecting).
+Send the token in the `Identify` event as soon as the WebSocket opens. See [Connect to the gateway](/docs/connecting).
 
 ```json
 { "event": "Identify", "data": { "token": "fra_..." } }
 ```
 
-## Routes for bots
+## OAuth2 access tokens
 
-Bots can call only some routes. A route that does not accept bots returns code `10025`. Each page in these documents shows only routes that a bot can call.
+An OAuth2 access token acts on behalf of a user who authorized your integration. Send it with the `Bearer` prefix:
 
-The interaction callback route accepts only bot tokens.
+```http
+GET /api/oauth2/userinfo HTTP/1.1
+Host: app.fractura.org
+Authorization: Bearer fra_...
+```
+
+These tokens expire after 1 hour and only work on the [OAuth2 endpoints](/docs/oauth2#oauth2-endpoints).
+
+## Webhook URLs
+
+A webhook URL has its own secret token in it, so do not send an `Authorization` header. Anyone with the URL can post to the channel, so keep it private.
 
 ## Errors
 
-| Code | Status | Cause |
+| Code | Status | What happened |
 | --- | --- | --- |
-| `10007` | 401 | The `Authorization` header is missing. |
-| `20001` | 401 | The token is wrong, or somebody reset it. |
-| `10025` | 403 | The route does not accept bot tokens. |
+| `10007` | 401 | The token is missing, expired, or the wrong kind for this route. |
+| `20001` | 401 | The bot token is wrong, was reset, or has a prefix in front of it. |
+| `10025` | 403 | Bots cannot use this route. |
+| `10027` | 403 | Only bots can use this route. |
+| `20005` | 403 | The account is disabled. |
+| `20030` | 403 | The account is suspended. |
 
-If you get `20001`, make sure that you copied the full token. If somebody reset the token in the portal, get the new token.
+<Danger title="Token handling">
 
-## Bot tokens and OAuth2 tokens
+Anyone with your bot token has full control of the bot in every server where it is installed. Keep tokens out of source control and client bundles. If a token leaks, reset it immediately on the **Bot** tab of the [developer portal](https://frta.dev).
 
-A bot token acts as the bot. An OAuth2 access token acts as a person who authorized your application, and uses the `Bearer` prefix. Do not send a bot token with `Bearer`. Read [OAuth2](/docs/oauth2).
+</Danger>

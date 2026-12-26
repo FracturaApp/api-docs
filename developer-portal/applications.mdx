@@ -1,60 +1,109 @@
 ---
 title: Applications
-description: Create an application in the developer portal and change its settings.
+description: Create integrations, edit the bot profile, rotate tokens, and configure visibility in the developer portal.
+keywords: [application, integration, portal, bot, avatar, bio, token, reset, delete, private]
 order: 10
 ---
 
-An application is the base of each bot and each OAuth2 integration. The [developer portal](https://frta.dev) calls an application an **integration**.
+Every bot starts as an application, which the [developer portal](https://frta.dev) calls an **integration**. Each one comes with a bot user. The bot's user ID is the same as the Application ID.
 
-Sign in to the developer portal with your Fractura account. The **Integrations** page shows all your applications.
+## Create an integration
 
-## Create an application
+<Steps>
+  <Step title="Open the developer portal">
+    Sign in at [frta.dev](https://frta.dev). The **Integrations** page lists every application you own.
+  </Step>
+  <Step title="Create the integration">
+    Select **New integration**, enter a **Name**, and select **Create**.
+  </Step>
+  <Step title="Configure your tabs">
+    Use the sidebar tabs to set up the bot profile, OAuth2 redirects, scopes, and default permissions. Use the bottom bar to **Save Changes** or **Reset** after edits.
+  </Step>
+</Steps>
 
-1. Open the [developer portal](https://frta.dev).
-2. Select **New integration**.
-3. Enter a **Name**.
-4. Select **Create**.
+## Portal tabs
 
-The portal opens the new application. Each application has these pages:
-
-| Page | Use |
+| Tab | Contents |
 | --- | --- |
-| **General information** | The name, the description, and the application id. |
-| **Bot** | Add a bot user, and reset its token. Read [Bot user](/docs/bot-user). |
-| **OAuth2** | The client secret, redirect URIs, and authorization URLs. Read [OAuth2](/docs/oauth2). |
-| **Permissions** | The permissions of the bot, and the install link. Read [Install a bot](/docs/install-a-bot). |
-| **Capabilities** | The features that the application can use. Read [Capabilities](/docs/capabilities). |
-
-When you change a setting, a bar shows at the bottom of the page. Select **Save Changes** to save, or **Reset** to discard the changes.
+| **General information** | Integration name, description, Application ID, and deletion. |
+| **Bot** | Bot avatar, display name, bio, and token reset. |
+| **OAuth2** | Client ID, client secret, authorization URL builder, redirect URIs, and the **Private** switch. See [OAuth2](/docs/oauth2). |
+| **Permissions** | Default permissions for bot installs and a copyable install link. See [Install a bot](/docs/install-a-bot). |
+| **Scopes** | Server, user, and workspace scopes the integration can request. See [Scopes](/docs/scopes). |
 
 ## General information
 
-| Field | Rule |
-| --- | --- |
-| **Name** | 1 to 80 characters. If the application has a bot, 1 to 20 characters. |
-| **Description** | Optional. At most 240 characters. |
+<Fields title="Application settings">
+  <Field name="Name" type="string" required constraint="1-80 characters">
+    Shown on consent screens and in server integration lists.
+  </Field>
+  <Field name="Description" type="string" optional constraint="up to 240 characters">
+    Short summary of the integration.
+  </Field>
+  <Field name="Application ID" type="snowflake" readOnly>
+    Unique ID for the integration. Also used as your OAuth2 `client_id` and your bot's user ID.
+  </Field>
+</Fields>
 
-The page also shows the **Application ID**. Use the copy button to copy it. The application id is also the client id for OAuth2 and the user id of the bot.
+## Bot profile
+
+Edit how your bot appears in servers on the **Bot** tab and select **Save Changes**:
+
+<Fields title="Bot profile fields">
+  <Field name="Avatar" type="image" optional constraint="PNG, JPEG, WebP, or GIF, up to 10 MiB">
+    Uploaded via **Change avatar**.
+  </Field>
+  <Field name="Username" type="string" required constraint="1-20 characters">
+    Returned as `displayName` in API responses. Saving a new integration name changes this too.
+  </Field>
+  <Field name="Bio" type="string" optional constraint="up to 190 characters">
+    Shown on the bot profile. Supports the [bio Markdown subset](/docs/markdown#bot-bio).
+  </Field>
+</Fields>
 
 <Note>
 
-If the application has a bot, a change to the name also changes the username of the bot.
+A bot cannot edit its own display name, avatar, or bio through the HTTP API. Change those fields from the **Bot** tab in the portal.
 
 </Note>
 
+## Bot token
+
+To generate or rotate your bot token:
+
+1. Open the **Bot** tab.
+2. In **Bot token**, select **Reset token** and confirm.
+3. Complete the MFA prompt if multi-factor authentication is enabled on your account.
+4. Copy the token right away. The portal displays it only once.
+
+Bot tokens do not expire on a schedule. Resetting a token invalidates the previous token for HTTP requests and for future gateway `Identify` or resume calls.
+
+<Danger title="Token security">
+
+Keep bot tokens out of source files, browser bundles, and mobile apps. If a token is exposed, reset it immediately.
+
+</Danger>
+
+## Private and public integrations
+
+The **Private** switch on the **OAuth2** tab controls who can authorize or install your application:
+
+- **Private enabled:** only you can authorize or install it. Other users are prevented from authorizing the application.
+- **Private disabled:** any Fractura user can authorize it, and anyone with **Manage Server** can install its bot.
+
 ## Limits
 
-You can own at most 150 applications with a bot user. There is no limit for applications without a bot.
+- Up to **150 integrations** per owner.
+- Up to **10 OAuth2 redirect URIs** per integration (each up to 2,048 characters).
 
-## Delete an application
+## Delete an integration
 
 1. Open **General information**.
-2. Select **Delete** in the "Delete integration" section.
-3. Type the name of the application.
-4. Select **Delete**.
+2. In the **Delete integration** section, select **Delete**.
+3. Type the exact integration name to confirm, then select **Delete**.
 
-<Caution>
+<Danger title="Permanent deletion">
 
-This deletes the application and its bot user. Fractura revokes the bot token and removes the bot from all servers. You cannot undo this action.
+Deleting an integration removes the application, revokes its bot token and OAuth2 secrets, deletes the bot user, and removes the bot from every server. This cannot be undone.
 
-</Caution>
+</Danger>

@@ -1,0 +1,124 @@
+---
+title: Servers
+description: Read and update a server, check which features it has, and manage its vanity URL.
+keywords: [servers, ServerFeatures, vanity url, uploadLimitBytes, leave, 50065]
+order: 50
+---
+
+A server is a space with its own channels, members, and roles. Your bot is a member of every server it is installed in.
+
+If your bot is connected to the gateway, it receives each server in full through [`ServerCreate`](/docs/events#servercreate). Keep that in memory instead of requesting the server again.
+
+## Server object
+
+<Fields title="Server fields" kind="response">
+  <Field name="id" type="snowflake">Server ID. The `@everyone` role has the same ID.</Field>
+  <Field name="name" type="string">Server name.</Field>
+  <Field name="description" type="string" nullable>Server description.</Field>
+  <Field name="iconHash" type="string" nullable>Icon hash. See [CDN and media URLs](/docs/http#cdn-and-media-urls).</Field>
+  <Field name="ownerId" type="snowflake">User ID of the owner.</Field>
+  <Field name="workspaceId" type="snowflake" nullable>Workspace the server belongs to.</Field>
+  <Field name="features" type="string[]">[Features](#server-features) the server has.</Field>
+  <Field name="memberChannelId" type="snowflake" nullable>Channel where join messages are posted.</Field>
+  <Field name="uploadLimitBytes" type="integer">Largest file that can be uploaded here, in bytes.</Field>
+</Fields>
+
+### Server features
+
+`features` lists what a server has beyond the basics. If a request needs a feature the server doesn't have, it fails with `403` and code `50065`. The error's `feature` field names the missing one.
+
+Ignore features you don't recognize.
+
+| Feature | What it means |
+| --- | --- |
+| `VanityUrl` | The server can have a [vanity URL](#vanity-url). |
+| `MeetingRecordings` | Meetings can be recorded. |
+| `Uploads500Mb` | Files can be up to 500 MB. Read the exact limit from `uploadLimitBytes`. |
+| `Uploads1Gb` | Files can be up to 1 GB. Read the exact limit from `uploadLimitBytes`. |
+| `CustomUploadLimit` | The server has its own upload limit. Read it from `uploadLimitBytes`. |
+| `ChannelRestore7d` | Deleted channels can be [restored](/docs/channels#restore-a-channel) for 7 days. |
+| `ChannelRestore30d` | Deleted channels can be restored for 30 days. |
+| `CustomRestoreWindow` | The server has its own restore period. |
+| `Discoverable` | The server is listed in public discovery. |
+| `Official` | The server is run by Fractura. |
+| `OpenSource` | The server belongs to an open source project. |
+| `WorkspacePublicServer` | Anyone in the workspace can find and join the server. |
+| `WorkspaceRequiredServer` | Everyone in the workspace is added to the server and can't leave. |
+
+## List servers
+
+<Endpoint method="GET" path="/servers" auth="Bot token" status={200} />
+
+Returns every server your bot is in. Each entry has the server's `id`, `name`, `iconHash`, `ownerId`, `workspaceId`, and `features`.
+
+## Get a server
+
+<Endpoint method="GET" path="/servers/:serverId" auth="Bot token" status={200} />
+
+Returns the [Server object](#server-object) with these extra fields:
+
+<Fields title="Additional fields" kind="response">
+  <Field name="channels" type="Channel[]">All channels. The ones your bot can't view are [hidden](/docs/channels#hidden-channels).</Field>
+  <Field name="roles" type="Role[]">All roles, highest first.</Field>
+  <Field name="emojis" type="Emoji[]">All custom emojis, without `user`.</Field>
+</Fields>
+
+## Update a server
+
+<Endpoint method="PATCH" path="/servers/:serverId" auth="Bot token" permissions={["Manage Server"]} status={200} />
+
+Send only the fields you want to change. Returns the updated [Server object](#server-object).
+
+<Fields title="Request body">
+  <Field name="name" type="string" optional constraint="2-100 characters">Server name.</Field>
+  <Field name="description" type="string" optional nullable constraint="up to 1,000 characters">Server description. `null` removes it.</Field>
+  <Field name="iconAttachmentId" type="snowflake" optional nullable>[Uploaded](/docs/attachments#choose-the-type-and-context) server icon. `null` removes the icon.</Field>
+  <Field name="memberChannelId" type="snowflake" optional nullable>Channel for join messages. `null` turns them off.</Field>
+</Fields>
+
+## Leave a server
+
+<Endpoint method="POST" path="/servers/:serverId/leave" auth="Bot token" status={204} />
+
+Your bot leaves the server, but the app stays installed there. An admin can add the bot back with the [install link](/docs/install-a-bot).
+
+## Vanity URL
+
+A vanity URL is a custom invite link, such as `app.fractura.org/invite/acme-eng`. The server needs the `VanityUrl` [feature](#server-features).
+
+### Get the vanity URL
+
+<Endpoint method="GET" path="/servers/:serverId/vanity-url" auth="Bot token" status={200} />
+
+```json
+{ "code": "acme-eng" }
+```
+
+`code` is `null` if the server hasn't set one.
+
+### Set the vanity URL
+
+<Endpoint method="PUT" path="/servers/:serverId/vanity-url" auth="Bot token" permissions={["Manage Server"]} status={200} />
+
+<Fields title="Request body">
+  <Field name="code" type="string" required nullable constraint="2-32 characters">Lowercase letters, numbers, and hyphens. `null` removes the vanity URL.</Field>
+</Fields>
+
+### Check if a code is available
+
+<Endpoint method="GET" path="/servers/:serverId/vanity-url/availability" auth="Bot token" permissions={["Manage Server"]} status={200} />
+
+Pass the code as `?code=acme-eng`.
+
+```json
+{ "available": true }
+```
+
+## Errors
+
+| Code | Status | What happened |
+| --- | --- | --- |
+| `10003` | 404 | The server doesn't exist, or your bot isn't in it. |
+| `50025` | 400 | Your bot can't leave a server its workspace requires. |
+| `50048` | 409 | Another server uses this vanity code. |
+| `50065` | 403 | The server doesn't have the required feature. |
