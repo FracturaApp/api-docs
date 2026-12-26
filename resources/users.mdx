@@ -1,33 +1,36 @@
 ---
 title: Users
-description: Read the bot user, other users, and set the presence of the bot.
-order: 66
+description: Read user accounts and profiles, inspect user flags, and update your bot's online status and custom status.
+keywords: [users, displayName, user flags, presence, customStatus, notificationsPaused, profile]
+order: 69
 ---
+
+Every human account, bot, and webhook in Fractura is represented as a **User** object.
 
 ## User object
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `id` | string | The user id. For a bot, this is the application id. |
-| `username` | string | The username. |
-| `displayName` | ?string | The display name. If it is `null`, show `username`. |
-| `discriminator` | string | `"0"` for bots. |
-| `avatarHash` | ?string | The avatar hash. |
-| `flags` | string | The [user flags](#user-flags), as a decimal string. |
-| `privateFlags` | string | Flags for the account state. |
+<Fields title="User fields">
+  <Field name="id" type="snowflake" required>User ID. For a bot, this equals the Application ID.</Field>
+  <Field name="displayName" type="string" required>User's display name (always a non-null string).</Field>
+  <Field name="avatarHash" type="string" nullable>Avatar hash (serve via [CDN](/docs/http#cdn--media-urls)).</Field>
+  <Field name="flags" type="string" required>Decimal string bitfield of [user flags](#user-flags).</Field>
+  <Field name="privateFlags" type="string" required>Decimal string bitfield (for other users, only bit `32` `Quarantined` is exposed).</Field>
+</Fields>
 
 ### User flags
 
-| Value | Name |
-| --- | --- |
-| `1` | Staff |
-| `2` | BugHunterLevel1 |
-| `4` | BugHunterLevel2 |
-| `8` | Bot |
-| `16` | Webhook |
-| `32` | GitHub |
+| Bit | Name | Meaning |
+| --- | --- | --- |
+| `1` | `Staff` | Fractura employee. |
+| `2` | `BugHunterLevel1` | Bug Hunter Level 1. |
+| `4` | `BugHunterLevel2` | Bug Hunter Level 2. |
+| `8` | `Bot` | Bot account. |
+| `16` | `Webhook` | Incoming webhook author. |
+| `32` | `GitHub` | GitHub integration author. |
+| `64` | `SlackImport` | Historical author created by a Slack import. |
+| `128` | `External` | External federated/shared-channel user. |
 
-To check if a user is a bot, test bit `8`:
+Test whether a user is a bot by checking bit `8`:
 
 <CodeGroup>
 
@@ -36,56 +39,83 @@ const isBot = (BigInt(user.flags) & 8n) !== 0n;
 ```
 
 ```python
-is_bot = int(user["flags"]) & 8 != 0
+is_bot = (int(user["flags"]) & 8) != 0
 ```
 
 </CodeGroup>
 
-## Get the bot user
+## Read users & profiles
 
-<Endpoint method="GET" path="/users/@me" />
+### Get the bot user
 
-Returns the bot user.
+<Endpoint method="GET" path="/users/@me" auth="Bot token" status={200} />
 
-## Get a user
+Returns the bot's user object along with `name` (`?string`) and `bannerHash` (`?string`).
 
-<Endpoint method="GET" path="/users/:userId" />
+### Get the bot's profile
 
-Returns a user.
+<Endpoint method="GET" path="/users/@me/profile" auth="Bot token" status={200} />
 
-<Endpoint method="GET" path="/users/:userId/profile" />
+Returns `{ headline, intent, bio, locale, timeZone, workingHours }`.
 
-Returns `bio` and `connections`. Each connection has `type`, `externalId`, and `externalUsername`.
+### Get another user
 
-## Set the presence
+<Endpoint method="GET" path="/users/:userId" auth="Bot token" status={200} />
 
-<Endpoint method="PATCH" path="/users/@me/presence" />
+Returns the [User object](#user-object) for `:userId`, or `404` (`40006` `UserNotFound`).
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `status?` | integer | `0` invisible, `1` online, `2` idle, or `3` do not disturb. |
-| `customStatus?` | ?string | At most 128 characters. |
+### Get another user's profile
 
-You can also set the presence on the gateway with [`PresenceUpdate`](/docs/connecting#presenceupdate).
+<Endpoint method="GET" path="/users/:userId/profile" auth="Bot token" scopes={["presence.read"]} status={200} />
+
+For bot callers, returns `{ bannerHash: ?string, outOfOffice: ?OutOfOffice }`. Reading another user's `outOfOffice` requires the `presence.read` scope in a shared server (otherwise `outOfOffice` is `null`).
+
+## Set bot presence
+
+Bot presence is updated **exclusively via HTTP** (the gateway does not accept `PresenceUpdate` frames from bots). Presence settings persist across reconnects, and other users see the bot's status while it has an active gateway connection. Bots cannot publish activities and never transition to Idle automatically.
+
+<Endpoint method="PATCH" path="/users/@me/presence" auth="Bot token" status={200} />
+
+Rate limit: **120 requests per minute** per bot.
+
+<Fields title="Presence body">
+  <Field name="status" type="integer" optional>
+    `0` Appear offline, `1` Online, `2` Away / Idle, or `4` Active. (Value `3` is invalid and returns `400` `40008` `InvalidPresenceStatus`.)
+  </Field>
+  <Field name="customStatus" type="object" optional nullable>
+    Pass `null` to clear, or `{ text?: string (≤128 chars), emoji?: { id?: ?snowflake, name?: string (≤64 chars) }, expiresAt?: string (ISO 8601, within 1 year) }`. Custom emojis must belong to a server the bot is a member of.
+  </Field>
+  <Field name="notificationsPaused" type="object" optional nullable>
+    Pass `null` to clear, or `{ until: string | null }` (ISO 8601).
+  </Field>
+</Fields>
+
+Returns `{ status, statusUntil, customStatus, notificationsPaused }`.
 
 <CodeGroup>
 
 ```javascript
-await api("PATCH", "/users/@me/presence", { status: 1, customStatus: "Type /help" });
+await api("PATCH", "/users/@me/presence", {
+  status: 1,
+  customStatus: {
+    text: "Monitoring deploys · /status",
+    emoji: { name: "🟢" },
+  },
+});
 ```
 
 ```python
-await api("PATCH", "/users/@me/presence", {"status": 1, "customStatus": "Type /help"})
+await api("PATCH", "/users/@me/presence", {
+    "status": 1,
+    "customStatus": {
+        "text": "Monitoring deploys · /status",
+        "emoji": {"name": "🟢"},
+    },
+})
 ```
 
 </CodeGroup>
 
-## Change the bot profile
+## Updating the bot's display name, avatar, or bio
 
-A bot cannot change its username, avatar, or bio with the API. Change them in the [developer portal](/docs/bot-user).
-
-<Caution>
-
-Do not call `DELETE /auth/logout` with the bot token. This route deletes the token. You must then reset the token in the developer portal.
-
-</Caution>
+Bots cannot modify their own profile via HTTP (`PATCH /users/@me` and `PATCH /users/@me/profile` reject bot tokens with `403` `10025`). Manage the bot's display name, avatar, and bio on the **Bot** tab of the [developer portal](/docs/bot-user).

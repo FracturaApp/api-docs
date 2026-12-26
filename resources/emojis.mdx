@@ -1,60 +1,60 @@
 ---
 title: Emojis
-description: List, add, rename, and delete the custom emojis of a server.
-order: 64
+description: List, upload, rename, and delete custom server emojis.
+keywords: [emojis, custom emoji, animated, upload, 250 limit]
+order: 67
 ---
 
-A server can have at most 250 custom emojis. To use a custom emoji in text, write `<:name:id>`, or `<a:name:id>` for an animated emoji. Read [Markdown](/docs/markdown#emoji).
+Each server supports up to **250 custom emojis**. Reference custom emojis in messages and text components as `<:name:id>` (static) or `<a:name:id>` (animated). Serve emoji images from the CDN at `https://fracturacdn.org/icons/emoji/{emojiId}/{name}.{webp|gif}`.
 
 ## Emoji object
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `id` | string | The emoji id. |
-| `name` | string | 2 to 32 characters: letters, numbers, and `_`. |
-| `animated` | boolean | `true` for a GIF emoji. |
-| `creatorId` | string | The user who added the emoji. |
-| `user?` | object | The user who added the emoji. Only in the list response. |
+<Fields title="Emoji fields">
+  <Field name="id" type="snowflake" required>Emoji ID.</Field>
+  <Field name="name" type="string" required constraint="2–32 chars · ^[a-zA-Z0-9_]+$">Emoji shortcode name.</Field>
+  <Field name="animated" type="boolean" required>`true` for animated emojis.</Field>
+  <Field name="creatorId" type="snowflake" required>User ID of the creator.</Field>
+  <Field name="user" type="User" optional>Creator user object. Present in list, create, and rename responses (omitted in `GET /servers/:serverId`).</Field>
+</Fields>
 
 ## List emojis
 
-<Endpoint method="GET" path="/servers/:serverId/emojis" />
+<Endpoint method="GET" path="/servers/:serverId/emojis" auth="Bot token" status={200} />
 
-Returns all custom emojis of the server.
+Returns all custom emojis in the server.
 
 ## Add an emoji
 
-<Endpoint method="POST" path="/servers/:serverId/emojis" />
+<Endpoint method="POST" path="/servers/:serverId/emojis" auth="Bot token" permissions={["Create Emojis"]} status={200} />
 
-The bot needs Create Emojis. Create Emojis needs the `admin_actions` grant.
+First upload the image via [`POST /attachments`](/docs/attachments) with `type: 2` (Emoji), `contextType: 1` (Server), and `contextId: serverId`. Accepted formats: **PNG, GIF, or WebP**, up to **256 KiB**.
 
-First, upload the image as an [attachment](/docs/attachments) with `type` `2`, `contextType` `1`, and the server id as `contextId`. The image must be PNG, GIF, or WebP, and at most 256 KiB.
-
-| Field | Type | Description |
-| --- | --- | --- |
-| `name` | string | 2 to 32 characters: letters, numbers, and `_`. |
-| `attachmentId` | string | The id of the uploaded image. |
-
-The response contains the emoji.
+<Fields title="Create emoji body">
+  <Field name="name" type="string" required constraint="2–32 chars · ^[a-zA-Z0-9_]+$">Unique emoji name within the server.</Field>
+  <Field name="attachmentId" type="snowflake" required>Attachment ID from the upload step.</Field>
+</Fields>
 
 ## Rename an emoji
 
-<Endpoint method="PATCH" path="/servers/:serverId/emojis/:emojiId" />
+<Endpoint method="PATCH" path="/servers/:serverId/emojis/:emojiId" auth="Bot token" permissions={["Create Emojis"]} status={200} />
 
-The bot needs Create Emojis. Send `{ "name": "new_name" }`.
+Send `{ "name": "new_name" }`. Returns the updated Emoji object.
 
 ## Delete an emoji
 
-<Endpoint method="DELETE" path="/servers/:serverId/emojis/:emojiId" />
+<Endpoint method="DELETE" path="/servers/:serverId/emojis/:emojiId" auth="Bot token" permissions={["Delete Emojis"]} status={204} />
 
-The bot needs Delete Emojis. The response has status `204`.
+Deletes the custom emoji permanently.
 
 ## Errors
 
 | Code | Status | Cause |
 | --- | --- | --- |
-| `50033` | 404 | The emoji does not exist. |
-| `50034` | 400 | The server already has an emoji with this name. |
-| `50035` | 400 | The server has 250 emojis. |
-| `61000` | 404 | The attachment does not exist. |
-| `61005` | 403 | Another user uploaded the attachment. |
+| `50033` | 404 | Emoji does not exist. |
+| `50034` | 400 | An emoji with this name already exists in the server. |
+| `50035` | 400 | Server has reached the 250-emoji limit. |
+| `61000` | 404 | Attachment does not exist. |
+| `61003` | 400 | Attachment has already been used. |
+| `61005` | 403 | Attachment was uploaded by another user. |
+| `61006` | 400 | Attachment was not uploaded with `type: 2` (Emoji). |
+| `61013` | 400 / 408 | Image processing failed or timed out. |

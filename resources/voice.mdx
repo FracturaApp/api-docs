@@ -1,0 +1,59 @@
+---
+title: Voice
+description: Observe real-time voice and stage state over the gateway and moderate voice participants via HTTP.
+keywords: [voice, stage, mute, deafen, move, disconnect, voice.read, VoiceStateUpdate, StageStateUpdate]
+order: 66
+---
+
+Bots can observe who is connected to voice and stage channels (via the `voice.read` scope) and perform server-side voice moderation actions (mute, deafen, move, disconnect).
+
+<Note title="Audio streaming not available for bots">
+
+Bots cannot join voice channels or stream/receive audio or video media through the public API. Voice endpoints available to bots are strictly for observing voice state and moderating connected participants.
+
+</Note>
+
+## Reading voice & stage state
+
+Enable the `voice.read` scope (which requires `bot`) on **Scopes** in the [developer portal](https://frta.dev) and ensure the bot holds **View Channels** on the target voice or stage channels:
+
+- Initial states arrive in `ReadySupplemental` and `ServerCreate` (`voiceChannels`, `voiceStates`).
+- Live changes arrive as [`VoiceStateUpdate`](/docs/events#presence-voice--stage) (`userId`, `channelId`, `serverId`, `sessionId`, `selfMute`, `selfDeaf`, `serverMute`, `serverDeaf`, `streaming`, `video`, `previousChannelId?`) and [`StageStateUpdate`](/docs/events#presence-voice--stage) (`channelId`, `serverId`, `hosts`, `speakers`, `requests`).
+
+## Voice moderation
+
+Voice moderation endpoints check channel permissions only — they do **not** enforce role hierarchy. Rate limit: **120 requests per minute** per channel.
+
+### Mute or deafen a member
+
+<Endpoint method="PATCH" path="/channels/:channelId/voice/moderate/:userId" auth="Bot token" permissions={["Mute Members", "Deafen Members"]} status={200} />
+
+Pass `serverMute` (requires **Mute Members**) and/or `serverDeaf` (requires **Deafen Members**):
+
+<CodeGroup>
+
+```javascript
+await api("PATCH", `/channels/${voiceChannelId}/voice/moderate/${userId}`, {
+  serverMute: true,
+});
+```
+
+```python
+await api("PATCH", f"/channels/{voice_channel_id}/voice/moderate/{user_id}", {
+    "serverMute": True,
+})
+```
+
+</CodeGroup>
+
+### Move a member to another voice channel
+
+<Endpoint method="POST" path="/channels/:channelId/voice/moderate/:userId/move" auth="Bot token" permissions={["Move Members"]} status={200} />
+
+Moves the connected member from `:channelId` to `{ "channelId": "<destinationChannelId>" }`. The bot needs **Move Members** in both the source and destination channels, and the target member must hold **Connect** in the destination channel.
+
+### Disconnect a member
+
+<Endpoint method="DELETE" path="/channels/:channelId/voice/moderate/:userId" auth="Bot token" permissions={["Move Members"]} status={204} />
+
+Disconnects the member from `:channelId`.
