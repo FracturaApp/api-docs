@@ -1,15 +1,15 @@
 ---
 title: Autocomplete
 description: Return dynamic slash command suggestions while users type.
-keywords: [autocomplete, focused, choices, callback type 5, subcommands]
-order: 26
+keywords: [autocomplete, focused, choices, AutocompleteResult, subcommands]
+order: 21
 ---
 
 Autocomplete returns dynamic option suggestions while a user types a slash command. Use it when choices come from a database, change frequently, or exceed the 25-item cap of static `choices`.
 
 ## 1. Enable autocomplete
 
-Set `autocomplete: true` on a command option (recommended on `String` `3`, `Integer` `4`, or `Number` `10`). `autocomplete` cannot be combined with `choices` or `variadic`.
+Set `autocomplete: true` on a command option (recommended on [`String`](/docs/slash-commands#option-types), [`Integer`](/docs/slash-commands#option-types), or [`Number`](/docs/slash-commands#option-types) options). `autocomplete` cannot be combined with `choices` or `variadic`.
 
 ```json
 {
@@ -29,26 +29,34 @@ Set `autocomplete: true` on a command option (recommended on `String` `3`, `Inte
 
 ## 2. Find the focused option and respond
 
-After the user pauses typing, Fractura sends an `Autocomplete` interaction (`type: 4`). The option being edited has `focused: true`.
+After the user pauses typing, Fractura sends an [`Autocomplete`](/docs/receiving#interaction-types) interaction. The option currently being edited has `focused: true`.
 
 <Caution title="Subcommands nest options">
 
-When an autocomplete option belongs to a `Subcommand` or `SubcommandGroup`, it sits inside nested `options` arrays. Walk `commandData.options` recursively instead of checking only the top level.
+When an autocomplete option belongs to a [`Subcommand`](/docs/slash-commands#option-types) or [`SubcommandGroup`](/docs/slash-commands#option-types), it sits inside nested `options` arrays. Walk `commandData.options` recursively instead of checking only the top level.
 
 </Caution>
 
-Reply with **callback type `5`** (`AutocompleteResult`) within **3 seconds**. Missing the 3-second deadline fails silently and displays no suggestions.
+Reply with an [`AutocompleteResult`](/docs/responding#callback-types) callback within **3 seconds**. Missing the 3-second deadline fails silently and shows no suggestions.
 
 <Fields title="AutocompleteResult data">
   <Field name="choices" type="Choice[]" required constraint="0-25 items">
-    Array of `{ name, value }`. `name` is 1-100 characters (shown in the dropdown). `value` is a string (0-100 characters) or number (delivered on command submit).
+    Suggestions to display in the dropdown.
+    <Fields nested>
+      <Field name="name" type="string" required constraint="1-100 chars">
+        Label shown in the dropdown.
+      </Field>
+      <Field name="value" type="string | number" required constraint="string 0-100 chars">
+        Value delivered when the user submits the command.
+      </Field>
+    </Fields>
   </Field>
 </Fields>
 
 <CodeGroup>
 
 ```typescript
-const SERVICES = ["api", "billing-api", "gateway", "jobs", "media-server", "web"];
+const SERVICES = ["storefront", "payments", "search", "website"];
 
 interface CommandOption {
   name: string;
@@ -68,7 +76,10 @@ const findFocusedOption = (options: CommandOption[] = []): CommandOption | null 
   return null;
 };
 
-const handleAutocomplete = async (interaction: { id: string; commandData: { options: CommandOption[] } }) => {
+const handleAutocomplete = async (interaction: {
+  id: string;
+  commandData: { options: CommandOption[] };
+}) => {
   const focused = findFocusedOption(interaction.commandData.options);
   if (!focused || focused.name !== "service") return;
 
@@ -78,14 +89,14 @@ const handleAutocomplete = async (interaction: { id: string; commandData: { opti
     .map((name) => ({ name, value: name }));
 
   await api("POST", `/interactions/${interaction.id}/callback`, {
-    type: 5,
+    type: 5, // AutocompleteResult
     data: { choices },
   });
 };
 ```
 
 ```python
-SERVICES = ["api", "billing-api", "gateway", "jobs", "media-server", "web"]
+SERVICES = ["storefront", "payments", "search", "website"]
 
 
 def find_focused_option(options: list[dict]):
@@ -109,7 +120,7 @@ async def handle_autocomplete(interaction: dict):
 
     await api.post(
         f"/interactions/{interaction['id']}/callback",
-        json={"type": 5, "data": {"choices": choices}},
+        json={"type": 5, "data": {"choices": choices}},  # AutocompleteResult
     )
 ```
 
@@ -117,6 +128,6 @@ async def handle_autocomplete(interaction: dict):
 
 <Note title="Validate submitted values">
 
-Autocomplete values are not validated, and other required options may be missing while the user is typing. When the user submits the command (`ApplicationCommand` type `2`), they can enter a value outside your suggestions, so validate it in your command handler.
+Autocomplete values are not validated, and other required options may be missing while the user is typing. When the user submits the [`ApplicationCommand`](/docs/receiving#interaction-types), they can still pass a value outside your suggestions, so validate it in your command handler.
 
 </Note>

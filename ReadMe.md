@@ -1,6 +1,6 @@
 # Fractura developer documentation
 
-Published at [frta.dev/docs](https://frta.dev/docs).
+Published at [frta.dev/docs](https://frta.dev/docs). Append `.md` to any `/docs/<slug>` URL (or fetch `/docs.md` / `/llms.txt`) for raw Markdown.
 
 ## Structure
 
@@ -18,7 +18,7 @@ The developer portal registers these components globally (do not import them):
 - `<CodeGroup>` for multi-language fenced code blocks (`typescript`, `python`, `curl`, etc.)
 - `<Note>`, `<Tip>`, `<Caution>`, `<Danger>` callouts (optional `title` prop; leave a blank line inside opening and closing tags)
 - `<Badge tone="default|primary|info|success|warning|danger">`
-- `<Fields title="...">` and `<Field name="..." type="..." required optional nullable readOnly deprecated defaultValue="..." constraint="...">`
+- `<Fields title="..." kind="request|response" nested>` and `<Field name="..." type="..." required optional nullable readOnly deprecated defaultValue="..." constraint="...">`
 - `<Steps>` and `<Step title="...">`
 - `<CardGrid cols={2|3}>` and `<Card title="..." description="..." href="..." badge="..." />`
 - `<Tabs>` and `<Tab label="...">`
@@ -28,8 +28,10 @@ The developer portal registers these components globally (do not import them):
 
 ## Writing conventions
 
-- Base URL: `https://app.fractura.org/api`. Gateway URL: call `GET /gateway/bot` (stable `wss://app.fractura.org/gateway`). CDN: `https://fracturacdn.org`.
-- TypeScript examples target Node.js 22+ or Bun using `fetch` and `ws`.
+- Base URL: `https://app.fractura.org/api`. Gateway URL: call `GET /gateway/bot`. CDN: `https://fracturacdn.org`.
+- TypeScript examples target Node.js 22+ or Bun using `fetch`, `ws`, and `async` arrow functions.
 - Python examples target Python 3.10+ using `httpx` (and `aiohttp` for the gateway).
 - Short examples use the `api` helper from [HTTP API](/docs/http).
-- Only document public bot and OAuth2 endpoints, payloads, and events.
+- Define each enum once in its own table and link to it by name elsewhere instead of repeating numeric codes in prose.
+- Use `<Fields kind="response">` for response objects (never mark response fields `required`) and `<Fields nested>` for sub-objects instead of inline `{ a, b, c }` strings.
+- Never document internal-only fields, operational implementation details, anti-abuse thresholds, or hardcoded rate-limit numbers.

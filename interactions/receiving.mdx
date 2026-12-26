@@ -2,23 +2,23 @@
 title: Receive interactions
 description: Handle InteractionCreate events for slash commands, message components, forms, modals, and autocomplete.
 keywords: [interactions, InteractionCreate, commandData, componentData, modalData, formData, deadline]
-order: 21
+order: 22
 ---
 
 An interaction fires whenever a user runs a slash command, clicks a button, picks from a select, submits an inline form, types in an autocomplete option, or submits or closes a modal.
 
-Interactions are delivered only over the WebSocket [gateway](/docs/connecting) as `InteractionCreate` events (`data: { interaction }`). There is no HTTP webhook endpoint for receiving interactions, so your bot needs an active gateway connection.
+Fractura delivers interactions over your WebSocket [gateway](/docs/connecting) connection as `InteractionCreate` events (`data: { interaction }`), so your bot must stay connected to the gateway to receive them.
 
 <Caution title="Deadlines and sharding">
 
-- Send a callback within **8 seconds** of `createdAt` (or **3 seconds** for autocomplete). If your bot is offline or misses the deadline, the user gets an error.
+- Send a callback within **8 seconds** of `createdAt` (otherwise the user sees an error). [`Autocomplete`](/docs/autocomplete) has a **3-second** deadline and fails silently with no suggestions.
 - On sharded bots, **only shard `0`** receives `InteractionCreate` events for all servers. See [Sharding](/docs/connecting#sharding).
 
 </Caution>
 
 ## Interaction types
 
-| Type | Name | Trigger | Required scope |
+| Value | Name | Trigger | Required scope |
 | --- | --- | --- | --- |
 | `2` | `ApplicationCommand` | User runs a slash command. | `commands` |
 | `3` | `MessageComponent` | User clicks a button, overflow item, or select on a message. | Active install |
@@ -28,55 +28,55 @@ Interactions are delivered only over the WebSocket [gateway](/docs/connecting) a
 | `7` | `FormSubmit` | User submits an inline [form](/docs/components#forms) in a message. | Active install |
 | `8` | `ModalComponent` | User clicks a button inside an open modal. | Active install |
 
-Interactions happen in server channels where the user has **View Channels** and **Send Messages** (checked on the parent channel for threads). On an [ephemeral message](/docs/responding#ephemeral-messages), only the recipient can interact with components.
+Interactions fire in server channels where the user has **View Channels** and **Send Messages** (checked on the parent channel for threads). On an [ephemeral message](/docs/responding#ephemeral-messages), only the recipient can interact with components.
 
 ## Interaction object
 
-<Fields title="Interaction fields">
-  <Field name="id" type="snowflake" required>
-    Interaction ID. Pass this in `POST /interactions/:interactionId/callback`.
+<Fields title="Interaction fields" kind="response">
+  <Field name="id" type="snowflake">
+    Interaction ID. Pass this to [`POST /interactions/:interactionId/callback`](/docs/responding).
   </Field>
-  <Field name="type" type="integer" required>
-    Interaction type (`2`-`8`).
+  <Field name="type" type="integer">
+    One of the [interaction types](#interaction-types).
   </Field>
-  <Field name="applicationId" type="snowflake" required>
+  <Field name="applicationId" type="snowflake">
     Your Application ID.
   </Field>
-  <Field name="serverId" type="snowflake" required>
+  <Field name="serverId" type="snowflake">
     Server where the interaction occurred.
   </Field>
-  <Field name="channelId" type="snowflake" required>
+  <Field name="channelId" type="snowflake">
     Channel or thread where the interaction occurred.
   </Field>
-  <Field name="user" type="User" required>
-    User who triggered the interaction (`id`, `displayName`, `avatarHash`, `flags`, `privateFlags`).
+  <Field name="user" type="User">
+    User who triggered the interaction.
   </Field>
   <Field name="message" type="Message" optional>
-    Present on types `3` (`MessageComponent`) and `7` (`FormSubmit`). The message containing the component.
+    Present on [`MessageComponent`](#interaction-types) and [`FormSubmit`](#interaction-types). The message containing the component.
   </Field>
   <Field name="commandData" type="CommandData" optional>
-    Present on types `2` (`ApplicationCommand`) and `4` (`Autocomplete`).
+    Present on [`ApplicationCommand`](#interaction-types) and [`Autocomplete`](#interaction-types).
   </Field>
   <Field name="componentData" type="ComponentData" optional>
-    Present on types `3` (`MessageComponent`) and `8` (`ModalComponent`).
+    Present on [`MessageComponent`](#interaction-types) and [`ModalComponent`](#interaction-types).
   </Field>
   <Field name="modalData" type="ModalData" optional>
-    Present on types `5` (`ModalSubmit`), `6` (`ModalCancel` with empty `fields`), and `8` (`ModalComponent` with current draft field values).
+    Present on [`ModalSubmit`](#interaction-types), [`ModalCancel`](#interaction-types) (empty `fields`), and [`ModalComponent`](#interaction-types) (current draft values).
   </Field>
   <Field name="formData" type="FormData" optional>
-    Present on type `7` (`FormSubmit`).
+    Present on [`FormSubmit`](#interaction-types).
   </Field>
   <Field name="attachments" type="Record<snowflake, Attachment>" optional>
-    Present on types `2` and `5` when files were supplied through an `Attachment` option or a `FileUpload` input. Keyed by attachment ID.
+    Present on [`ApplicationCommand`](#interaction-types) and [`ModalSubmit`](#interaction-types) when files were uploaded through an [`Attachment`](/docs/slash-commands#option-types) option or [`FileUpload`](/docs/component-reference#fileupload) input. Keyed by attachment ID.
   </Field>
-  <Field name="createdAt" type="string" required>
+  <Field name="createdAt" type="string">
     ISO 8601 timestamp when the interaction was created.
   </Field>
 </Fields>
 
 <Note>
 
-Interactions do not include a `member` object, precomputed permissions, or resolved user/role/channel objects. Entity options and selects carry raw snowflake IDs; look up details with [`GET /servers/:serverId/members/:userId`](/docs/members#get-a-member) or from your gateway cache.
+Interactions carry raw snowflake IDs for selected users, roles, and channels rather than full member or resolved objects. Look up details with [`GET /servers/:serverId/members/:userId`](/docs/members#get-a-member) or from your gateway cache.
 
 </Note>
 
@@ -97,8 +97,7 @@ Interactions do not include a `member` object, precomputed permissions, or resol
         "id": "1260000000000000000",
         "displayName": "Sam",
         "avatarHash": null,
-        "flags": "0",
-        "privateFlags": "0"
+        "flags": "0"
       },
       "commandData": {
         "commandId": "1290000000000000000",
@@ -117,25 +116,45 @@ Interactions do not include a `member` object, precomputed permissions, or resol
 
 ### `commandData`
 
-<Fields title="commandData">
-  <Field name="commandId" type="snowflake" required>
+<Fields title="commandData" kind="response">
+  <Field name="commandId" type="snowflake">
     Invoked command ID.
   </Field>
-  <Field name="name" type="string" required>
+  <Field name="name" type="string">
     Command name.
   </Field>
-  <Field name="options" type="CommandOptionValue[]" required>
-    Submitted options. Each item has `type`, `name`, and one of `value` (scalar), `values` (variadic array), or `options` (nested subcommand or group). On `Autocomplete` (`4`), the active option has `focused: true`.
+  <Field name="options" type="CommandOptionValue[]">
+    Submitted command options.
+    <Fields nested kind="response">
+      <Field name="type" type="integer">
+        One of the [option types](/docs/slash-commands#option-types).
+      </Field>
+      <Field name="name" type="string">
+        Option name.
+      </Field>
+      <Field name="value" type="string | number | boolean" optional>
+        Value for non-variadic scalar options.
+      </Field>
+      <Field name="values" type="Array<string | number>" optional>
+        Values for `variadic` options.
+      </Field>
+      <Field name="options" type="CommandOptionValue[]" optional>
+        Nested options for [`Subcommand`](/docs/slash-commands#option-types) or [`SubcommandGroup`](/docs/slash-commands#option-types).
+      </Field>
+      <Field name="focused" type="boolean" optional>
+        `true` on the option the user is editing during [`Autocomplete`](#interaction-types).
+      </Field>
+    </Fields>
   </Field>
 </Fields>
 
 ### `componentData`
 
-<Fields title="componentData">
-  <Field name="componentType" type="integer" required>
-    The [component type](/docs/component-reference) interacted with.
+<Fields title="componentData" kind="response">
+  <Field name="componentType" type="integer">
+    One of the [component types](/docs/component-reference#component-types).
   </Field>
-  <Field name="customId" type="string" required>
+  <Field name="customId" type="string">
     The `customId` of the button, select, or overflow menu.
   </Field>
   <Field name="values" type="string[]" optional constraint="<=25 items">
@@ -145,18 +164,32 @@ Interactions do not include a `member` object, precomputed permissions, or resol
 
 ### `modalData` and `formData`
 
-<Fields title="modalData / formData">
-  <Field name="customId" type="string" required>
+<Fields title="modalData / formData" kind="response">
+  <Field name="customId" type="string">
     The `customId` of the modal or inline form.
   </Field>
-  <Field name="fields" type="SubmittedField[]" required>
-    Flat array of `{ type, customId, value? | values? }`. Inputs hidden by `visibleWhen` are omitted. See [Submitted values](/docs/modals#submitted-values) for each input's value type.
+  <Field name="fields" type="SubmittedField[]">
+    Flat list of submitted input fields. Inputs hidden by `visibleWhen` are omitted. See [Submitted values](/docs/modals#submitted-values) for value types by input.
+    <Fields nested kind="response">
+      <Field name="type" type="integer">
+        One of the input [component types](/docs/component-reference#inputs).
+      </Field>
+      <Field name="customId" type="string">
+        The input's `customId`.
+      </Field>
+      <Field name="value" type="string | number | boolean" nullable optional>
+        Submitted value for single-value inputs.
+      </Field>
+      <Field name="values" type="string[]" optional>
+        Submitted values for multi-value inputs.
+      </Field>
+    </Fields>
   </Field>
 </Fields>
 
 ## Dispatching interactions
 
-Run handlers asynchronously so slow work does not block gateway heartbeats:
+Run handlers asynchronously so slow API calls or database work never block gateway heartbeats:
 
 <CodeGroup>
 
@@ -174,17 +207,17 @@ interface Interaction {
 
 const handleInteraction = async (interaction: Interaction) => {
   switch (interaction.type) {
-    case 2:
+    case 2: // ApplicationCommand
       return handleCommand(interaction);
-    case 3:
+    case 3: // MessageComponent
       return handleComponent(interaction);
-    case 4:
+    case 4: // Autocomplete
       return handleAutocomplete(interaction);
-    case 5:
+    case 5: // ModalSubmit
       return handleModalSubmit(interaction);
-    case 7:
+    case 7: // FormSubmit
       return handleFormSubmit(interaction);
-    case 8:
+    case 8: // ModalComponent
       return handleModalComponent(interaction);
   }
 };
@@ -195,14 +228,14 @@ if (payload.event === "InteractionCreate") {
 ```
 
 ```python
-async def handle_interaction(interaction):
+async def handle_interaction(interaction: dict):
     handlers = {
-        2: handle_command,
-        3: handle_component,
-        4: handle_autocomplete,
-        5: handle_modal_submit,
-        7: handle_form_submit,
-        8: handle_modal_component,
+        2: handle_command,          # ApplicationCommand
+        3: handle_component,        # MessageComponent
+        4: handle_autocomplete,     # Autocomplete
+        5: handle_modal_submit,     # ModalSubmit
+        7: handle_form_submit,      # FormSubmit
+        8: handle_modal_component,  # ModalComponent
     }
     handler = handlers.get(interaction["type"])
     if handler:

@@ -26,12 +26,12 @@ Server scopes apply when installing an integration in a server. Every bot data s
 
 | Scope | Requires | Forced on install | Grants |
 | --- | --- | --- | --- |
-| `bot` | None | No | Adds the bot user to the server and creates its managed role. |
-| `commands` | `bot` | No | Global slash command registration and command/autocomplete interactions in the server. |
-| `webhook.incoming` | None | No | Creates an incoming webhook in a channel picked on the consent screen (requires a redirect URI). |
+| `bot` | — | No | Installs the bot in the server and creates its managed role. |
+| `commands` | `bot` | No | Global slash command registration and slash command / autocomplete interactions. |
+| `webhook.incoming` | — | No | Creates an incoming webhook in a channel picked on the consent screen (requires a redirect URI). |
 | `messages.read` | `bot` | Yes | Other users' message content, message history, `/messages/at`, message search, and voting/exporting on others' polls. |
-| `members.read` | `bot` | Yes | Server member listing and member/user gateway events (`ServerMembersSync`, `MemberJoin`, `MemberLeave`, `MemberUpdate`, `ThreadMember*`, `UserUpdate`). |
-| `presence.read` | `bot` | No | `PresenceUpdate` events and other members' `outOfOffice` status. |
+| `members.read` | `bot` | Yes | Server member listing and member, ban, thread-member, and user gateway events. |
+| `presence.read` | `bot` | No | `PresenceUpdate` events and other members' out-of-office status. |
 | `voice.read` | `bot` | No | `VoiceStateUpdate` and `StageStateUpdate` events for other members. |
 
 <Tip title="Forced scopes">
@@ -40,19 +40,19 @@ Server scopes apply when installing an integration in a server. Every bot data s
 
 </Tip>
 
-### Behavior when a scope is missing
+## Behavior when a scope is missing
 
-A missing scope either returns `403` with code `90001` (including a top-level `scope` field) or redacts fields from responses and events:
+A missing scope either returns `403` with code `90001` (including a top-level `scope` field) or redacts fields from responses and events.
 
-| Missing scope | HTTP API | Gateway |
-| --- | --- | --- |
-| `commands` | Command routes (`/applications/:appId/commands`) return `403` (`90001`). Users cannot run your commands in that server. | No `InteractionCreate` for slash commands (`2`) or autocomplete (`4`). Component, form, and modal interactions still work with an active install. |
-| `messages.read` | `GET /channels/:id/messages`, `/messages/at`, `/search`, `/servers/:id/messages/search`, and voting/voters/export on others' polls return `403` (`90001`). `GET /channels/:id/messages/:messageId` and `GET /channels/:id/pins` still succeed, but redact other people's messages. | `MessageCreate` and `MessageUpdate` arrive with `content: ""`, no `poll`, empty `attachments`/`components`/`linkPreviews`/`emojis`/`invites`, and `mentions` reduced to the bot. |
-| `members.read` | `GET /servers/:id/members` returns `403` (`90001`). `GET /servers/:id/members/:userId` still works. | `ServerMembersSync` includes only the bot. No `MemberJoin`, `MemberLeave`, `MemberUpdate`, `ThreadMember*`, or `UserUpdate` events for other users. |
-| `presence.read` | Other members' `outOfOffice` is `null` on `GET /users/:userId/profile` and `GET /servers/:id/members/:userId`. | No `PresenceUpdate` events for other users. `ServerMembersSync` omits `presences` and other members' `outOfOffice`. |
-| `voice.read` | Voice moderation routes still work if the bot has the permissions. | `ReadySupplemental`, `ServerCreate`, `VoiceStateUpdate`, and `StageStateUpdate` omit other users' states. |
+### `commands`
 
-#### Exceptions to `messages.read` redaction
+- **HTTP API:** Command routes (`/applications/:appId/commands`) return `403` (`90001`). Users cannot run your commands in that server.
+- **Gateway:** No `InteractionCreate` events arrive for [`ApplicationCommand`](/docs/receiving#interaction-types) or [`Autocomplete`](/docs/receiving#interaction-types). Component, form, and modal interactions still work with an active install.
+
+### `messages.read`
+
+- **HTTP API:** `GET /channels/:id/messages`, `/messages/at`, `/search`, `/servers/:id/messages/search`, and voting/voters/export on others' polls return `403` (`90001`). `GET /channels/:id/messages/:messageId` and `GET /channels/:id/pins` still succeed, but redact other people's messages.
+- **Gateway:** `MessageCreate` and `MessageUpdate` arrive with `content: ""`, no `poll`, empty `attachments`, `components`, `linkPreviews`, `emojis`, and `invites`, and `mentions` trimmed to the bot. Poll results and updates that only add link previews are not sent when the bot cannot read the message (except `MessagePollUpdate` on the bot's own polls).
 
 Without `messages.read`, a bot still receives full unredacted content for:
 
@@ -60,11 +60,26 @@ Without `messages.read`, a bot still receives full unredacted content for:
 - Messages that mention the bot or its managed role.
 - Replies to the bot's messages.
 
+### `members.read`
+
+- **HTTP API:** `GET /servers/:id/members` returns `403` (`90001`). `GET /servers/:id/members/:userId` still works.
+- **Gateway:** `ServerMembersSync` includes only the bot. `MemberJoin`, `MemberLeave`, `MemberUpdate`, `MemberBan`, `MemberUnban`, `SharedMembersUpdate`, `ThreadMemberAdd`, `ThreadMemberRemove`, and `UserUpdate` events are omitted for other users.
+
+### `presence.read`
+
+- **HTTP API:** Other members' `outOfOffice` is `null` on `GET /users/:userId/profile` and `GET /servers/:id/members/:userId`.
+- **Gateway:** No `PresenceUpdate` events arrive for other users. `ServerMembersSync` omits `presences` and other members' `outOfOffice`.
+
+### `voice.read`
+
+- **HTTP API:** [Voice moderation](/docs/voice#voice-moderation) routes still work if the bot has the permissions.
+- **Gateway:** `ReadySupplemental`, `ServerCreate`, `VoiceStateUpdate`, and `StageStateUpdate` omit other users' states.
+
 Events about the bot itself always pass `members.read`, `presence.read`, and `voice.read`.
 
 <Caution title="Direct messages">
 
-Opening a DM does not require a server scope, only a shared server with an active install. Bots can never list DM history, and other users' DM message content is always redacted to empty. Use [slash commands](/docs/slash-commands) or [ephemeral replies](/docs/responding#ephemeral-messages) in server channels when you need user input.
+Opening a [direct message](/docs/direct-messages) does not require a server scope, only a shared server with an active install. Bots can never list DM history, and other users' DM message content is always redacted to empty. Use [slash commands](/docs/slash-commands) or [ephemeral replies](/docs/responding#ephemeral-messages) in server channels when you need user input.
 
 </Caution>
 
@@ -74,11 +89,11 @@ User scopes authorize an OAuth2 access token to act for a Fractura user. See [OA
 
 | Scope | Requires | Grants |
 | --- | --- | --- |
-| `identify` | None | User ID, display name, avatar hash, and flags (`GET /oauth2/userinfo`, `GET /users/@me`). |
+| `identify` | — | User ID, display name, avatar hash, and flags (`GET /oauth2/userinfo`, `GET /users/@me`). |
 | `identify.email` | `identify` | Adds the user's `email` to userinfo. |
-| `servers` | None | List the user's servers (`GET /users/@me/servers`). |
-| `activities.read` | None | Read the user's presence activities (`GET /users/@me/activities`). |
-| `activities.write` | None | Set or clear your app's activity on the user's presence (`PUT`/`DELETE /users/@me/activities/@app`). |
+| `servers` | — | List the user's servers (`GET /users/@me/servers`). |
+| `activities.read` | — | Read the user's presence activities (`GET /users/@me/activities`). |
+| `activities.write` | — | Set or clear your app's activity on the user's presence (`PUT` / `DELETE /users/@me/activities/@app`). |
 
 ## Workspace scopes
 

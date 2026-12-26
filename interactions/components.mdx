@@ -3,10 +3,10 @@ title: Message components
 sidebarTitle: Components
 description: Build interactive messages with buttons, selects, layout containers, progress bars, and inline forms.
 keywords: [components, buttons, select, container, section, fields grid, progress, form, interactive, preview]
-order: 23
+order: 24
 ---
 
-Message components add buttons, selects, inline forms, and structured layouts to chat messages. Pass them in the `components` array of a message, interaction callback, or webhook post.
+Message components add buttons, selects, inline forms, and structured layouts to messages. Pass them in the `components` array of a message, interaction callback, or webhook post.
 
 - Bots can send any message component, including interactive controls and inline forms.
 - Webhooks created by a bot can send interactive components; webhooks created by a regular user are limited to non-interactive layout components.
@@ -14,7 +14,7 @@ Message components add buttons, selects, inline forms, and structured layouts to
 
 <Tip>
 
-Interact with the live previews below to inspect the `InteractionCreate` frames your bot receives, or open the [Component builder](/component-builder) to assemble trees visually.
+Interact with the live previews below to inspect the `InteractionCreate` frames your bot receives, or use the [Component builder](/component-builder) ([guide](/docs/component-builder)) to design layouts visually.
 
 </Tip>
 
@@ -26,25 +26,27 @@ Interact with the live previews below to inspect the `InteractionCreate` frames 
 | Maximum nesting depth | **5** |
 | Serialized JSON size of `components` | **30,720 bytes** |
 | `customId` length | **1-100 characters**, unique across the message |
-| Controls in one `ActionRow` | **1-10** |
+| Controls in one [`ActionRow`](/docs/component-reference#actionrow) | **1-10** |
 | Button, option, or field `label` | **1-80 characters** |
 
 <Note>
 
-Every component accepts an optional integer `id` (`>=0`, unique in the tree). If omitted, Fractura assigns one automatically. Unknown fields are silently stripped.
+Every component accepts an optional unique integer `id` (`>=0`). When omitted, Fractura assigns one automatically. Unknown fields are ignored.
 
 </Note>
 
 ## Buttons
 
-Place buttons (`type: 2`) inside an `ActionRow` (`type: 1`) or as a `Section` accessory:
+Place [`Button`](/docs/component-reference#button) components inside an [`ActionRow`](/docs/component-reference#actionrow) or as a [`Section`](/docs/component-reference#section) accessory.
 
-| Style | Name | Required fields | Behavior |
+### Button styles
+
+| Value | Name | Required fields | Behavior |
 | --- | --- | --- | --- |
-| `1` | `Standard` | `label`, `customId` | Sends a `MessageComponent` interaction (`type: 3`). Supports optional RGB `color`. |
+| `1` | `Standard` | `label`, `customId` | Sends a [`MessageComponent`](/docs/receiving#interaction-types) interaction. Supports optional RGB `color`. |
 | `2` | `Link` | `label`, `url` | Opens an `http://` or `https://` URL in the client. Sends no interaction. |
 
-Both styles accept optional `emoji`, `disabled`, and `tooltip` (`<=150` characters).
+Both styles accept optional `emoji`, `disabled`, and `tooltip` (up to 150 characters).
 
 <ComponentPreview
   caption="Buttons in an action row"
@@ -63,19 +65,19 @@ Both styles accept optional `emoji`, `disabled`, and `tooltip` (`<=150` characte
 
 ## Select menus
 
-Place each select menu inside an `ActionRow`:
+Place each select menu inside an [`ActionRow`](/docs/component-reference#actionrow):
 
-| Type | Name | Values in `componentData.values` |
-| --- | --- | --- |
-| `3` | `StringSelect` | `value` strings from your `options` (1-25 options) |
-| `5` | `UserSelect` | User IDs (filterable by `kind` or `allowedUsers`) |
-| `6` | `RoleSelect` | Role IDs (filterable by `allowedRoles`) |
-| `7` | `MentionableSelect` | User and role IDs (filterable by `allowedUsers` and `allowedRoles`) |
-| `8` | `ChannelSelect` | Channel IDs (filterable by `channelTypes` or `allowedChannels`) |
+| Component | Values in `componentData.values` |
+| --- | --- |
+| [`StringSelect`](/docs/component-reference#stringselect) | `value` strings from your `options` (1-25 options) |
+| [`UserSelect`](/docs/component-reference#entity-selects) | User IDs (filterable by `kind` or `allowedUsers`) |
+| [`RoleSelect`](/docs/component-reference#entity-selects) | Role IDs (filterable by `allowedRoles`) |
+| [`MentionableSelect`](/docs/component-reference#entity-selects) | User and role IDs (filterable by `allowedUsers` and `allowedRoles`) |
+| [`ChannelSelect`](/docs/component-reference#entity-selects) | Channel IDs (filterable by `channelTypes` or `allowedChannels`) |
 
 <Caution title="minValues and maxValues">
 
-Both `minValues` and `maxValues` default to `1`. Setting `minValues: 2` without setting `maxValues` to at least `2` fails validation because `minValues > maxValues`.
+Both `minValues` and `maxValues` default to `1`. Setting `minValues: 2` without setting `maxValues` to at least `2` fails validation because `minValues` must be `<= maxValues`.
 
 </Caution>
 
@@ -115,30 +117,33 @@ Both `minValues` and `maxValues` default to `1`. Setting `minValues: 2` without 
 
 ## Handling component interactions
 
-Clicks and selections dispatch `MessageComponent` (`type: 3`). Check `interaction.componentData.customId` (and `values` for selects or overflow menus), then send a callback:
+Clicks and selections dispatch [`MessageComponent`](/docs/receiving#interaction-types). Check `interaction.componentData.customId` (and `values` for selects or overflow menus), then answer with a [callback](/docs/responding#callback-types):
 
-- Type `3` (`UpdateMessage`) edits the message in place (use `components: []` to remove components).
-- Type `1` (`Message`) posts a new message (add `flags: 128` for ephemeral).
-- Type `4` (`DeferredUpdate`) acknowledges the click without editing yet.
-- Type `6` (`Modal`) opens a [modal](/docs/modals).
+- [`UpdateMessage`](/docs/responding#callback-types) edits the message in place (pass `components: []` to clear components).
+- [`Message`](/docs/responding#callback-types) posts a new reply (add [`Ephemeral`](/docs/messages#message-flags) for a private reply).
+- [`DeferredUpdate`](/docs/responding#callback-types) acknowledges the click without editing yet.
+- [`Modal`](/docs/responding#callback-types) opens a [modal](/docs/modals).
 
 <CodeGroup>
 
 ```typescript
-const handleComponent = async (interaction: { id: string; componentData: { customId: string } }) => {
+const handleComponent = async (interaction: {
+  id: string;
+  componentData: { customId: string };
+}) => {
   const [action, fileId] = interaction.componentData.customId.split(":");
 
   if (action === "delete") {
     await deleteFile(fileId);
     await api("POST", `/interactions/${interaction.id}/callback`, {
-      type: 3,
+      type: 3, // UpdateMessage
       data: { content: "File deleted.", components: [] },
     });
   }
 
   if (action === "cancel") {
     await api("POST", `/interactions/${interaction.id}/callback`, {
-      type: 3,
+      type: 3, // UpdateMessage
       data: { content: "Cancelled.", components: [] },
     });
   }
@@ -153,13 +158,13 @@ async def handle_component(interaction: dict):
         await delete_file(file_id)
         await api.post(
             f"/interactions/{interaction['id']}/callback",
-            json={"type": 3, "data": {"content": "File deleted.", "components": []}},
+            json={"type": 3, "data": {"content": "File deleted.", "components": []}},  # UpdateMessage
         )
 
     if action == "cancel":
         await api.post(
             f"/interactions/{interaction['id']}/callback",
-            json={"type": 3, "data": {"content": "Cancelled.", "components": []}},
+            json={"type": 3, "data": {"content": "Cancelled.", "components": []}},  # UpdateMessage
         )
 ```
 
@@ -167,23 +172,23 @@ async def handle_component(interaction: dict):
 
 ## Layout and display components
 
-Combine layout components at the message root or inside a `Container` (`type: 17`):
+Combine layout components at the message root or inside a [`Container`](/docs/component-reference#container):
 
-| Type | Name | Purpose |
-| --- | --- | --- |
-| `10` | `TextDisplay` | Formatted [Markdown](/docs/markdown) block (1-4,000 characters). |
-| `9` | `Section` | 1-3 `TextDisplay` blocks with an optional side accessory (`Button`, `Thumbnail`, `File`, or `Overflow`). |
-| `11` | `Thumbnail` | Compact side image (`url`, `description?`, `spoiler?`) in a `Section` accessory. |
-| `14` | `Separator` | Vertical gap (`1` small, `2` large) with optional `divider`. |
-| `17` | `Container` | Grouped box with optional RGB `accentColor`. Cannot nest another `Container`. |
-| `28` | `FieldsGrid` | 1-10 name/value Markdown pairs in 1 or 2 columns. |
-| `29` | `Progress` | Progress bar (`0`-`100`) with optional `label`, `color`, and `showValue`. |
-| `30` | `Collapsible` | Expandable section with `label` and `defaultOpen`. |
-| `31` | `Overflow` | Compact menu button (in a `Section` accessory) with nested submenus up to 5 levels deep. |
-| `12` | `MediaGallery` | 1-10 external images or videos from URLs. |
-| `13` | `File` | Uploaded channel [attachment](/docs/attachments). |
-| `39` | `FileGallery` | Grid of 1-10 `File` components. |
-| `40` | `Author` | Compact header with `name`, optional `url`, `imageUrl`, or `userId`. |
+| Component | Purpose |
+| --- | --- |
+| [`TextDisplay`](/docs/component-reference#textdisplay) | Formatted [Markdown](/docs/markdown) block (1-4,000 characters). |
+| [`Section`](/docs/component-reference#section) | 1-3 `TextDisplay` blocks paired with an optional side accessory. |
+| [`Thumbnail`](/docs/component-reference#thumbnail) | Compact side image used as a `Section` accessory. |
+| [`Separator`](/docs/component-reference#separator) | Vertical spacing with an optional horizontal rule. |
+| [`Container`](/docs/component-reference#container) | Grouped card with an optional RGB accent color. Cannot nest another `Container`. |
+| [`FieldsGrid`](/docs/component-reference#fieldsgrid) | 1-10 name/value Markdown pairs in 1 or 2 columns. |
+| [`Progress`](/docs/component-reference#progress) | Progress bar (`0`-`100`) with optional label, color, and percentage. |
+| [`Collapsible`](/docs/component-reference#collapsible) | Expandable section with `label` and `defaultOpen`. |
+| [`Overflow`](/docs/component-reference#overflow) | Compact menu button (as a `Section` accessory) with nested submenus up to 5 levels deep. |
+| [`MediaGallery`](/docs/component-reference#mediagallery) | 1-10 external images or videos from URLs. |
+| [`File`](/docs/component-reference#file) | Uploaded channel [attachment](/docs/attachments). |
+| [`FileGallery`](/docs/component-reference#filegallery) | Grid of 1-10 `File` components. |
+| [`Author`](/docs/component-reference#author) | Compact header with name, optional link, avatar URL, or `userId`. |
 
 <ComponentPreview
   caption="Deploy card using Container, Author, FieldsGrid, Progress, and Collapsible"
@@ -221,13 +226,13 @@ Combine layout components at the message root or inside a `Container` (`type: 17
 
 ## Forms
 
-A `Form` (`type: 25`) places inputs directly inside a message. Submitting it sends one `FormSubmit` interaction (`type: 7`) with every visible input's value in `interaction.formData.fields`.
+A [`Form`](/docs/component-reference#form) places inputs directly inside a message. Submitting it sends a [`FormSubmit`](/docs/receiving#interaction-types) interaction with every visible input's value in `interaction.formData.fields`.
 
 A `Form` must contain:
 
-- At least **2** children (`Label`, `FieldGroup`, `TextDisplay`, `Separator`, or `ActionRow` with buttons).
-- At least **1** `Label` or `FieldGroup` with an input.
-- Exactly **1** `Standard` button with `"submit": true` in an `ActionRow`.
+- At least **2** children ([`Label`](/docs/component-reference#label), [`FieldGroup`](/docs/component-reference#fieldgroup), [`TextDisplay`](/docs/component-reference#textdisplay), [`Separator`](/docs/component-reference#separator), or [`ActionRow`](/docs/component-reference#actionrow) with buttons).
+- At least **1** `Label` or `FieldGroup` holding an input.
+- Exactly **1** [`Standard`](#button-styles) button with `"submit": true` inside an `ActionRow`.
 
 <ComponentPreview
   caption="Inline form"
@@ -261,8 +266,8 @@ A `Form` must contain:
 
 <Note>
 
-`RadioGroup` (`21`) and `FileUpload` (`19`) work only inside [modals](/docs/modals), not inline forms. Buttons inside a form without `submit: true` send a standard `MessageComponent` (`3`) interaction instead of submitting the form.
+[`RadioGroup`](/docs/component-reference#radiogroup-and-checkboxgroup) and [`FileUpload`](/docs/component-reference#fileupload) work only inside [modals](/docs/modals). Buttons inside a form without `submit: true` send a normal [`MessageComponent`](/docs/receiving#interaction-types) interaction instead of submitting the form.
 
 </Note>
 
-See [Component reference](/docs/component-reference) for all fields, defaults, and nesting rules.
+See [Component reference](/docs/component-reference) for every component type, field, default, and nesting rule.

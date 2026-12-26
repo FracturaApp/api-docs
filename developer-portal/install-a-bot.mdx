@@ -5,7 +5,7 @@ keywords: [install, invite bot, authorize, permissions, managed role, server_id]
 order: 13
 ---
 
-Server admins add your bot through an OAuth2 authorization link. Opening the link shows a consent screen where the admin picks a server, reviews the requested scopes, and approves permissions.
+Server admins add your bot through an OAuth2 authorization link. Opening the link shows a consent screen where the admin picks a server, reviews the requested [scopes](/docs/scopes), and approves [permissions](/docs/permissions).
 
 ## Configure default scopes and permissions
 
@@ -34,24 +34,24 @@ https://app.fractura.org/oauth2/authorize?response_type=code&client_id=APPLICATI
   <Field name="client_id" type="snowflake" required>
     Your Application ID.
   </Field>
-  <Field name="scope" type="string" required constraint="<=512 chars">
+  <Field name="scope" type="string" required constraint="up to 512 characters">
     Space-separated scopes (for example `bot commands`). Every requested scope must be enabled on the **Scopes** tab.
   </Field>
-  <Field name="permissions" type="string" optional constraint="<=4096 chars">
+  <Field name="permissions" type="string" optional constraint="up to 4,096 characters">
     URL-encoded JSON [permission array](/docs/permissions#wire-format), or `"0"` for no permissions. Valid only when `bot` is in `scope`. Defaults to the permissions saved on the **Permissions** tab.
   </Field>
   <Field name="server_id" type="snowflake" optional>
     Preselects a server in the **Add to server** dropdown.
   </Field>
   <Field name="redirect_uri" type="string" optional>
-    Optional for pure bot installs (`bot` plus server scopes, without `webhook.incoming` or user scopes). Required when `scope` includes `webhook.incoming` or any user scope, and must exactly match a URI saved under **OAuth2 > Redirects**.
+    Optional for pure bot installs (`bot` plus server scopes). Required when `scope` includes `webhook.incoming` or any user scope, and must match a URI saved under **OAuth2 > Redirects**.
   </Field>
-  <Field name="state" type="string" optional constraint="<=512 chars">
+  <Field name="state" type="string" optional constraint="up to 512 characters">
     Required whenever `redirect_uri` is used. Generate a per-session random value and verify it on callback.
   </Field>
 </Fields>
 
-This example installs a bot with `bot` and `commands`, requesting **View Channels** (`[["1","2"]]`) and **Send Messages** (`[["2","1"]]`):
+Example install URL requesting `bot` and `commands` with **View Channels** and **Send Messages**:
 
 ```text
 https://app.fractura.org/oauth2/authorize?response_type=code&client_id=1280000000000000000&scope=bot%20commands&permissions=%5B%5B%221%22%2C%222%22%5D%2C%5B%222%22%2C%221%22%5D%5D
@@ -59,7 +59,7 @@ https://app.fractura.org/oauth2/authorize?response_type=code&client_id=128000000
 
 <Tip>
 
-Use the [Permissions calculator](/docs/permissions#permission-calculator) to build the `permissions=...` query parameter without hand-encoding bitfields.
+Use the [Permissions calculator](/docs/permissions#permission-calculator) to build the `permissions` parameter without hand-encoding bitfields.
 
 </Tip>
 
@@ -67,11 +67,11 @@ Use the [Permissions calculator](/docs/permissions#permission-calculator) to bui
 
 Opening the install link displays three sections:
 
-1. **Add to server**: servers where the user has **Manage Server**.
-2. **Wants to access**: each requested scope. Forced scopes (`messages.read` and `members.read`) cannot be unchecked; optional scopes can be toggled off.
-3. **With these permissions**: each requested permission, grouped by risk. Users can only grant permissions they already hold, and **Administrator** starts unchecked.
+1. **Add to server:** servers where the user has **Manage Server**.
+2. **Wants to access:** each requested scope. Forced scopes (`messages.read` and `members.read`) cannot be unchecked; optional scopes can be toggled off.
+3. **With these permissions:** each requested permission, grouped by risk. Users can only grant permissions they already hold, and **Administrator** starts unchecked.
 
-For a bot-only install without `redirect_uri`, authorization finishes on a confirmation page (`<App> added`) and no code exchange is needed. When `redirect_uri` is included, Fractura redirects with `code` and `state` so your backend can [exchange the code](/docs/oauth2#3-exchange-the-code-for-tokens) and read `server_id` (and `webhook`, if requested).
+For a bot-only install without `redirect_uri`, authorization finishes on a confirmation page and no code exchange is needed. When `redirect_uri` is included, Fractura redirects with `code` and `state` so your backend can [exchange the code](/docs/oauth2#3-exchange-the-code-for-tokens) and read `server_id` (and `webhook`, if requested).
 
 ## What installing creates
 
@@ -84,8 +84,8 @@ For a bot-only install without `redirect_uri`, authorization finishes on a confi
 
 If an admin authorizes the link again for a server where the bot is already installed:
 
-- Permissions are additive. Newly approved bits are added to the managed role and existing bits stay.
-- Scopes match the new consent. Newly approved scopes are added, and optional scopes the admin unchecks are removed. The bot receives `MemberUpdate` with its updated `applicationScopes`.
+- **Permissions are additive:** newly approved bits are added to the managed role and existing bits stay.
+- **Scopes match the new consent:** newly approved scopes are added, and optional scopes the admin unchecks are removed. The bot receives `MemberUpdate` with its updated `applicationScopes`.
 
 <Note>
 
@@ -95,9 +95,7 @@ Because the managed role starts at position `1`, a server admin has to drag it h
 
 ## Removing a bot
 
-- Kicking or banning the bot removes it from the server, deletes the install record, and deletes its managed role. A banned bot cannot be reinstalled until it is unbanned.
-- Calling [`POST /servers/:serverId/leave`](/docs/servers#leave-a-server) removes the bot from the server, but leaves the install record and managed role in place.
+- Kicking or banning the bot removes it from the server and deletes its managed role. A banned bot cannot be reinstalled until it is unbanned.
+- Calling [`POST /servers/:serverId/leave`](/docs/servers#leave-a-server) removes the bot from the server, while leaving its managed role until an admin removes it.
 
-## Private integrations
-
-When **Private** is enabled on the **OAuth2** tab, only the integration owner can authorize or install the application. Other users will be prevented from authorizing the application.
+To restrict installs to yourself while testing, turn on **Private** under **OAuth2**; see [Private and public integrations](/docs/applications#private-and-public-integrations).

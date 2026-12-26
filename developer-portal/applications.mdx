@@ -5,7 +5,7 @@ keywords: [application, integration, portal, bot, avatar, bio, token, reset, del
 order: 10
 ---
 
-Every bot and OAuth2 client starts as an application (called an **integration** in the [developer portal](https://frta.dev)). Every application includes a bot user with a user ID equal to its Application ID.
+Every bot and OAuth2 client starts as an application (called an **integration** in the [developer portal](https://frta.dev)). Every application includes a bot user whose user ID equals the Application ID.
 
 ## Create an integration
 
@@ -26,7 +26,7 @@ Every bot and OAuth2 client starts as an application (called an **integration** 
 | Tab | Contents |
 | --- | --- |
 | **General information** | Integration name, description, Application ID, and deletion. |
-| **Bot** | Upload the bot avatar, edit its display name and bio, and reset its token. |
+| **Bot** | Bot avatar, display name, bio, and token reset. |
 | **OAuth2** | Client ID, client secret, authorization URL builder, redirect URIs, and the **Private** switch. See [OAuth2](/docs/oauth2). |
 | **Permissions** | Default permissions for bot installs and a copyable install link. See [Install a bot](/docs/install-a-bot). |
 | **Scopes** | Server, user, and workspace scopes the integration can request. See [Scopes](/docs/scopes). |
@@ -37,7 +37,7 @@ Every bot and OAuth2 client starts as an application (called an **integration** 
   <Field name="Name" type="string" required constraint="1-80 characters">
     Shown on consent screens and in server integration lists.
   </Field>
-  <Field name="Description" type="string" optional constraint="<=240 characters">
+  <Field name="Description" type="string" optional constraint="up to 240 characters">
     Short summary of the integration.
   </Field>
   <Field name="Application ID" type="snowflake" readOnly>
@@ -50,13 +50,13 @@ Every bot and OAuth2 client starts as an application (called an **integration** 
 Edit how your bot appears in servers on the **Bot** tab and select **Save Changes**:
 
 <Fields title="Bot profile fields">
-  <Field name="Avatar" type="image" optional constraint="PNG, JPEG, WebP, or GIF · <=10 MiB">
+  <Field name="Avatar" type="image" optional constraint="PNG, JPEG, WebP, or GIF, up to 10 MiB">
     Uploaded via **Change avatar**.
   </Field>
   <Field name="Username" type="string" required constraint="1-20 characters">
     Returned as `displayName` in API responses. Independent from the integration name once created.
   </Field>
-  <Field name="Bio" type="string" optional constraint="<=190 characters">
+  <Field name="Bio" type="string" optional constraint="up to 190 characters">
     Shown on the bot profile. Supports the [bio Markdown subset](/docs/markdown#bot-bio).
   </Field>
 </Fields>
@@ -88,8 +88,8 @@ Keep bot tokens out of source files, browser bundles, and mobile apps. If a toke
 
 The **Private** switch on the **OAuth2** tab controls who can authorize or install your application:
 
-- With **Private** enabled, only you (the owner) can authorize the application or install its bot. Other users will be prevented from authorizing the application.
-- With **Private** disabled, any Fractura user can authorize it, and anyone with **Manage Server** can install its bot.
+- **Private enabled:** only you (the owner) can authorize or install the application; other users are prevented from authorizing it.
+- **Private disabled:** any Fractura user can authorize it, and anyone with **Manage Server** can install its bot.
 
 ## Limits
 

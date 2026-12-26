@@ -5,13 +5,13 @@ keywords: [auth, token, authorization, bearer, bot token, security]
 order: 3
 ---
 
-Fractura uses three authentication methods depending on the endpoint.
+Fractura uses three authentication methods depending on the route.
 
-| Caller | Header | Prefix | Used for |
-| --- | --- | --- | --- |
-| Bot | `Authorization: fra_...` | None | Bot HTTP routes and gateway `Identify` |
-| OAuth2 client | `Authorization: Bearer fra_...` | `Bearer ` | User and workspace [OAuth2 routes](/docs/oauth2) |
-| Incoming webhook | Omit `Authorization` | None | Executing a [webhook URL](/docs/webhooks#post-a-message) |
+| Caller | `Authorization` header | Used for |
+| --- | --- | --- |
+| Bot | `fra_...` (raw token, no prefix) | Bot HTTP routes and gateway `Identify` |
+| OAuth2 client | `Bearer fra_...` | User and workspace [OAuth2 routes](/docs/oauth2) |
+| Incoming webhook | Omit header | Executing a [webhook URL](/docs/webhooks#post-a-message) |
 
 ## Bot tokens
 
@@ -19,7 +19,7 @@ Generate a bot token on the **Bot** tab of your integration in the [developer po
 
 ### HTTP requests
 
-Put the token directly in the `Authorization` header. Do not add `Bot` or `Bearer` in front of it; adding a prefix returns `401` (`20001`).
+Send the raw bot token directly in the `Authorization` header with no `Bot` or `Bearer` prefix. Adding a prefix returns `401` (`20001`, or `10007` when sending `Bearer` to a route that also accepts OAuth2 tokens).
 
 ```http
 GET /api/users/@me HTTP/1.1
@@ -40,7 +40,6 @@ console.log(bot.id, bot.displayName);
 
 ```python
 import os
-
 import httpx
 
 api = httpx.Client(
@@ -61,7 +60,7 @@ curl https://app.fractura.org/api/users/@me \
 
 ### Gateway connections
 
-Send the raw token in the `Identify` frame after opening the WebSocket. See [Connect to the gateway](/docs/connecting).
+Send the raw token in the `Identify` frame as soon as the WebSocket opens. See [Connect to the gateway](/docs/connecting).
 
 ```json
 { "event": "Identify", "data": { "token": "fra_..." } }
@@ -81,7 +80,7 @@ OAuth2 tokens work only on OAuth2-enabled routes and expire after 1 hour. Sendin
 
 ## Webhook URLs
 
-Incoming webhooks authenticate through the secret token in the URL (`/webhooks/:webhookId/:token`). Do not include an `Authorization` header; sending one returns `401` (`10007`).
+Incoming webhooks authenticate through the secret token in the URL (`/webhooks/:webhookId/:token`). Omit the `Authorization` header; sending one returns `401` (`10007`).
 
 ## Route access
 
@@ -93,7 +92,7 @@ Incoming webhooks authenticate through the secret token in the URL (`/webhooks/:
 
 | Code | Status | Cause |
 | --- | --- | --- |
-| `10007` | 401 | Missing `Authorization` header, expired or revoked OAuth2 token, bot token on an OAuth2-only route, or an `Authorization` header on a no-auth route. |
+| `10007` | 401 | Missing `Authorization` header, expired or revoked OAuth2 token, `Bearer`-prefixed bot token on a route that also accepts OAuth2, bot token on an OAuth2-only route, or an `Authorization` header on a no-auth route. |
 | `20001` | 401 | Bot token is wrong, prefixed, or reset. |
 | `10025` | 403 | Route does not accept bot tokens. |
 | `10027` | 403 | Route accepts only bot tokens. |
