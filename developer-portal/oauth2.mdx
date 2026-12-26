@@ -286,4 +286,4 @@ All workspace scopes are restricted to workspaces the app owner belongs to unles
 | `GET` / `POST` | `/workspaces/:workspaceId/teams/:teamId/members` | `workspaces.administration` | List or add `{ userIds }` to a team. |
 | `DELETE` | `/workspaces/:workspaceId/teams/:teamId/members/:userId` | `workspaces.administration` | Remove a user from a team. |
 | `GET` / `PUT` | `/workspaces/:workspaceId/teams/:teamId/servers` | `workspaces.administration` | List or link servers to a team. |
-| `PATCH` / `DELETE` | `/workspaces/:workspaceId/teams/:teamId/servers/:serverId` | `workspaces.administration` | Update `{ mode: "required" | "optional", roleIds }` or unlink. |
+| `PATCH` / `DELETE` | `/workspaces/:workspaceId/teams/:teamId/servers/:serverId` | `workspaces.administration` | Update `mode` (`"required"` or `"optional"`) and `roleIds`, or unlink. |
