@@ -9,10 +9,9 @@ Your bot receives an interaction whenever someone uses one of its commands, comp
 
 Interactions arrive over the [gateway](/docs/connecting) as `InteractionCreate` events, so your bot must be connected to receive them.
 
-<Caution title="Deadlines and sharding">
+<Caution title="Reply in time">
 
-- Reply within **8 seconds**, or the user sees an error. [Autocomplete](/docs/autocomplete) replies have **3 seconds**.
-- If your bot uses sharding, only shard `0` receives interactions, for all servers. See [Sharding](/docs/connecting#sharding).
+Reply within **8 seconds**, or the user sees an error. [Autocomplete](/docs/autocomplete) replies have **3 seconds**.
 
 </Caution>
 

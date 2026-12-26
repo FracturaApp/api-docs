@@ -405,9 +405,9 @@ A server always belongs to the same shard for a given total:
 const shardId = Number((BigInt(serverId) >> 22n) % BigInt(totalShards));
 ```
 
-<Caution title="Shard 0 receives every interaction and direct message">
+<Caution title="Shard 0 receives every direct message">
 
-`InteractionCreate` and direct message events always go to shard `0`, whichever server they come from. Your interaction handler needs to run there.
+Direct messages do not belong to a server, so their events always go to shard `0`.
 
 </Caution>
 
