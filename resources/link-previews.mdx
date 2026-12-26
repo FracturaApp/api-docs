@@ -1,181 +1,108 @@
 ---
 title: Link previews
-description: What link previews are, how to block them, and how to get a good preview for your website.
+description: Understand how Fractura unfurls URLs, suppress previews in bot messages, and optimize Open Graph metadata.
+keywords: [link previews, unfurl, open graph, SuppressLinkPreviews, flag 16, FracturaLinkPreview, link previewer]
 order: 44
 ---
 
-A link preview is a card that Fractura shows under a message that contains a URL. The card can show the site name, a title, a description, an image, a video, or a player.
+A **link preview** is a rich card rendered beneath a message containing one or more URLs. Fractura unfurls up to **10 URLs** per message asynchronously; once ready, servers dispatch a `MessageUpdate` gateway event containing `linkPreviews` (with `linkPreviewsOnly: true`).
 
-Fractura makes previews for up to 10 URLs in each message. The previews show a short time after the message is sent or edited. When they are ready, bots receive a `MessageUpdate` event with `linkPreviews`.
+Fractura skips unfurling for:
 
-Fractura does not make a preview for:
+- URLs wrapped in angle brackets (`<https://example.com>`).
+- URLs inside inline code or fenced code blocks.
+- Fractura invite URLs (which render an invite card instead).
+- Ephemeral messages and poll messages.
+- Messages carrying flag `16` (`SuppressLinkPreviews`).
 
-- A URL in angle brackets: `<https://example.com>`.
-- A URL in inline code or in a code block.
-- A Fractura invite link. The client shows an invite card instead.
-- An ephemeral message.
-- A message with the SuppressLinkPreviews flag (`16`).
+## Suppressing previews in bot messages
 
-## Block previews
-
-### In your message
-
-To hide all previews of your message, open the menu of the message and select **Suppress Link Previews**. To show them again, select **Show Link Previews**. Only the author of a message can do this.
-
-To hide the preview of one URL, put the URL in angle brackets:
-
-```text
-Read the guide: <https://example.com/guide>
-```
-
-### In a bot message
-
-Set message flag `16` (SuppressLinkPreviews). You can set it when you [create a message](/docs/messages#create-a-message), [edit a message](/docs/messages#edit-a-message), send an [interaction callback](/docs/responding), or post with a [webhook](/docs/webhooks#post-a-message).
+Set `flags: 16` when [creating a message](/docs/messages#create-a-message), [editing a message](/docs/messages#edit-a-message), sending an [interaction callback](/docs/responding), or posting to a [webhook](/docs/webhooks#post-a-message):
 
 <CodeGroup>
 
 ```javascript
 await api("POST", `/channels/${channelId}/messages`, {
-  content: "Read the changelog: https://example.com/changelog",
+  content: "Release notes: https://example.com/changelog",
   flags: 16,
 });
 ```
 
 ```python
 await api("POST", f"/channels/{channel_id}/messages", {
-    "content": "Read the changelog: https://example.com/changelog",
+    "content": "Release notes: https://example.com/changelog",
     "flags": 16,
 })
 ```
 
 </CodeGroup>
 
-To show the previews again, edit the message and send `flags` without `16`.
+To re-enable previews later, edit the message with `flags` excluding bit `16`. To suppress only one URL while keeping others, wrap that URL in `<...>`.
 
-You can also put a URL in angle brackets in the message text.
+## Crawler behavior & blocking
 
-### On your website
-
-Fractura requests pages with this user agent:
+Fractura fetches web pages with the user agent:
 
 ```text
 FracturaLinkPreview/1.0 (https://fractura.org/developer/docs/link-previews)
 ```
 
-To block previews of your pages, return an error status, for example `403`, to this user agent. Fractura does not read `robots.txt`.
+- **Protocol rules:** sends a `HEAD` request followed by `GET` (uncompressed), follows up to **5 redirects**, allows only ports `80` and `443`, rejects embedded credentials and private/reserved IP ranges, enforces a **2 MiB** body cap and a **10-second** per-request socket timeout.
+- **Caching:** previews are cached for up to **12 hours**. Use the [Link previewer](/link-previewer) tool in the developer portal to inspect a live, uncached unfurl and its raw JSON.
+- **Blocking:** Fractura does not read `robots.txt`. Return `403` for the `FracturaLinkPreview` user agent to prevent previews on your domain.
 
-```text
-# nginx
-if ($http_user_agent ~* "FracturaLinkPreview") {
-    return 403;
-}
-```
-
-## Make a good preview
-
-Add these tags to the `<head>` of your page:
+## Recommended HTML metadata
 
 ```html
 <head>
   <title>Release notes 2.4</title>
-  <meta property="og:site_name" content="Example">
-  <meta property="og:title" content="Release notes 2.4">
-  <meta property="og:description" content="Faster search and a new dark theme.">
-  <meta property="og:type" content="article">
-  <meta property="og:image" content="https://example.com/cards/release-2-4.png">
-  <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="The new search page in dark mode">
-  <meta name="theme-color" content="#5dbd4e">
-  <link rel="icon" href="/favicon.png">
+  <meta property="og:site_name" content="Example" />
+  <meta property="og:title" content="Release notes 2.4" />
+  <meta property="og:description" content="Faster search and improved dark theme." />
+  <meta property="og:type" content="article" />
+  <meta property="og:image" content="https://example.com/cards/release-2-4.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Search page preview" />
+  <meta property="article:published_time" content="2026-10-02T12:00:00Z" />
+  <meta name="theme-color" content="#5dbd4e" />
+  <link rel="icon" href="/favicon.png" />
 </head>
 ```
 
-| Field | Tags | Limit |
+| Field | Tags read | Limit |
 | --- | --- | --- |
-| Title | `og:title`, `twitter:title`, or `<title>` | 256 characters |
-| Description | `og:description`, `twitter:description`, or `description` | 600 characters |
-| Site name | `og:site_name` or `application-name` | 120 characters |
-| Color | `theme-color` | |
-| Image | `og:image` or `twitter:image` | |
-| Image text | `og:image:alt` or `twitter:image:alt` | 180 characters |
-| Video | `og:video` or `twitter:player` | |
-| Audio | `og:audio` | |
-| Icon | `<link rel="icon">` | |
+| Title | `og:title`, `twitter:title`, `<title>` | 256 chars |
+| Description | `og:description`, `twitter:description`, `meta[name="description"]` | 600 chars |
+| Site name | `og:site_name`, `application-name` | 120 chars |
+| Accent color | `theme-color`, `msapplication-tilecolor` | — |
+| Published date | `article:published_time` | — |
+| Image | `og:image:secure_url`, `og:image`, `twitter:image` | 1 media item per card |
+| Image alt | `og:image:alt`, `twitter:image:alt` | 180 chars |
+| Video / Audio | `og:video:secure_url`, `og:video`, `twitter:player`, `og:audio:secure_url`, `og:audio` | 1 media item per card |
+| Icon | `<link rel="icon">` (falls back to `/favicon.ico`) | — |
 
-Your page must:
+Direct links to image, video, or audio files render inline media cards automatically.
 
-- Return a status from 200 to 299 and an HTML content type.
-- Be smaller than 2 MiB.
-- Respond within 10 seconds.
+### Rich providers
 
-A preview shows one image, video, or audio file. A URL that points directly to an image, a video, or an audio file shows that file.
-
-Fractura keeps a preview for up to 12 hours. After you change your page, previews in chat can show the old data for that time.
-
-## Test a preview
-
-The [link previewer](/link-previewer) in the developer portal shows the preview for a URL. It always gets the current version of the page.
-
-1. Sign in to the [developer portal](https://frta.dev).
-2. Open **Link previewer**.
-3. Enter a URL.
-4. Select **Preview**.
-
-The result shows the preview card and its JSON.
-
-## Rich previews
-
-Fractura shows a rich preview for some sites:
-
-| Site | Preview |
-| --- | --- |
-| YouTube | A video player |
-| Spotify | A music player |
-| X | A post card |
-| Bluesky | A post card |
+Fractura provides specialized cards/players for **YouTube** (oEmbed video player), **Spotify** (oEmbed music player), **X**, and **Bluesky** (post cards). Because those four providers use dedicated APIs rather than direct HTML crawling, blocking the generic crawler user agent does not affect them.
 
 ## Link preview object
 
-The `linkPreviews` field of a [message](/docs/messages#message-object) is an array of these objects.
-
-| Field | Type | Description |
-| --- | --- | --- |
-| `id` | string | The preview id. |
-| `url` | string | The URL. |
-| `type` | string | `"website"`, `"article"`, `"video"`, `"audio"`, or `"social"`. |
-| `provider` | string | `"generic"`, `"youtube"`, `"spotify"`, `"twitter"`, or `"bluesky"`. |
-| `providerId` | ?string | The id of the item on the site, for example a video id. |
-| `siteName` | ?string | The site name. |
-| `title` | ?string | The title. |
-| `description` | ?string | The description. |
-| `faviconUrl` | ?string | The URL of the site icon. |
-| `color` | ?string | The accent color. |
-| `author` | ?object | `name`, `url`, and `avatarUrl`. Each is `?string`. |
-| `publishedAt` | ?string | The publication date. |
-| `media` | array | 0 or 1 [media object](#media-object). |
-| `embed` | ?object | A player. Read [Embed object](#embed-object). |
-
-### Media object
-
-| Field | Type | Description |
-| --- | --- | --- |
-| `kind` | string | `"image"`, `"video"`, or `"audio"`. |
-| `url` | string | The URL of the file. |
-| `width`, `height` | ?integer | The size in pixels. |
-| `duration` | ?number | The length in seconds. |
-| `thumbnail` | ?object | `url`, `width`, and `height` of a video thumbnail. |
-| `thumbHash` | ?string | A small placeholder for the image. |
-| `mimeType` | ?string | The MIME type. |
-| `alt` | ?string | The image text. |
-
-### Embed object
-
-| Field | Type | Description |
-| --- | --- | --- |
-| `kind` | string | `"iframe"`. |
-| `provider` | string | `"youtube"` or `"spotify"`. |
-| `url` | string | The URL of the player. |
-| `width`, `height` | ?integer | The size of the player. |
-| `aspectRatio` | ?string | The aspect ratio of the player. |
-| `title` | ?string | The title of the player. |
+<Fields title="LinkPreview">
+  <Field name="id" type="string" required>Preview identifier.</Field>
+  <Field name="url" type="string" required>Normalized URL.</Field>
+  <Field name="type" type="string" required>`"website"`, `"article"`, `"video"`, `"audio"`, or `"social"`.</Field>
+  <Field name="provider" type="string" required>`"generic"`, `"youtube"`, `"spotify"`, `"twitter"`, or `"bluesky"`.</Field>
+  <Field name="providerId" type="string" nullable>Provider-specific item ID (e.g. YouTube video ID).</Field>
+  <Field name="siteName" type="string" nullable>Site display name.</Field>
+  <Field name="title" type="string" nullable>Card title.</Field>
+  <Field name="description" type="string" nullable>Card description.</Field>
+  <Field name="faviconUrl" type="string" nullable>Site icon URL.</Field>
+  <Field name="color" type="string" nullable>Accent color hex string.</Field>
+  <Field name="author" type="object" nullable>`{ name: ?string, url: ?string, avatarUrl: ?string }`.</Field>
+  <Field name="publishedAt" type="string" nullable>Publication timestamp.</Field>
+  <Field name="media" type="Media[]" required>0 or 1 media item (`kind`: `"image" | "video" | "audio"`, `url`, `width`, `height`, `duration`, `thumbnail`, `thumbHash`, `mimeType`, `alt`).</Field>
+  <Field name="embed" type="object" nullable>Embedded player (`kind: "iframe"`, `provider: "youtube" | "spotify"`, `url`, `width`, `height`, `aspectRatio`, `title`).</Field>
+</Fields>

@@ -1,42 +1,45 @@
 ---
 title: HTTP API
 sidebarTitle: HTTP API
-description: Send requests, read responses, and handle errors.
+description: Base URL, request conventions, pagination, audit context headers, CDN URLs, and error codes.
+keywords: [http, rest, base url, snowflakes, pagination, errors, cdn, audit context, headers]
 order: 40
 ---
 
-The base URL of the API is:
+All Fractura HTTP API requests are sent over HTTPS to:
 
 ```text
-https://fractura.org/api
+https://app.fractura.org/api
 ```
 
-Send all requests over HTTPS. Send JSON bodies with the `Content-Type: application/json` header.
+There is **no** version prefix (`/v1/...` returns `404`). Calling an existing path with an unsupported HTTP method also returns `404` (`10003`).
 
-## Authentication
+## Request & response format
 
-Put the bot token in the `Authorization` header. Do not add `Bot` or `Bearer` before the token. Read [Authentication](/docs/authentication).
-
-```http
-GET /api/users/@me HTTP/1.1
-Host: fractura.org
-Authorization: fra_...
-```
+- **Bodies:** `application/json` (default) or `application/x-www-form-urlencoded`, up to **10,240,000 bytes** (`413` `10002` `PayloadTooLarge` if exceeded).
+- **Responses:** raw JSON objects or plain JSON arrays with no wrapper envelope. Most `DELETE` and acknowledgment routes return `204 No Content` with an empty body.
+- **Forward compatibility:** ignore any undocumented response fields — they may change without notice.
+- **Auth header:** send your raw bot token in `Authorization: fra_...` (no prefix), or `Authorization: Bearer fra_...` for OAuth2 user tokens. Read [Authentication](/docs/authentication).
+- **Bitfields:** `flags` on users, channels, members, roles, and webhooks are decimal strings (e.g. `"8"`). Message `flags` is an integer.
 
 ## Make a request
 
-The examples in these documents use a small `api` helper. The helper sends the token, encodes the body, and raises an error for a failed request.
+Examples throughout these docs use this small `api` helper:
 
 <CodeGroup>
 
 ```javascript
-const API_URL = "https://fractura.org/api";
+// Requires Node.js 22+ or Bun
+const API_URL = "https://app.fractura.org/api";
 const TOKEN = process.env.BOT_TOKEN;
 
 async function api(method, path, body) {
   const response = await fetch(API_URL + path, {
     method,
-    headers: { Authorization: TOKEN, "Content-Type": "application/json" },
+    headers: {
+      Authorization: TOKEN,
+      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+    },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 
@@ -47,7 +50,7 @@ async function api(method, path, body) {
   const data = await response.json();
 
   if (!response.ok) {
-    throw new Error(`${response.status} ${data.code}: ${data.message}`);
+    throw new Error(`${response.status} (${data.code}): ${data.message}`);
   }
 
   return data;
@@ -55,21 +58,23 @@ async function api(method, path, body) {
 ```
 
 ```python
+# Requires Python 3.10+ and `pip install aiohttp`
 import os
 
 import aiohttp
 
-API_URL = "https://fractura.org/api"
+API_URL = "https://app.fractura.org/api"
 TOKEN = os.environ["BOT_TOKEN"]
 
 _session = None
 
 
 class ApiError(Exception):
-    def __init__(self, status, data):
-        super().__init__(f"{status} {data.get('code')}: {data.get('message')}")
+    def __init__(self, status, data, headers):
+        super().__init__(f"{status} ({data.get('code')}): {data.get('message')}")
         self.status = status
         self.data = data
+        self.headers = headers
 
 
 async def api(method, path, body=None):
@@ -82,7 +87,7 @@ async def api(method, path, body=None):
             return None
         data = await response.json()
         if response.status >= 400:
-            raise ApiError(response.status, data)
+            raise ApiError(response.status, data, response.headers)
         return data
 ```
 
@@ -94,55 +99,87 @@ Use the helper like this:
 
 ```javascript
 const bot = await api("GET", "/users/@me");
-console.log(bot.username);
+console.log(bot.id, bot.displayName);
 ```
 
 ```python
 bot = await api("GET", "/users/@me")
-print(bot["username"])
+print(bot["id"], bot["displayName"])
 ```
 
 ```curl
-curl https://fractura.org/api/users/@me \
+curl https://app.fractura.org/api/users/@me \
   -H "Authorization: $BOT_TOKEN"
 ```
 
 </CodeGroup>
 
-The Python helper needs `aiohttp`. Install it with `pip install aiohttp`. The JavaScript helper needs Node.js 22 or later, or Bun.
+## IDs & timestamps
 
-## Ids
-
-Each object has an id. An id is a snowflake: a number of up to 20 digits.
-
-Ids are always JSON strings, for example `"1290000000000000000"`. Send ids as strings. Do not send them as JSON numbers.
-
-## Responses
-
-A successful response contains the object or the array that each page describes. A list is always a plain JSON array.
-
-Most `DELETE` requests return status `204` and no body.
-
-Fields in the response that are not documented can change. Do not depend on them.
-
-Bit fields on users, channels, members, and webhooks are decimal strings, for example `"8"`. Message `flags` is a number.
+- **Snowflake IDs:** decimal strings of up to **19 digits** (for example `"1290000000000000000"`). Always store and transmit IDs as strings — JavaScript `Number` loses precision on 64-bit integers.
+- **Timestamps:** ISO 8601 strings (e.g. `"2026-10-02T12:00:00.000Z"`) across resource payloads. Exceptions: activity `startedAt`/`endsAt` and gateway `resetAfter`/`retryAfterMs` are millisecond integers; rate-limit headers are in seconds.
 
 ## Field notation
 
-The field tables in these documents use `?` to show optional and nullable fields:
+Tables and schemas in these docs mark optional and nullable fields as follows:
 
-| Field | Type | Meaning |
-| --- | --- | --- |
-| `name` | string | The field is always present. The value is never `null`. |
-| `name?` | string | The field can be absent. When it is present, the value is a string. |
-| `name` | ?string | The field is always present. The value is a string or `null`. |
-| `name?` | ?string | The field can be absent. When it is present, the value is a string or `null`. |
+| Notation | Meaning |
+| --- | --- |
+| `name` / `string` | Always present (or required in request bodies); never `null`. |
+| `name?` / `optional` | May be absent in responses, or omitted in request bodies. |
+| `?string` / `nullable` | Value can be `null`. |
+| `name?` + `?string` | Both optional and nullable. |
 
-In a request body, a field with `?` is optional. In a response, a field with `?` is not in all responses.
+## Pagination
+
+Paginated endpoints return plain arrays with no `hasMore` flag or total count. Stop paging when the returned array is shorter than your requested `limit` (or empty).
+
+| Endpoint | Parameters | Default / Max | Ordering |
+| --- | --- | --- | --- |
+| [Messages](/docs/messages#get-messages) | `before`, `after`, `around`, `limit` | 50 / 100 | Oldest → newest (`before` + `after` range supported) |
+| [Members](/docs/members#list-members) | `before`, `after`, `limit`, `query` | 100 / 1000 | Ascending by **membership `id`** (not `user.id`) |
+| [Bans](/docs/moderation#ban-a-user) | `before`, `after`, `limit` | 100 / 1000 | Ascending by ban `id` (`before` alone returns descending) |
+| [Threads](/docs/threads#list-threads) | `cursor`, `limit`, `state`, `sort`, `order`, filters | 25 / 100 | Per `sort` and `order` |
+| [Poll voters](/docs/polls#list-voters) | `after` (user ID), `limit` | 50 / 100 | By user ID |
+| [Audit log](/docs/audit-log#list-audit-log-entries) | `before` (entry ID), `limit`, filters | 50 / 100 | Newest → oldest |
+| [OAuth2 user servers](/docs/oauth2#user-endpoints) | `after` (server ID), `limit` | 200 / 200 | Ascending by server ID |
+
+## Audit context header
+
+Attach context to audited moderation and administration calls using the `Fractura-Audit-Context` structured-field dictionary header (maximum 4,096 characters):
+
+```http
+Fractura-Audit-Context: reason="Automated spam cleanup", ref="CASE-412", batch=sweep_20261002
+```
+
+- `reason`: quoted string, ≤512 characters.
+- `ref`: quoted string, ≤256 characters (external ticket or incident reference).
+- `batch`: token, ≤64 characters (groups related actions together in the [audit log](/docs/audit-log)).
+
+Malformed values return `400` with `10032` (`AuditContextMalformed`), `10033` (`AuditContextInvalidValue`), or `10034` (`AuditContextValueTooLong`).
+
+## CDN & media URLs
+
+Images and attachments are served from **`https://fracturacdn.org`**:
+
+| Asset | Path |
+| --- | --- |
+| User avatar | `/icons/user/{userId}/{avatarHash}.{ext}` |
+| Server / workspace / app icon | `/icons/{server\|workspace\|application}/{id}/{iconHash}.{ext}` |
+| Custom emoji | `/icons/emoji/{emojiId}/{name}.{webp\|gif}` |
+| User banner | `/banners/user/{userId}/{bannerHash}.{ext}` |
+| Message attachment | `/attachments/{channelId}/{attachmentId}/{name}` |
+| Attachment thumbnail | `/thumbnails/{channelId}/{attachmentId}` |
+
+- **Formats:** `png`, `jpg`, `jpeg`, `webp`, or `gif`.
+- **Animated hashes:** hashes prefixed with `a_` are animated; append `?animated=false` to request a static frame.
+- **Sizes (`?size=`):**
+  - Icons/avatars: `16`, `20`, `22`, `24`, `28`, `32`, `40`, `44`, `48`, `56`, `60`, `64`, `80`, `96`, `100`, `128` (default), `160`, `240`, `256`, `300`, `320`, `480`, `512`, `600`, `640`, `1024`, `1280`, `1536`, `2048`, `3072`, `4096`.
+  - Banners: `300`, `480`, `600`, `1024` (default), `1280`, `1536`, `2048`. Unsupported sizes return `400`.
 
 ## Errors
 
-A failed request returns a JSON body:
+Failed requests return a JSON object with a stable numeric `code`, a human-readable `message` (do not match on `message` text in code), optional field-level `errors`, and occasional top-level context keys:
 
 ```json
 {
@@ -158,52 +195,54 @@ A failed request returns a JSON body:
 }
 ```
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `code` | integer | A number that identifies the error. Use it in your code. |
-| `message` | string | Text for people. It can change. Do not use it in your code. |
-| `errors?` | object | Details for each field that is not valid. Each detail has a string `code` and a `message`. |
+- **Field validation details:** each leaf in `errors` has `{ message, code, expected?, received?, min?, max?, actual?, missing? }`. Common field codes: `InvalidType`, `InvalidFormat`, `InvalidSnowflake`, `InvalidDate`, `MissingField`, `TooShort`, `TooLong`, `TooSmall`, `TooLarge`, `InvalidInteger`, `InvalidValue`, `UnknownField`.
+- **Extra top-level keys:** `90001` includes `scope`; `10018` and `90010` include `scopes`; `90013` includes `applicationName`; `50065` includes `feature`; `10028` (503) and search `202` (`80020`/`80021`) include `retryAfter`.
 
-Some errors have more top-level fields, for example `retryAfter` on a rate limit.
-
-### Error codes
+<Accordion title="Common bot error codes" badge="Reference" defaultOpen={true}>
 
 | Code | Status | Name | Cause |
 | --- | --- | --- | --- |
-| `10000` | 400 | ParseError | The body is not valid JSON. |
-| `10002` | 413 | PayloadTooLarge | The body is larger than 10 MB. |
-| `10003` | 404 | NotFound | The resource does not exist, or the bot is not a member of the server. |
-| `10006` | 400 | InvalidBody | A field in the body is not valid. Read `errors`. |
-| `10007` | 401 | Unauthorized | The token is missing. |
-| `10008` | 400 | NoFieldsToUpdate | The update body is empty. |
-| `10011` | 400 | InvalidQuery | A query parameter is not valid. |
-| `10013` | 429 | RateLimitExceeded | Read [Rate limits](/docs/rate-limits). |
-| `10025` | 403 | BotsNotAllowed | This route does not accept bot tokens. |
-| `10030` | 400 | InvalidParams | A path parameter is not valid. |
-| `20001` | 401 | InvalidToken | The token is not valid. |
-| `40006` | 404 | UserNotFound | The user does not exist. |
-| `50000` | 404 | UnknownServer | The server does not exist. |
-| `50004` | 403 | MissingPermissions | The bot does not have a permission. `errors.permissions.missing` lists it. |
-| `50005` | 404 | UnknownChannel | The channel does not exist, or the bot cannot see it. |
-| `50006` | 404 | UnknownRole | The role does not exist. |
-| `50007` | 404 | UnknownMember | The user is not a member of the server. |
-| `50033` | 404 | UnknownEmoji | The emoji does not exist. |
-| `61000` | 404 | UnknownAttachment | The attachment does not exist. |
-| `80000` | 404 | UnknownMessage | The message does not exist. |
-| `80001` | 403 | CannotSendMessages | The bot cannot send messages in this channel. |
-| `80002` | 400 | EmptyMessage | The message has no content, attachments, or components. |
-| `80011` | 429 | SlowmodeRateLimited | The channel has slowmode. Read `retryAfter`. |
-| `90001` | 403 | MissingCapability | The application does not have the necessary capability. |
-| `90002` | 404 | UnknownInteraction | The interaction is unknown or past its deadline. |
-| `90003` | 400 | InteractionAlreadyAcknowledged | The interaction already has a callback. |
-| `90007` | 400 | InvalidComponents | The component tree is not valid. |
-| `90008` | 404 | ApplicationNotInstalled | The application is not installed in the server. |
-| `90009` | 400 | InvalidCallbackType | The callback type is not valid for this interaction. |
+| `10000` | 400 | `ParseError` | Request body is not valid JSON. |
+| `10001` | 500 | `InternalServerError` | Unexpected server error. |
+| `10002` | 413 | `PayloadTooLarge` | Request body exceeds 10,240,000 bytes. |
+| `10003` | 404 | `NotFound` | Route, method, or resource not found (or bot is not a member). |
+| `10006` | 400 | `InvalidBody` | Body validation failed; inspect `errors`. |
+| `10007` | 401 | `Unauthorized` | Missing auth header, expired/revoked OAuth2 token, or auth sent on a no-auth route. |
+| `10008` | 400 | `NoFieldsToUpdate` | `PATCH` body contained no updatable fields. |
+| `10010` | 400 | `InvalidHeaders` | Required or structured header is invalid. |
+| `10011` | 400 | `InvalidQuery` | Invalid query parameter. |
+| `10013` | 429 | `RateLimitExceeded` | Rate limit reached. Read the `Retry-After` header ([Rate limits](/docs/rate-limits)). |
+| `10018` | 400 | `UnsupportedOAuthScope` | Scope is unknown or disallowed. |
+| `10024` | 503 | `ServiceUnavailable` | Temporary upstream unavailability; back off and retry. |
+| `10025` | 403 | `BotsNotAllowed` | Route does not accept bot tokens. |
+| `10027` | 403 | `UsersNotAllowed` | Route accepts only bot tokens. |
+| `10028` | 503 | `EndpointDisabled` | Route temporarily disabled (`retryAfter` in body). |
+| `10030` | 400 | `InvalidParams` | Path parameter is invalid. |
+| `10032`–`10034` | 400 | `AuditContext*` | Malformed, invalid, or oversized `Fractura-Audit-Context` header. |
+| `10035` | 403 | `AuditLogUnavailable` | Server is not part of a workspace with audit log access. |
+| `20001` | 401 | `InvalidToken` | Bot token is wrong, prefixed, or reset. |
+| `40006` | 404 | `UserNotFound` | User does not exist. |
+| `40008` | 400 | `InvalidPresenceStatus` | Unsupported presence status value. |
+| `40022` | 400 | `CannotTargetAccount` | Cannot open a DM with a bot or webhook. |
+| `50000` | 404 | `UnknownServer` | Server does not exist. |
+| `50004` | 403 | `MissingPermissions` | Missing server/channel permission or OAuth2 scope. |
+| `50005` | 404 | `UnknownChannel` | Channel does not exist, bot cannot view it, or DM is blocked. |
+| `50006` | 404/400 | `UnknownRole` | Role does not exist. |
+| `50007` | 404 | `UnknownMember` | User is not a member of the server. |
+| `50033` | 404/400 | `UnknownEmoji` | Emoji does not exist or is inaccessible to the bot. |
+| `50065` | 403 | `MissingServerFeature` | Server lacks required `feature` (for example `Threads`, `ScheduledMeetings`, `StageChannels`, `VanityUrl`). |
+| `61000` | 404 | `UnknownAttachment` | Attachment does not exist. |
+| `80000` | 404 | `UnknownMessage` | Message does not exist. |
+| `80001` | 403 | `CannotSendMessages` | Cannot post in this channel or DM. |
+| `80002` | 400 | `EmptyMessage` | Message has no content, components, attachments, or poll. |
+| `80011` | 429 | `SlowmodeRateLimited` | Channel slowmode active. Read the `Retry-After` header. |
+| `90001` | 403 | `MissingScope` | Missing required install scope (`scope` field names it). |
+| `90002` | 404 | `UnknownInteraction` | Interaction unknown or past deadline. |
+| `90003` | 400 | `InteractionAlreadyAcknowledged` | Interaction already answered. |
+| `90007` | 400 | `InvalidComponents` | Component tree validation failed. |
+| `90008` | 404 | `ApplicationNotInstalled` | Application is not installed in the server. |
+| `90009` | 400 | `InvalidCallbackType` | Callback type not permitted for this interaction type. |
+| `90010` | 403 | `RestrictedScope` | Workspace scope not approved for this workspace. |
+| `90013` | 403 | `ApplicationIsPrivate` | Integration is private. |
 
-Each resource page lists the other errors of its routes.
-
-<Note>
-
-A missing token and a wrong token are different errors. Code `10007` means that the `Authorization` header is missing. Code `20001` means that the token is wrong, expired, or reset.
-
-</Note>
+</Accordion>

@@ -1,101 +1,109 @@
 ---
 title: Rate limits
-description: Read the rate-limit headers, wait, and send the request again.
+description: Read rate-limit headers, handle 429 responses using Retry-After, and avoid throttling.
+keywords: [rate limits, 429, Retry-After, X-RateLimit-Bucket, slowmode, backoff]
 order: 41
 ---
 
-Fractura limits how many requests a bot can send in a time window. Each route belongs to a **bucket**. Routes in the same bucket share one counter.
+Fractura enforces fixed-window per-resource rate limits to protect service stability. Related routes share a **bucket**, identified dynamically by the `X-RateLimit-Bucket` response header.
 
-When the bot is over the limit, the request fails with status `429` and code `10013`:
+## Handling `429` responses
+
+When a request exceeds its bucket limit, Fractura responds with status **`429 Too Many Requests`**, a `Retry-After` header, and this JSON body:
 
 ```json
 {
-  "code": 10013,
   "message": "You are being rate limited, please try again later",
-  "retryAfter": 1.5,
-  "global": false,
-  "bucket": "channel.activity",
-  "scope": "user"
+  "code": 10013
 }
 ```
 
-Wait `retryAfter` seconds. Then send the request again. The value can have decimals.
+<Danger title="Read Retry-After from the HTTP header, not the body">
 
-## Headers
+The `429` JSON body contains **only** `message` and `code` — there is no `retryAfter` field in the JSON body (for either `10013` rate limits or `80011` slowmode). Always read the wait duration in seconds from the **`Retry-After`** HTTP response header.
 
-Each response has these headers:
+</Danger>
 
-| Header | Description |
-| --- | --- |
-| `X-RateLimit-Bucket` | The name of the bucket. |
-| `X-RateLimit-Limit` | The number of requests in the window. |
-| `X-RateLimit-Remaining` | The number of requests that are left in the window. |
-| `X-RateLimit-Reset` | The time when the window resets, in Unix seconds. |
-| `X-RateLimit-Reset-After` | The number of seconds until the window resets. |
-| `X-RateLimit-Scope` | What the bucket counts, for example each user or each channel. |
-| `Retry-After` | On a `429` response: the number of seconds to wait. |
-| `X-RateLimit-Global` | `true` when the limit applies to all routes. |
+## Rate-limit headers
 
-## Buckets
+Bot-token responses include these headers on rate-limited endpoints:
 
-| Bucket | Routes | Limit |
+| Header | Format | Meaning |
 | --- | --- | --- |
-| `interaction.respond` | `POST /interactions/:interactionId/callback` | 120 each minute |
-| `application.commands` | `/applications/:appId/commands` | 30 each 5 minutes |
-| `channel.activity` | Writes in one channel: send, edit, and delete messages, reactions, pins, threads | 60 each minute for each channel |
-| `channel.read` | Reads in one channel: messages, pins, threads, webhooks | 180 each minute for each channel |
-| `channel.signal` | `POST /channels/:channelId/typing` | 120 each minute |
-| `channel.search` | `GET /channels/:channelId/search` | 40 each minute |
-| `channel.admin` | `PATCH` and `DELETE /channels/:channelId`, permission overrides | 30 each 5 minutes |
-| `channel.admin` | Writes to `/servers/:serverId/channels` | 60 each 5 minutes |
-| `server.admin` | `/servers/:serverId/` roles, members, bans, kicks, emojis, invites | 120 reads each minute, 60 writes each 5 minutes |
-| `server.lifecycle` | `GET /servers`, `GET /servers/:serverId` | 60 each minute |
-| `server.lifecycle` | `PATCH /servers/:serverId`, `POST /servers/:serverId/leave` | 15 each 10 minutes |
-| `attachment.upload` | `/attachments` | 60 each 5 minutes |
-| `webhook.manage` | `/webhooks/:webhookId` | 30 each 5 minutes |
-| `webhook.execute` | `POST /webhooks/:webhookId/:token` | 60 each minute for each webhook |
-
-Other routes use a default limit: 180 `GET` requests each minute, or 45 other requests each 5 minutes.
+| `X-RateLimit-Bucket` | 16-char hex string | Opaque identifier for the shared bucket. Group your client queues by this value (plus the major resource ID like channel/server). |
+| `X-RateLimit-Limit` | integer | Maximum requests allowed in the current window. |
+| `X-RateLimit-Remaining` | integer | Requests remaining before hitting `429`. |
+| `X-RateLimit-Reset` | float (Unix seconds, 3 decimals) | Epoch timestamp when the window resets. |
+| `X-RateLimit-Reset-After` | float (seconds) | Seconds remaining until the window resets. |
+| `Retry-After` | float (seconds) | Sent on `429` responses (including `80011` slowmode): seconds to wait before retrying. |
 
 <Note>
 
-The `server.admin` bucket counts reads and writes together. Many reads can use the limit for writes.
+Always obey the headers dynamically rather than hardcoding limits in your client — exact limits can change over time. OAuth2 user tokens and unauthenticated callers (such as webhook execution) generally do not receive `X-RateLimit-*` headers except on certain `429` responses.
 
 </Note>
 
-The `webhook.execute` limit is shared by all senders of one webhook.
+## Typical base limits
 
-## Retry automatically
+To help you size your queues, here are the base per-bot limits for common route groups (subject to change — always follow the headers):
 
-This helper waits and sends the request again when it receives a `429`.
+| Route group | Base limit | Scope |
+| --- | --- | --- |
+| `POST /interactions/:interactionId/callback` | 120 / 1 min | Per bot |
+| `GET /gateway/bot` | 30 / 1 min | Per bot |
+| `/applications/:appId/commands*` | 30 / 5 min | Per app + caller |
+| Channel & message reads (`GET /messages`, `/pins`, `/reactions`, `/webhooks`, `/permissions`) | 180 / 1 min | Per channel |
+| Channel message writes, reactions, pins, threads, poll votes | 60 / 1 min | Per channel |
+| Thread listings & counts (`GET /threads`, `/threads/counts`, `/thread`) | 240 / 1 min | Per channel |
+| Typing indicator & voice moderation | 120 / 1 min | Per channel |
+| Channel search / server search | 40 / 1 min (channel) · 60 / 1 min (server) | Per channel / per bot |
+| Channel settings, delete, restore, permission overrides | 30 / 5 min | Per channel |
+| Server list & get (`GET /servers`, `GET /servers/:serverId`) | 60 / 1 min | Per bot |
+| Server settings & leave (`PATCH /servers/:id`, `POST /leave`) | 15 / 10 min | Per server |
+| Server resource reads (members, roles, bans, emojis, invites, meetings, channels) | 120 / 1 min | Per server |
+| Server resource writes (roles, members, kicks/bans, emojis, invites, meetings, channels) | 60 / 5 min | Per server (separate from reads) |
+| Member search (`GET /members?query=...`) | 90 / 1 min | Per bot |
+| Audit log reads / exports | 120 / 1 min · 6 / hour (exports) | Per server |
+| Attachments (`POST` / `DELETE /attachments`) | 60 / 5 min | Per bot |
+| Webhook management (`PATCH`/`DELETE`/`regenerate-token`) | 30 / 5 min | Per bot |
+| Webhook execute (`POST /webhooks/:id/:token`) | 60 / 1 min | Per webhook (shared across senders) |
+| Presence updates (`PATCH /users/@me/presence`) | 120 / 1 min | Per bot |
+| Default fallback for other routes | 180 `GET` / 1 min · 45 writes / 5 min | Per route |
+
+## Automatic retry helper
+
+This helper reads the `Retry-After` header (falling back to `X-RateLimit-Reset-After` or `1` second) and retries `429` responses cleanly:
 
 <CodeGroup>
 
 ```javascript
-async function apiWithRetry(method, path, body, attempts = 3) {
+async function apiWithRetry(method, path, body, maxAttempts = 4) {
   for (let attempt = 1; ; attempt++) {
     const response = await fetch(API_URL + path, {
       method,
-      headers: { Authorization: TOKEN, "Content-Type": "application/json" },
+      headers: {
+        Authorization: TOKEN,
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
 
-    if (response.status === 429 && attempt < attempts) {
-      const { retryAfter } = await response.json();
-      await new Promise((resolve) => setTimeout(resolve, Number(retryAfter) * 1000));
+    if (response.status === 429 && attempt < maxAttempts) {
+      const retryAfter = Number(
+        response.headers.get("retry-after") ??
+          response.headers.get("x-ratelimit-reset-after") ??
+          1,
+      );
+      await new Promise((resolve) => setTimeout(resolve, Math.ceil(retryAfter * 1000)));
       continue;
     }
 
-    if (response.status === 204) {
-      return null;
-    }
+    if (response.status === 204) return null;
 
     const data = await response.json();
-
     if (!response.ok) {
-      throw new Error(`${response.status} ${data.code}: ${data.message}`);
+      throw new Error(`${response.status} (${data.code}): ${data.message}`);
     }
-
     return data;
   }
 }
@@ -105,22 +113,25 @@ async function apiWithRetry(method, path, body, attempts = 3) {
 import asyncio
 
 
-async def api_with_retry(method, path, body=None, attempts=3):
-    for attempt in range(1, attempts + 1):
+async def api_with_retry(method, path, body=None, max_attempts=4):
+    for attempt in range(1, max_attempts + 1):
         try:
             return await api(method, path, body)
         except ApiError as error:
-            if error.status != 429 or attempt == attempts:
+            if error.status != 429 or attempt == max_attempts:
                 raise
-            await asyncio.sleep(float(error.data["retryAfter"]))
+            retry_after = float(
+                error.headers.get("Retry-After")
+                or error.headers.get("X-RateLimit-Reset-After")
+                or 1
+            )
+            await asyncio.sleep(retry_after)
 ```
 
 </CodeGroup>
 
-## Good practice
+## Best practices
 
-- Read `X-RateLimit-Remaining`. Slow down before it is `0`.
-- Do not send the same request in a loop. Put work in a queue.
-- Cache data that does not change often, for example roles and channels. The gateway sends events when they change.
-
-Fractura temporarily blocks an IP address that sends too many invalid requests.
+- **Proactively pace requests:** track `X-RateLimit-Remaining` and `X-RateLimit-Reset-After` per `X-RateLimit-Bucket` so you pause *before* hitting `429`.
+- **Cache gateway state:** channels, roles, and server metadata are pushed on `ServerCreate` and update events — avoid polling REST endpoints on every command.
+- **Avoid invalid unauthenticated floods:** an IP address that triggers **10,000** `401`, `403`, or `429` responses within 1 hour without a valid token is automatically blocked for **6 hours**.

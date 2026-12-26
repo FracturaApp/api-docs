@@ -1,143 +1,143 @@
 ---
 title: Markdown
-description: Format the text of messages, text displays, and bot bios.
+description: Format text in messages, TextDisplay components, FieldsGrid values, and bot bios.
+keywords: [markdown, formatting, tables, mentions, timestamps, code blocks, spoilers, bio]
 order: 43
 ---
 
-The client shows message text as Markdown. The same rules apply to message `content`, to text display components, and to the values of a fields grid.
+Fractura renders Markdown across message `content` (up to 4,000 characters), [`TextDisplay`](/docs/component-reference#textdisplay) components, and [`FieldsGrid`](/docs/component-reference#fieldsgrid) values.
 
-A message can contain at most 4000 characters.
-
-## Text style
+## Inline formatting
 
 | Syntax | Result |
 | --- | --- |
 | `**bold**` | **bold** |
 | `*italic*` or `_italic_` | *italic* |
-| `__underline__` | Underlined text |
-| `~~strikethrough~~` | Text with a line through it |
-| `\|\|spoiler\|\|` | Hidden text that the reader clicks to show |
-| `` `code` `` | Inline code |
-| `***bold italic***` | Bold and italic text |
+| `__underline__` | Underlined text (not bold) |
+| `~~strikethrough~~` | Strikethrough text |
+| `\|\|spoiler\|\|` | Hidden until clicked |
+| `` `code` `` | Inline code (use `` `` a`b `` `` to include a literal backtick) |
+| `***bold italic***` | Bold and italic |
 
-`__underline__` is underline, not bold. `_` in a word does not start italic text, so `snake_case_name` stays as it is.
+- Underscores inside words (`snake_case_name`) do not trigger italics.
+- Inline styles can span multiple lines, but stop at a blank line.
+- Escape formatting characters with a backslash: `\*`, `\_`, `\#`, `\>`.
 
-A style can continue over more than one line. A blank line stops it.
-
-To show a Markdown character as text, write a backslash before it: `\*`, `\_`, `\#`, `\>`.
-
-To put a backtick in inline code, use two backticks: ``` `` a`b `` ```.
-
-## Headings and subtext
+## Headings & subtext
 
 ```text
 # Large heading
 ## Medium heading
 ### Small heading
--# Small, gray text
+-# Small muted subtext
 ```
 
-There are three heading levels. `#### Text` stays as text. Put a space after the marks, and start the line with the marks.
+Three heading levels (`#`, `##`, `###`) are supported; `####` renders as plain text. Always place a space after the marker at the start of the line.
 
-## Quotes
+## Block quotes
 
 ```text
-> One quoted line.
-> Another quoted line.
+> Single quoted line
+> Second quoted line
 
->>> All text from here to the end
+>>> Everything from here to the end
 of the message is quoted.
 ```
 
-Put a space after `>`. Quotes do not nest.
+Quotes do not nest. GitHub-style `> [!NOTE]` callouts render as regular block quotes.
 
 ## Lists
 
 ```text
-- An item
-- Another item
-  - A nested item
+- Bullet item
+* Another bullet item
+  - Nested item (up to 10 levels)
 
-1. First step
-2. Second step
+1. Ordered item
+2. Second item
 ```
 
-Use `-` or `*` for a bullet list. Use a number and a period for a numbered list. The list starts at the first number that you write. Indent nested items. A list can have 10 levels.
+Use `-` or `*` for unordered lists (`+` does not create a list) and `1.` for ordered lists (`1)` does not). Ordered lists preserve their starting number.
+
+## Tables
+
+Fractura renders Markdown tables in messages with optional column alignment:
+
+```markdown
+| Service | Status | Latency |
+| :--- | :---: | ---: |
+| API | Online | 18 ms |
+| Gateway | Online | 24 ms |
+```
 
 ## Code blocks
 
 ````text
-```python
-print("Hello")
+```typescript
+console.log("Hello, Fractura!");
 ```
 ````
 
-Write the language after the first three backticks. The client highlights these languages: `bash`, `c`, `cpp`, `csharp`, `css`, `diff`, `dockerfile`, `go`, `graphql`, `ini`, `java`, `javascript`, `json`, `markdown`, `python`, `rust`, `shell`, `sql`, `typescript`, `xml`, and `yaml`. It also accepts the usual short names, for example `js` and `py`.
-
-Markdown in a code block shows as text.
+Syntax highlighting supports common languages and aliases including `bash`, `c`, `cpp`, `csharp`, `css`, `diff`, `dockerfile`, `go`, `graphql`, `html`, `ini`, `java`, `javascript` (`js`), `json`, `jsx`, `kotlin`, `lua`, `markdown`, `php`, `python` (`py`), `ruby`, `rust`, `scala`, `shell`, `sql`, `swift`, `toml`, `tsx`, `typescript` (`ts`), `xml`, and `yaml`.
 
 ## Links
 
 ```text
-[Fractura](https://fractura.org)
-https://fractura.org
-<https://fractura.org>
+[Fractura Developer Portal](https://frta.dev)
+https://frta.dev
+<https://frta.dev>
 ```
 
-A link with text must use `http` or `https`. The text cannot be empty, cannot be a URL, and cannot contain a mention.
-
-A URL in the text gets a [link preview](/docs/link-previews). To hide the preview of one URL, put it in angle brackets. To hide all previews of a message, set message flag `16`.
+- Masked links (`[label](url)`) must use `http://` or `https://`; the label cannot be empty, a bare URL, or contain a mention.
+- Wrap a bare URL in angle brackets (`<https://...>`) to suppress its [link preview](/docs/link-previews).
 
 ## Mentions
 
 | Syntax | Result |
 | --- | --- |
-| `<@USER_ID>` | Mentions a user. |
-| `<@&ROLE_ID>` | Mentions a role. |
+| `<@USER_ID>` or `<@!USER_ID>` | Mentions a user (notifies only if they can view the channel). |
+| `<@&ROLE_ID>` or `<&ROLE_ID>` | Mentions a role (notifies only if the role is `mentionable` or the bot has **Mention Everyone**). |
 | `<#CHANNEL_ID>` | Links to a channel. |
-| `@everyone` | Notifies all members who can see the channel. |
-| `@here` | Notifies the online members who can see the channel. |
-| `</name:COMMAND_ID>` | Shows a command that the reader can click. |
-| `</name subcommand:COMMAND_ID>` | Shows a subcommand. A group and a subcommand are also possible: `</name group subcommand:COMMAND_ID>`. |
+| `@everyone` | Notifies channel members (requires **Mention Everyone**). |
+| `@here` | Notifies active channel members (requires **Mention Everyone**). |
+| `</name:COMMAND_ID>` | Clickable slash command mention (`</name sub:ID>` and `</name group sub:ID>` also supported). |
 
-`@everyone` and `@here` notify members only if the bot has the Mention Everyone permission. Without it, the text stays but nobody gets a notification. To control notifications, use `allowedMentions`. Read [Messages](/docs/messages#allowed-mentions).
+<Caution title="Mentions inside code blocks still notify">
+
+Server-side mention parsing scans raw message text (as well as `TextDisplay` and `FieldsGrid` component text). A mention written inside a fenced code block or inline code can still trigger notifications unless you restrict it with [`allowedMentions`](/docs/messages#allowed-mentions).
+
+</Caution>
 
 ## Emoji
 
-Write a Unicode emoji as the character, for example `👋`. Fractura does not convert `:shortcodes:`.
+- Use literal Unicode characters (`👋`) — `:shortcodes:` are not converted automatically.
+- Custom emojis: `<:name:EMOJI_ID>` (static) or `<a:name:EMOJI_ID>` (animated).
+- Messages containing only 1–10 emojis render larger.
 
-Write a custom emoji as `<:name:EMOJI_ID>`. Write an animated custom emoji as `<a:name:EMOJI_ID>`.
+## Dynamic timestamps
 
-A message that contains only 1 to 10 emoji shows them larger.
-
-## Timestamps
+Format Unix timestamps (in **seconds**) so every reader sees the date/time in their own time zone and locale:
 
 ```text
 <t:1790000000>
 <t:1790000000:R>
 ```
 
-The number is a Unix time in seconds. The letter sets the style. The default style is `f`. The client shows the time in the time zone and language of the reader.
-
-| Style | Shows |
+| Style | Output |
 | --- | --- |
 | `t` | Short time |
 | `T` | Time with seconds |
 | `d` | Short date |
 | `D` | Long date |
-| `f` | Date and time |
-| `F` | Day of the week, date, and time |
+| `f` | Date and time (default when style is omitted) |
+| `F` | Day of week, date, and time |
 | `s` | Short date and short time |
 | `S` | Short date and time with seconds |
-| `R` | Relative time, for example "in 5 minutes" |
+| `R` | Relative time (e.g. `in 5 minutes`) |
 
-## Tables
+## Bot bio restrictions
 
-The client does not show Markdown tables. Use a [fields grid](/docs/components#layout) for data in columns.
+Bot bios (≤190 characters) support a narrower subset of Markdown:
 
-## Bot bio
-
-The bio of a bot uses fewer rules:
-
-- **Allowed:** text styles, inline code, subtext, quotes, links, emoji, and timestamps.
-- **Not allowed:** headings, lists, code blocks, and mentions.
+- **Allowed:** inline text styles, inline code, subtext (`-#`), quotes, links, emoji, and timestamps.
+- **Not allowed:** headings, lists, tables, code blocks, and mentions.
