@@ -1,106 +1,102 @@
 ---
 title: Users
-description: Read user accounts and profiles, check user flags, and update bot presence.
+description: Look up users, tell people and bots apart, and set your bot's status.
 keywords: [users, displayName, user flags, presence, customStatus, notificationsPaused, profile]
 order: 61
 ---
 
-Human accounts, bots, and webhooks all share the User object shape.
+A user is an account on Fractura. People, bots, and webhooks all use the same object. For someone's nickname and roles in a server, see [Members](/docs/members).
 
 ## User object
 
-<Fields title="User fields">
-  <Field name="id" type="snowflake" required>User ID. For a bot, this equals the Application ID.</Field>
-  <Field name="displayName" type="string" required>Display name (always a non-null string).</Field>
-  <Field name="avatarHash" type="string" nullable>Avatar hash (serve via [CDN](/docs/http#cdn-and-media-urls)).</Field>
-  <Field name="flags" type="string" required>Decimal string bitfield of [user flags](#user-flags).</Field>
-  <Field name="privateFlags" type="string" required>Decimal string bitfield (for other users, only bit `32` `Quarantined` is exposed).</Field>
+<Fields title="User fields" kind="response">
+  <Field name="id" type="snowflake">User ID. For a bot, this is also its Application ID.</Field>
+  <Field name="displayName" type="string">Name shown in the app. Names aren't unique, so use `id` to identify someone.</Field>
+  <Field name="avatarHash" type="string" nullable>Avatar hash. See [CDN and media URLs](/docs/http#cdn-and-media-urls).</Field>
+  <Field name="flags" type="string">[User flags](#user-flags).</Field>
 </Fields>
 
 ### User flags
 
-| Bit | Name | Meaning |
+| Bit | Name | Description |
 | --- | --- | --- |
-| `1` | `Staff` | Fractura employee. |
-| `2` | `BugHunterLevel1` | Bug Hunter Level 1. |
-| `4` | `BugHunterLevel2` | Bug Hunter Level 2. |
-| `8` | `Bot` | Bot account. |
-| `16` | `Webhook` | Incoming webhook author. |
-| `32` | `GitHub` | GitHub integration author. |
-| `64` | `SlackImport` | Author imported from Slack. |
-| `128` | `External` | External federated or shared-channel user. |
+| `1` | `Staff` | Works at Fractura. |
+| `2` | `BugHunterLevel1` | Bug Hunter, level 1. |
+| `4` | `BugHunterLevel2` | Bug Hunter, level 2. |
+| `8` | `Bot` | A bot. |
+| `16` | `Webhook` | The author of [webhook](/docs/webhooks) messages. |
+| `32` | `GitHub` | The author of messages from the GitHub integration. |
+| `64` | `SlackImport` | The author of messages imported from Slack. |
+| `128` | `External` | From another organization, in a shared channel. |
 
-Check whether a user is a bot by testing bit `8`:
+Use the `Bot` flag to ignore messages from other bots:
 
 <CodeGroup>
 
 ```typescript
-const isBot = (BigInt(user.flags) & 8n) !== 0n;
+const isBot = (user: { flags: string }) => (BigInt(user.flags) & 8n) !== 0n;
 ```
 
 ```python
-is_bot = (int(user["flags"]) & 8) != 0
+def is_bot(user):
+    return int(user["flags"]) & 8 != 0
 ```
 
 </CodeGroup>
 
-## Read users and profiles
-
-### Get the bot user
+## Get your bot
 
 <Endpoint method="GET" path="/users/@me" auth="Bot token" status={200} />
 
-Returns the bot user object plus `name` (`?string`) and `bannerHash` (`?string`).
+Returns your bot's [User object](#user-object). It's a quick way to check that your token works.
 
-### Get the bot profile
-
-<Endpoint method="GET" path="/users/@me/profile" auth="Bot token" status={200} />
-
-Returns `{ headline, intent, bio, locale, timeZone, workingHours }`.
-
-### Get another user
+## Get a user
 
 <Endpoint method="GET" path="/users/:userId" auth="Bot token" status={200} />
 
-Returns the [User object](#user-object) for `:userId`, or `404` (`40006`).
+Returns a [User object](#user-object).
 
-### Get another user's profile
+## Get a user's profile
 
-<Endpoint method="GET" path="/users/:userId/profile" auth="Bot token" scopes={["presence.read"]} status={200} />
+<Endpoint method="GET" path="/users/:userId/profile" auth="Bot token" status={200} />
 
-For bots, returns `{ bannerHash: ?string, outOfOffice: ?OutOfOffice }`. Reading another user's `outOfOffice` requires `presence.read` in a shared server; otherwise `outOfOffice` is `null`.
+<Fields title="Response" kind="response">
+  <Field name="bannerHash" type="string" nullable>Banner hash. The image is at `https://fracturacdn.org/banners/user/{userId}/{bannerHash}.webp`.</Field>
+  <Field name="outOfOffice" type="object" nullable>[Out-of-office status](/docs/members#out-of-office). Needs the `presence.read` scope in a server you share. Otherwise it is `null`.</Field>
+</Fields>
 
 ## Set bot presence
 
-Bot presence is updated over HTTP only (the gateway rejects `PresenceUpdate` frames from bots). Presence persists across reconnects and is shown to other users while the bot has an active gateway connection. Bots cannot publish activities and do not go away automatically.
-
 <Endpoint method="PATCH" path="/users/@me/presence" auth="Bot token" status={200} />
 
-Rate limit: **120 requests per minute** per bot.
+Sets the status people see next to your bot. It stays the same after a restart, and shows while your bot is connected to the gateway.
 
-<Fields title="Presence body">
-  <Field name="status" type="integer" optional>
-    `0` Appear offline, `1` Online, `2` Away / Idle, or `4` Active. Value `3` is rejected with `400` (`40008`).
-  </Field>
+<Fields title="Request body">
+  <Field name="status" type="integer" optional>One of the [presence statuses](#presence-statuses).</Field>
   <Field name="customStatus" type="object" optional nullable>
-    Pass `null` to clear, or `{ text?: string (up to 128 chars), emoji?: { id?: ?snowflake, name?: string (up to 64 chars) }, expiresAt?: string (ISO 8601, within 1 year) }`. Custom emojis must belong to a server the bot is in.
+    Status message. `null` removes it.
+    <Fields nested>
+      <Field name="text" type="string" optional nullable constraint="up to 128 characters">Status text.</Field>
+      <Field name="emoji" type="object" optional nullable>
+        For a Unicode emoji, set `name` to the character. For a custom emoji, set `id`. Your bot must be in the server it belongs to.
+      </Field>
+      <Field name="expiresAt" type="string" optional nullable>When to clear it, within one year. It doesn't clear by default.</Field>
+    </Fields>
   </Field>
   <Field name="notificationsPaused" type="object" optional nullable>
-    Pass `null` to clear, or `{ until: string | null }` (ISO 8601).
+    Shows your bot as having notifications paused. `null` removes it.
+    <Fields nested>
+      <Field name="until" type="string" required nullable>When the pause ends, within one year. `null` means it has no end.</Field>
+    </Fields>
   </Field>
 </Fields>
-
-Returns `{ status, statusUntil, customStatus, notificationsPaused }`.
 
 <CodeGroup>
 
 ```typescript
 await api("PATCH", "/users/@me/presence", {
-  status: 1,
-  customStatus: {
-    text: "Run /deploy for builds",
-    emoji: { name: "🟢" },
-  },
+  status: 1, // Online
+  customStatus: { text: "Use /deploy to ship a build", emoji: { name: "🚀" } },
 });
 ```
 
@@ -108,17 +104,32 @@ await api("PATCH", "/users/@me/presence", {
 await api.patch(
     "/users/@me/presence",
     json={
-        "status": 1,
-        "customStatus": {
-            "text": "Run /deploy for builds",
-            "emoji": {"name": "🟢"},
-        },
+        "status": 1,  # Online
+        "customStatus": {"text": "Use /deploy to ship a build", "emoji": {"name": "🚀"}},
     },
 )
 ```
 
 </CodeGroup>
 
-## Editing the bot profile
+Returns the new `status`, `customStatus`, and `notificationsPaused`.
 
-Bots cannot edit their display name, avatar, or bio via HTTP (`PATCH /users/@me` and `PATCH /users/@me/profile` return `403` `10025`). Edit them on the **Bot** tab of the [developer portal](/docs/applications#bot-profile).
+### Presence statuses
+
+| Value | Name | Description |
+| --- | --- | --- |
+| `0` | `Offline` | Offline, or appearing offline. |
+| `1` | `Online` | Online. |
+| `2` | `Idle` | Away. |
+| `4` | `Active` | Stays active, even when idle. For a bot, this looks the same as `Online`. |
+
+## Change your bot's name or avatar
+
+Your bot can't do this through the API. Change its name, avatar, and bio in the [developer portal](/docs/applications#bot-profile).
+
+## Errors
+
+| Code | Status | What happened |
+| --- | --- | --- |
+| `40006` | 404 | The user doesn't exist. |
+| `40008` | 400 | The status isn't one of the [presence statuses](#presence-statuses). |

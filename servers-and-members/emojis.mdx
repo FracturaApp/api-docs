@@ -1,60 +1,65 @@
 ---
 title: Emojis
-description: List, upload, rename, and delete custom server emojis.
+description: List, add, rename, and delete a server's custom emojis.
 keywords: [emojis, custom emoji, animated, upload, 250 limit]
 order: 57
 ---
 
-Each server supports up to **250 custom emojis**. Write custom emojis in messages as `<:name:id>` (static) or `<a:name:id>` (animated). Emoji images are served from `https://fracturacdn.org/icons/emoji/{emojiId}/{name}.{webp|gif}`.
+A server can have up to 250 custom emojis. To use one in a message, write `<:name:id>`, or `<a:name:id>` if it is animated. See [Markdown](/docs/markdown#emoji).
 
 ## Emoji object
 
-<Fields title="Emoji fields">
-  <Field name="id" type="snowflake" required>Emoji ID.</Field>
-  <Field name="name" type="string" required constraint="2-32 chars · ^[a-zA-Z0-9_]+$">Emoji name.</Field>
-  <Field name="animated" type="boolean" required>`true` for animated emojis.</Field>
-  <Field name="creatorId" type="snowflake" required>Creator user ID.</Field>
-  <Field name="user" type="User" optional>Creator user object. Present in list, create, and rename responses (omitted in `GET /servers/:serverId`).</Field>
+<Fields title="Emoji fields" kind="response">
+  <Field name="id" type="snowflake">Emoji ID.</Field>
+  <Field name="name" type="string">Emoji name.</Field>
+  <Field name="animated" type="boolean">`true` if the emoji is animated.</Field>
+  <Field name="creatorId" type="snowflake">User ID of who added it.</Field>
+  <Field name="user" type="User" optional>Who added it. Not included in `ServerCreate` or when you [get a server](/docs/servers#get-a-server).</Field>
 </Fields>
+
+The image is at `https://fracturacdn.org/icons/emoji/{id}/{name}.webp`. For an animated emoji, use `.gif`.
 
 ## List emojis
 
 <Endpoint method="GET" path="/servers/:serverId/emojis" auth="Bot token" status={200} />
 
-Returns all custom emojis in the server.
+Returns an array of [Emoji objects](#emoji-object).
 
 ## Add an emoji
 
 <Endpoint method="POST" path="/servers/:serverId/emojis" auth="Bot token" permissions={["Create Emojis"]} status={200} />
 
-Upload the image first via [`POST /attachments`](/docs/attachments) with `type: 2` (Emoji), `contextType: 1` (Server), and `contextId: serverId`. Accepted formats: PNG, GIF, or WebP, up to **256 KiB**.
+First [upload the image](/docs/attachments#choose-the-type-and-context) as a custom emoji. It can be a PNG, GIF, or WebP up to 256 KiB. Then send its attachment ID:
 
-<Fields title="Create emoji body">
-  <Field name="name" type="string" required constraint="2-32 chars · ^[a-zA-Z0-9_]+$">Unique emoji name in the server.</Field>
-  <Field name="attachmentId" type="snowflake" required>Attachment ID from the upload step.</Field>
+<Fields title="Request body">
+  <Field name="name" type="string" required constraint="2-32 characters">Letters, numbers, and underscores. Must be unique in the server.</Field>
+  <Field name="attachmentId" type="snowflake" required>ID of the uploaded image.</Field>
 </Fields>
+
+Returns the new [Emoji object](#emoji-object).
 
 ## Rename an emoji
 
 <Endpoint method="PATCH" path="/servers/:serverId/emojis/:emojiId" auth="Bot token" permissions={["Create Emojis"]} status={200} />
 
-Send `{ "name": "new_name" }`. Returns the updated Emoji object.
+<Fields title="Request body">
+  <Field name="name" type="string" required constraint="2-32 characters">New name.</Field>
+</Fields>
+
+Returns the updated [Emoji object](#emoji-object).
 
 ## Delete an emoji
 
 <Endpoint method="DELETE" path="/servers/:serverId/emojis/:emojiId" auth="Bot token" permissions={["Delete Emojis"]} status={204} />
 
-Deletes the custom emoji.
-
 ## Errors
 
-| Code | Status | Cause |
+| Code | Status | What happened |
 | --- | --- | --- |
-| `50033` | 404 | Emoji does not exist. |
-| `50034` | 400 | An emoji with this name already exists in the server. |
-| `50035` | 400 | Server reached the 250-emoji limit. |
-| `61000` | 404 | Attachment does not exist. |
-| `61003` | 400 | Attachment has already been used. |
-| `61005` | 403 | Attachment belongs to another user. |
-| `61006` | 400 | Attachment was not uploaded with `type: 2` (Emoji). |
-| `61013` | 400 / 408 | Image processing failed or timed out. |
+| `50033` | 404 | The emoji doesn't exist. |
+| `50034` | 400 | The server already has an emoji with this name. |
+| `50035` | 400 | The server has 250 emojis already. |
+| `61000` | 404 | The attachment doesn't exist. |
+| `61005` | 403 | Someone else uploaded the attachment. |
+| `61006` | 400 | The attachment wasn't uploaded as an emoji. |
+| `61013` | 400 | The image couldn't be processed. |

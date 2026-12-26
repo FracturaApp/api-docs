@@ -1,60 +1,65 @@
 ---
 title: Voice
-description: Read voice and stage state over the gateway and moderate connected voice participants via HTTP.
+description: See who is in voice and stage channels, and mute, move, or disconnect them.
 keywords: [voice, stage, mute, deafen, move, disconnect, voice.read, VoiceStateUpdate, StageStateUpdate]
 order: 59
 ---
 
-Bots can read who is connected to voice and stage channels (with the `voice.read` scope) and run voice moderation actions (mute, deafen, move, and disconnect).
+Your bot can see who is connected to voice and stage channels, and moderate them.
 
-<Note title="Voice and video media">
+<Note title="Audio and video">
 
-For now, bots do not have access to voice or video media; in the future they may be granted access. Voice endpoints available to bots today cover reading voice state and moderating connected members.
+For now, bots do not have access to voice or video media. In the future they may be granted access.
 
 </Note>
 
-## Reading voice and stage state
+## Read voice state
 
-Enable `voice.read` (which requires `bot`) on **Scopes** in the [developer portal](https://frta.dev) and make sure the bot has **View Channels** on the target voice or stage channels:
+Your bot needs the `voice.read` [scope](/docs/scopes) and **View Channels** in the voice channel.
 
-- Initial state arrives in `ReadySupplemental` and `ServerCreate` (`voiceChannels`, `voiceStates`).
-- Live changes arrive as [`VoiceStateUpdate`](/docs/events#presence-voice-and-stage) (`userId`, `channelId`, `serverId`, `sessionId`, `selfMute`, `selfDeaf`, `serverMute`, `serverDeaf`, `streaming`, `video`, `previousChannelId?`) and [`StageStateUpdate`](/docs/events#presence-voice-and-stage) (`channelId`, `serverId`, `hosts`, `speakers`, `requests`).
+- When your bot connects to the gateway, [`ReadySupplemental`](/docs/events#readysupplemental) and [`ServerCreate`](/docs/events#servercreate) tell it who is in voice.
+- After that, [`VoiceStateUpdate`](/docs/events#voicestateupdate) tells it when someone joins, leaves, mutes, or turns on their camera.
+- In stage channels, [`StageStateUpdate`](/docs/events#stagestateupdate) lists the hosts, speakers, and raised hands.
 
 ## Voice moderation
 
-Voice moderation routes check channel permissions only and do not enforce role hierarchy. Rate limit: **120 requests per minute** per channel.
+These endpoints work on someone who is connected to the voice channel in the path. They check your bot's permissions in that channel. [Role hierarchy](/docs/permissions#role-hierarchy-and-grant-rule) doesn't apply.
 
 ### Mute or deafen a member
 
-<Endpoint method="PATCH" path="/channels/:channelId/voice/moderate/:userId" auth="Bot token" permissions={["Mute Members", "Deafen Members"]} status={200} />
+<Endpoint method="PATCH" path="/channels/:channelId/voice/moderate/:userId" auth="Bot token" status={200} />
 
-Send `serverMute` (needs **Mute Members**) and/or `serverDeaf` (needs **Deafen Members**):
+<Fields title="Request body">
+  <Field name="serverMute" type="boolean" optional>`true` mutes the member for everyone. Needs **Mute Members**.</Field>
+  <Field name="serverDeaf" type="boolean" optional>`true` stops the member from hearing anyone. Needs **Deafen Members**.</Field>
+</Fields>
 
 <CodeGroup>
 
 ```typescript
-await api("PATCH", `/channels/${voiceChannelId}/voice/moderate/${userId}`, {
-  serverMute: true,
-});
+await api("PATCH", `/channels/${channelId}/voice/moderate/${userId}`, { serverMute: true });
 ```
 
 ```python
-await api.patch(
-    f"/channels/{voice_channel_id}/voice/moderate/{user_id}",
-    json={"serverMute": True},
-)
+await api.patch(f"/channels/{channel_id}/voice/moderate/{user_id}", json={"serverMute": True})
 ```
 
 </CodeGroup>
+
+Returns the member's new [voice state](/docs/events#voicestateupdate).
 
 ### Move a member
 
 <Endpoint method="POST" path="/channels/:channelId/voice/moderate/:userId/move" auth="Bot token" permissions={["Move Members"]} status={200} />
 
-Moves the connected member from `:channelId` to `{ "channelId": "<destinationChannelId>" }`. The bot needs **Move Members** in both channels, and the target member needs **Connect** in the destination channel.
+<Fields title="Request body">
+  <Field name="channelId" type="snowflake" required>Voice or stage channel to move them to.</Field>
+</Fields>
+
+Your bot needs **Move Members** in both channels, and the member needs **Connect** in the new one.
 
 ### Disconnect a member
 
-<Endpoint method="DELETE" path="/channels/:channelId/voice/moderate/:userId" auth="Bot token" permissions={["Move Members"]} status={204} />
+<Endpoint method="DELETE" path="/channels/:channelId/voice/moderate/:userId" auth="Bot token" permissions={["Move Members"]} status={200} />
 
-Disconnects the member from `:channelId`.
+They can join again right away.

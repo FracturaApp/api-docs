@@ -1,47 +1,51 @@
 ---
 title: Invites
-description: Create, list, resolve, and delete server invites and vanity URL codes.
+description: Create, list, look up, and delete server invites.
 keywords: [invites, invite code, vanity, maxUses, expiresAt, 50020, 50021, 50022]
 order: 56
 ---
 
-An invite lets users join a server at `https://app.fractura.org/invite/<CODE>`.
+An invite is a link that lets people join a server. The link is `https://app.fractura.org/invite/` followed by the invite code.
+
+Only people can use invites. Bots are added with an [install link](/docs/install-a-bot).
 
 ## Invite object
 
-<Fields title="Invite fields">
-  <Field name="code" type="string" required>Invite code.</Field>
-  <Field name="serverId" type="snowflake" required>Server ID.</Field>
-  <Field name="channelId" type="snowflake" nullable>Landing channel ID.</Field>
-  <Field name="inviterId" type="snowflake" nullable>Creator user ID.</Field>
-  <Field name="uses" type="integer" required>Times redeemed.</Field>
-  <Field name="maxUses" type="integer" required>Max redemptions (`0` means unlimited).</Field>
-  <Field name="expiresAt" type="string" nullable>ISO 8601 expiry time (`null` means no expiry).</Field>
-  <Field name="createdAt" type="string" required>ISO 8601 creation time.</Field>
-  <Field name="channel" type="Channel" optional nullable>Included with `?include=channel` (`null` if the bot cannot view the channel).</Field>
-  <Field name="inviter" type="User" optional nullable>Included with `?include=inviter`.</Field>
+<Fields title="Invite fields" kind="response">
+  <Field name="code" type="string">Invite code.</Field>
+  <Field name="serverId" type="snowflake">Server ID.</Field>
+  <Field name="channelId" type="snowflake" nullable>Channel that opens after joining.</Field>
+  <Field name="inviterId" type="snowflake" nullable>User who created the invite.</Field>
+  <Field name="uses" type="integer">Number of times it was used.</Field>
+  <Field name="maxUses" type="integer">Number of times it can be used. `0` means no limit.</Field>
+  <Field name="expiresAt" type="string" nullable>When it expires, or `null` if it doesn't.</Field>
+  <Field name="createdAt" type="string">When it was created.</Field>
+  <Field name="channel" type="object" optional nullable>The channel, if you ask for it with `?include=channel`. `null` if your bot can't view it.</Field>
+  <Field name="inviter" type="User" optional nullable>The user, if you ask for it with `?include=inviter`.</Field>
 </Fields>
+
+To get both `channel` and `inviter`, use `?include=channel,inviter`.
 
 ## Create an invite
 
 <Endpoint method="POST" path="/servers/:serverId/invites" auth="Bot token" permissions={["Create Invites"]} status={200} />
 
-If `channelId` is passed, the bot must also have **Create Invites** in that channel.
-
-<Fields title="Create invite body">
-  <Field name="channelId" type="snowflake" optional>Landing channel in the server.</Field>
-  <Field name="expiresAt" type="string" optional nullable>Future ISO 8601 expiry time.</Field>
-  <Field name="maxUses" type="integer" optional defaultValue="0">Max uses (`0` = unlimited).</Field>
+<Fields title="Request body">
+  <Field name="channelId" type="snowflake" optional>Channel to open after joining. Your bot needs **View Channels** and **Create Invites** there.</Field>
+  <Field name="maxUses" type="integer" optional defaultValue="0">Number of times it can be used. `0` means no limit.</Field>
+  <Field name="expiresAt" type="string" optional nullable>When it expires. It doesn't expire by default.</Field>
 </Fields>
+
+This creates an invite that works once and expires tomorrow:
 
 <CodeGroup>
 
 ```typescript
-const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
-const invite = await api<{ code: string }>("POST", `/servers/${serverId}/invites`, {
+const invite = await api("POST", `/servers/${serverId}/invites`, {
   maxUses: 1,
-  expiresAt: tomorrow,
+  expiresAt: tomorrow.toISOString(),
 });
 
 console.log(`https://app.fractura.org/invite/${invite.code}`);
@@ -50,48 +54,70 @@ console.log(`https://app.fractura.org/invite/${invite.code}`);
 ```python
 from datetime import datetime, timedelta, timezone
 
-tomorrow = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
+tomorrow = datetime.now(timezone.utc) + timedelta(days=1)
 
-invite = (
-    await api.post(
-        f"/servers/{server_id}/invites",
-        json={"maxUses": 1, "expiresAt": tomorrow},
-    )
-).json()
+response = await api.post(
+    f"/servers/{server_id}/invites",
+    json={"maxUses": 1, "expiresAt": tomorrow.isoformat()},
+)
+invite = response.json()
 
 print(f"https://app.fractura.org/invite/{invite['code']}")
 ```
 
 </CodeGroup>
 
-## List and read server invites
+Returns the new [Invite object](#invite-object).
+
+## List a server's invites
 
 <Endpoint method="GET" path="/servers/:serverId/invites" auth="Bot token" status={200} />
 
-Returns active (non-expired) invites. Bots with **Manage Invites** see all server invites; otherwise only the bot's own invites are returned. Supports `?include=channel,inviter`.
+Returns an array of [Invite objects](#invite-object) that haven't expired. Without **Manage Invites**, you get only the ones your bot created.
+
+## Get a server invite
 
 <Endpoint method="GET" path="/servers/:serverId/invites/:inviteCode" auth="Bot token" status={200} />
 
-Returns one server invite (requires **Manage Invites** unless created by the bot).
+Returns an [Invite object](#invite-object). Needs **Manage Invites**, unless your bot created the invite.
 
-## Resolve an invite or vanity code
+## Look up any invite
 
-<Endpoint method="GET" path="/invites/:code" auth="Bot token or public" status={200} />
+<Endpoint method="GET" path="/invites/:code" auth="Bot token or none" status={200} />
 
-Resolves any invite code or vanity URL code (supports `?include=channel,inviter`). Returns `{ code, server: { id, name, iconHash, memberCount, official }, expiresAt, uses, maxUses, createdAt, channel?, inviter? }`. Rate limit: **60 requests per minute**.
+Shows where an invite or vanity URL leads. Your bot doesn't have to be in the server.
+
+<Fields title="Response" kind="response">
+  <Field name="code" type="string">Invite code.</Field>
+  <Field name="server" type="object">
+    Server the invite is for.
+    <Fields nested>
+      <Field name="id" type="snowflake">Server ID.</Field>
+      <Field name="name" type="string">Server name.</Field>
+      <Field name="iconHash" type="string" nullable>Icon hash.</Field>
+      <Field name="memberCount" type="integer">Number of members.</Field>
+      <Field name="official" type="boolean">`true` if the server is run by Fractura.</Field>
+    </Fields>
+  </Field>
+  <Field name="uses" type="integer">Number of times it was used.</Field>
+  <Field name="maxUses" type="integer">Number of times it can be used. `0` means no limit.</Field>
+  <Field name="expiresAt" type="string" nullable>When it expires.</Field>
+  <Field name="createdAt" type="string">When it was created.</Field>
+  <Field name="channel" type="object" optional nullable>`id`, `name`, and `type` of the channel, with `?include=channel`.</Field>
+  <Field name="inviter" type="User" optional nullable>User who created it, with `?include=inviter`.</Field>
+</Fields>
 
 ## Delete an invite
 
 <Endpoint method="DELETE" path="/servers/:serverId/invites/:inviteCode" auth="Bot token" status={204} />
 
-- Deleting the bot's own invite requires **Create Invites**.
-- Deleting another member's invite requires **Manage Invites**.
+Needs **Create Invites** for your bot's own invites, and **Manage Invites** for anyone else's.
 
 ## Errors
 
-| Code | Status | Cause |
+| Code | Status | What happened |
 | --- | --- | --- |
-| `50004` | 403 | Missing **Create Invites** or **Manage Invites**. |
-| `50020` | 404 | Invite does not exist. |
-| `50021` | 410 | Invite expired. |
-| `50022` | 410 | Invite reached max uses. |
+| `50004` | 403 | Your bot is missing **Create Invites** or **Manage Invites**. |
+| `50020` | 404 | The invite doesn't exist. |
+| `50021` | 410 | The invite expired. |
+| `50022` | 410 | The invite reached its maximum uses. |

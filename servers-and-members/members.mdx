@@ -1,173 +1,189 @@
 ---
 title: Members
-description: Fetch and search server members, update nicknames and timeouts, and manage member roles.
+description: Look up server members, change nicknames, and manage their roles.
 keywords: [members, membership id, query, members.read, nickname, roles, outOfOffice]
 order: 52
 ---
 
-A member represents a user's membership in one server.
+A member is a [user](/docs/users) in one server. It holds what is specific to that server, such as their nickname and roles.
 
-<Caution title="Membership id vs. user.id">
+<Caution title="A member has two IDs">
 
-`member.id` is the membership record ID, not the user's account ID.
+`user.id` identifies the person. Use it in URLs and mentions.
 
-- Use `user.id` in path parameters (`/servers/:serverId/members/:userId`).
-- Use `member.id` for `after` and `before` pagination cursors on `GET /servers/:serverId/members`.
+`id` identifies their membership in this one server. Use it only to [page through members](#list-members).
 
 </Caution>
 
 ## Member object
 
-<Fields title="Member fields">
-  <Field name="id" type="snowflake" required>Membership ID (used for list pagination cursors).</Field>
-  <Field name="user" type="User" required>Account object (`user.id`, `displayName`, `avatarHash`, `flags`, `privateFlags`).</Field>
-  <Field name="nickname" type="string" nullable>Per-server nickname (`null` if unset).</Field>
-  <Field name="roleIds" type="snowflake[]" required>Assigned role IDs (always includes `@everyone`).</Field>
-  <Field name="flags" type="string" required>Decimal bitfield string.</Field>
-  <Field name="inviteCode" type="string" nullable>Invite code used to join. Redacted to `null` in member lists unless the caller holds **Kick Members**, **Ban Members**, or **Timeout Members**.</Field>
-  <Field name="joinedAt" type="string" required>ISO 8601 join timestamp.</Field>
-  <Field name="timeoutUntil" type="string" nullable>ISO 8601 timeout expiry. Redacted to `null` for other members unless the bot holds **Timeout Members**.</Field>
-  <Field name="outOfOffice" type="object" nullable>
-    Out-of-office status: `{ kind, message, startsAt, endsAt }` where `kind` is `0` OutOfOffice, `1` Vacation, or `2` Sick. Requires `presence.read` for other members.
-  </Field>
+<Fields title="Member fields" kind="response">
+  <Field name="id" type="snowflake">Membership ID. Not the user ID.</Field>
+  <Field name="user" type="User">The user.</Field>
+  <Field name="nickname" type="string" nullable>Name shown in this server. If it is `null`, show `user.displayName`.</Field>
+  <Field name="roleIds" type="snowflake[]">Roles the member has, including `@everyone`.</Field>
+  <Field name="joinedAt" type="string">When they joined.</Field>
+  <Field name="timeoutUntil" type="string" nullable>When their [timeout](/docs/moderation#timeouts) ends. Always `null` for other members unless your bot has **Timeout Members**.</Field>
+  <Field name="inviteCode" type="string" nullable>Invite they used to join. In member lists, this needs **Kick Members**, **Ban Members**, or **Timeout Members**.</Field>
+  <Field name="outOfOffice" type="object" nullable>Their [out-of-office status](#out-of-office). Needs the `presence.read` scope for other members.</Field>
 </Fields>
+
+### Out of office
+
+<Fields title="Out-of-office fields" kind="response">
+  <Field name="kind" type="integer">Reason, from the table below.</Field>
+  <Field name="message" type="string">Message they left. Can be empty.</Field>
+  <Field name="startsAt" type="string">When it starts.</Field>
+  <Field name="endsAt" type="string">When it ends.</Field>
+</Fields>
+
+| Value | Name |
+| --- | --- |
+| `0` | `OutOfOffice` |
+| `1` | `Vacation` |
+| `2` | `Sick` |
 
 ## Get a member
 
 <Endpoint method="GET" path="/servers/:serverId/members/:userId" auth="Bot token" status={200} />
 
-Returns one member by `userId`. Does not require `members.read`.
+Returns a [Member object](#member-object). This works without `members.read`, so use it when you already have a user's ID, for example from an interaction.
 
-## List and search members
+## List members
 
 <Endpoint method="GET" path="/servers/:serverId/members" auth="Bot token" scopes={["members.read"]} status={200} />
 
-- Listing all members (without `query`) also requires **Kick Members**, **Ban Members**, or **Timeout Members**.
-- Searching (with `query`) requires only `members.read`, with no moderation permission.
+Your bot also needs **Kick Members**, **Ban Members**, or **Timeout Members** to list everyone. It doesn't need them to [search](#search-members).
 
 | Query | Description |
 | --- | --- |
-| `query?` | Search by display name or server nickname (1-100 chars). |
-| `limit?` | `1`-`1000` (default `100`). |
-| `after?` | Return members with membership `id` greater than this cursor. |
-| `before?` | Return members with membership `id` less than this cursor. |
+| `limit` | Members per page, from 1 to 1,000. Default 100. |
+| `after` | Return members after this membership `id`. |
+| `before` | Return members before this membership `id`. |
 
-Members return in ascending order by membership `id`:
+Returns an array of [Member objects](#member-object), sorted by `id`. This gets every member, one page at a time:
 
 <CodeGroup>
 
 ```typescript
-interface Member {
-  id: string;
-  user: { id: string; displayName: string };
-  nickname: string | null;
-  roleIds: string[];
-}
-
-const getMembers = async (serverId: string, after?: string): Promise<Member[]> => {
-  const query = after ? `?limit=1000&after=${after}` : "?limit=1000";
-  const page = await api<Member[]>("GET", `/servers/${serverId}/members${query}`);
+const getMembers = async (serverId: string, after = "0"): Promise<Member[]> => {
+  const page = await api<Member[]>("GET", `/servers/${serverId}/members?limit=1000&after=${after}`);
   if (page.length < 1000) return page;
 
-  const next = await getMembers(serverId, page[page.length - 1].id);
-  return [...page, ...next];
+  const lastId = page[page.length - 1].id; // Membership ID, not user.id
+  return [...page, ...(await getMembers(serverId, lastId))];
 };
 
 const members = await getMembers(serverId);
 ```
 
 ```python
-async def all_members(server_id: str):
-    after = None
-    while True:
-        params = {"limit": 1000, **({"after": after} if after else {})}
-        page = (await api.get(f"/servers/{server_id}/members", params=params)).json()
-        for member in page:
-            yield member
-        if len(page) < 1000:
-            return
-        after = page[-1]["id"]
+async def get_members(server_id, after="0"):
+    response = await api.get(
+        f"/servers/{server_id}/members",
+        params={"limit": 1000, "after": after},
+    )
+    page = response.json()
+    if len(page) < 1000:
+        return page
+
+    last_id = page[-1]["id"]  # Membership ID, not the user ID
+    return page + await get_members(server_id, last_id)
+
+
+members = await get_members(server_id)
 ```
 
 </CodeGroup>
+
+A bot connected to the gateway with `members.read` already receives every member through [`ServerMembersSync`](/docs/events#servermemberssync).
+
+## Search members
+
+<Endpoint method="GET" path="/servers/:serverId/members" auth="Bot token" scopes={["members.read"]} status={200} />
+
+Add `?query=sam` to find members by display name or nickname. The query can be up to 100 characters, and works with `limit`, `after`, and `before`.
 
 ## Update a member
 
 <Endpoint method="PATCH" path="/servers/:serverId/members/:userId" auth="Bot token" status={200} />
 
-Send at least one field. Returns `{ serverId, userId, nickname?, timeoutUntil? }`.
+Send only the fields you want to change.
 
-<Fields title="Update member body">
-  <Field name="nickname" type="string" optional nullable constraint="1-32 chars">
-    Requires **Change Nickname** for the bot itself, or **Manage Nicknames** plus [role hierarchy](/docs/permissions#role-hierarchy-and-grant-rule) for another member. `null` clears the nickname.
+<Fields title="Request body">
+  <Field name="nickname" type="string" optional nullable constraint="1-32 characters">
+    New nickname. `null` removes it. Needs **Change Nickname** for your own bot and **Manage Nicknames** for anyone else.
   </Field>
   <Field name="timeoutUntil" type="string" optional nullable>
-    ISO 8601 timestamp (`null` clears the timeout). Requires **Timeout Members** plus role hierarchy. See [Timeouts](/docs/moderation#timeouts).
+    When the timeout ends. `null` ends it now. Needs **Timeout Members**. See [Timeouts](/docs/moderation#timeouts).
   </Field>
 </Fields>
 
+To change another member, your bot must [rank above them](/docs/permissions#role-hierarchy-and-grant-rule).
+
 <CodeGroup>
 
 ```typescript
-await api("PATCH", `/servers/${serverId}/members/${APPLICATION_ID}`, {
-  nickname: "Deploy Bot",
-});
+await api("PATCH", `/servers/${serverId}/members/${userId}`, { nickname: "Sam (on call)" });
 ```
 
 ```python
-await api.patch(
-    f"/servers/{server_id}/members/{APPLICATION_ID}",
-    json={"nickname": "Deploy Bot"},
-)
+await api.patch(f"/servers/{server_id}/members/{user_id}", json={"nickname": "Sam (on call)"})
 ```
 
 </CodeGroup>
 
-## Manage member roles
+Returns `serverId`, `userId`, and the fields you changed.
 
-All three routes require **Assign Roles** and take a bare JSON array of up to **100 role IDs**.
+## Change a member's roles
 
-- Every role being added or removed must rank below the bot's highest role (the target member's own rank is not checked).
-- You cannot add or remove `@everyone` or a managed role (`400` `50011`).
-- Returns `{ "roleIds": [...] }` with the member's full resulting role list.
+These endpoints take an array of up to 100 role IDs as the request body:
+
+```json
+["1270000000000000010", "1270000000000000011"]
+```
+
+They return the member's full list of roles:
+
+```json
+{ "roleIds": ["1270000000000000000", "1270000000000000010", "1270000000000000011"] }
+```
+
+Every role you add or remove must rank below your bot's highest role. You can't add or remove `@everyone` or a role that belongs to a bot.
+
+### Add roles
 
 <Endpoint method="POST" path="/servers/:serverId/members/:userId/roles" auth="Bot token" permissions={["Assign Roles"]} status={200} />
 
-Adds the listed role IDs.
-
-<Endpoint method="DELETE" path="/servers/:serverId/members/:userId/roles" auth="Bot token" permissions={["Assign Roles"]} status={200} />
-
-Removes the listed role IDs.
-
-<Endpoint method="PUT" path="/servers/:serverId/members/:userId/roles" auth="Bot token" permissions={["Assign Roles"]} status={200} />
-
-Replaces the member's assignable roles while keeping `@everyone` and managed roles. Rejected with `403` if it would remove a role at or above the bot's highest role.
-
 <CodeGroup>
 
 ```typescript
-const { roleIds } = await api<{ roleIds: string[] }>(
-  "POST",
-  `/servers/${serverId}/members/${userId}/roles`,
-  [onCallRoleId],
-);
+await api("POST", `/servers/${serverId}/members/${userId}/roles`, [onCallRoleId]);
 ```
 
 ```python
-role_ids = (
-    await api.post(f"/servers/{server_id}/members/{user_id}/roles", json=[on_call_role_id])
-).json()["roleIds"]
+await api.post(f"/servers/{server_id}/members/{user_id}/roles", json=[on_call_role_id])
 ```
 
 </CodeGroup>
 
+### Remove roles
+
+<Endpoint method="DELETE" path="/servers/:serverId/members/:userId/roles" auth="Bot token" permissions={["Assign Roles"]} status={200} />
+
+### Replace all roles
+
+<Endpoint method="PUT" path="/servers/:serverId/members/:userId/roles" auth="Bot token" permissions={["Assign Roles"]} status={200} />
+
+Removes every role that isn't in your list, except `@everyone` and bot roles.
+
 ## Errors
 
-| Code | Status | Cause |
+| Code | Status | What happened |
 | --- | --- | --- |
-| `50004` | 403 | Missing permission, role is not below the bot's highest role, or `PUT` would remove a higher role. |
-| `50006` | 400 | One or more role IDs do not exist in the server. |
-| `50007` | 404 | User is not a member of the server. |
-| `50009` | 400 | Bot attempted to time out itself. |
-| `50011` | 400 | Attempted to assign or remove `@everyone` or a managed role. |
-| `90001` | 403 | Missing `members.read` scope on `GET /servers/:serverId/members`. |
+| `50004` | 403 | Your bot is missing a permission, or the member or role doesn't rank below it. |
+| `50006` | 400 | One of the roles doesn't exist. |
+| `50007` | 404 | The user is not a member of the server. |
+| `50009` | 400 | Your bot tried to time itself out. |
+| `50011` | 400 | `@everyone` and bot roles can't be added or removed. |
+| `90001` | 403 | Your bot doesn't have the `members.read` scope. |

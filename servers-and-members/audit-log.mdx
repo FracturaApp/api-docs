@@ -1,127 +1,148 @@
 ---
 title: Audit log
-description: Query server audit logs, check retention windows, stream AuditLogEntryCreate events, and export NDJSON or CSV files.
+description: See who changed what in a server, and export the history to a file.
 keywords: [audit log, compliance, export, ndjson, csv, retention, AuditLogEntryCreate, Fractura-Audit-Context, 10035]
 order: 60
 ---
 
-Workspace servers record moderation, channel, role, webhook, emoji, and application changes in an audit log.
+The audit log records changes to a server: bans, role changes, new channels, and so on. It never contains message content.
 
-All audit log routes require:
+Your bot needs **View Audit Log**, and the server must belong to a workspace. In other servers, these endpoints return `403` with code `10035`.
 
-- **View Audit Log** (`Moderation` bit `8`).
-- A workspace server with audit logging enabled. Calling these routes on a non-workspace server returns `403` (`10035`).
-
-Bots with **View Audit Log** also receive live `AuditLogEntryCreate` events over the [gateway](/docs/events#meetings-and-audit-log).
+New entries also arrive over the gateway as [`AuditLogEntryCreate`](/docs/events#auditlogentrycreate).
 
 ## Audit entry object
 
-<Fields title="AuditEntry fields">
-  <Field name="id" type="snowflake" required>Audit entry ID (used for `before` pagination).</Field>
-  <Field name="workspaceId" type="snowflake" required>Workspace ID.</Field>
+<Fields title="Audit entry fields" kind="response">
+  <Field name="id" type="snowflake">Entry ID.</Field>
+  <Field name="workspaceId" type="snowflake">Workspace ID.</Field>
   <Field name="serverId" type="snowflake" nullable>Server ID.</Field>
-  <Field name="action" type="string" required>Dot-delimited action name (for example `"member.ban"`, `"role.update"`, `"channel.create"`).</Field>
-  <Field name="category" type="string" required>Category (`server`, `channel`, `role`, `member`, `moderation`, `invite`, `webhook`, `emoji`, `message`, `application`, `integration`, `import`, `export`, `audit_log`).</Field>
-  <Field name="occurredAt" type="string" required>ISO 8601 timestamp.</Field>
-  <Field name="source" type="string" required>`"app"`, `"billing"`, `"admin"`, or `"system"`.</Field>
-  <Field name="client" type="string" nullable>`"web"`, `"desktop"`, `"mobile"`, `"api"`, or `"bot"`.</Field>
-  <Field name="actor" type="object" required>`{ kind, id: ?snowflake, name: ?string }` where `kind` is `"user"`, `"bot"`, `"application"`, `"integration"`, or `"system"`.</Field>
-  <Field name="via" type="object" nullable>OAuth2 application acting on behalf of `actor`, with the same `{ kind, id, name }` shape.</Field>
-  <Field name="targets" type="object[]" required>Affected targets: `[{ type, id, name: ?string }]` (`type`: `server`, `channel`, `role`, `user`, `invite`, `webhook`, `emoji`, `message`, `application`).</Field>
-  <Field name="changes" type="object[]" required>Field diffs: `[{ key, before, after }]` (secrets appear as `"[redacted]"`).</Field>
-  <Field name="metadata" type="object" nullable>Action-specific metadata (for example `banReason` on `member.ban`).</Field>
-  <Field name="reason" type="string" nullable>From the `Fractura-Audit-Context` header.</Field>
-  <Field name="reference" type="string" nullable>Ticket or case reference from `Fractura-Audit-Context`.</Field>
-  <Field name="batchId" type="string" nullable>Batch key from `Fractura-Audit-Context` or grouped reorder actions.</Field>
-  <Field name="ipAddress" type="string" nullable>Populated only when network capture is enabled on the workspace.</Field>
-  <Field name="userAgent" type="string" nullable>Populated only when network capture is enabled on the workspace.</Field>
+  <Field name="action" type="string">What happened. One of the [actions](#actions).</Field>
+  <Field name="category" type="string">Group the action belongs to, such as `"moderation"`.</Field>
+  <Field name="occurredAt" type="string">When it happened.</Field>
+  <Field name="actor" type="object">
+    Who did it.
+    <Fields nested>
+      <Field name="kind" type="string">`"user"`, `"bot"`, `"application"`, `"integration"`, or `"system"`.</Field>
+      <Field name="id" type="string" nullable>Their ID.</Field>
+      <Field name="name" type="string" nullable>Their name at the time.</Field>
+    </Fields>
+  </Field>
+  <Field name="via" type="object" nullable>App that acted for the `actor` using their OAuth2 token. Has the same fields as `actor`.</Field>
+  <Field name="targets" type="object[]">
+    What was affected.
+    <Fields nested>
+      <Field name="type" type="string">One of the [target types](#target-types).</Field>
+      <Field name="id" type="string">Its ID. For an invite, this is the code.</Field>
+      <Field name="name" type="string" nullable>Its name at the time.</Field>
+    </Fields>
+  </Field>
+  <Field name="changes" type="object[]">
+    Fields that changed.
+    <Fields nested>
+      <Field name="key" type="string">Field name.</Field>
+      <Field name="before" type="any">Old value. Secrets are replaced with `"[redacted]"`.</Field>
+      <Field name="after" type="any">New value. Secrets are replaced with `"[redacted]"`.</Field>
+    </Fields>
+  </Field>
+  <Field name="metadata" type="object">Extra details for some actions. For example, `member.ban` has the ban reason in `banReason`.</Field>
+  <Field name="reason" type="string" nullable>`reason` from the [audit context header](/docs/http#audit-context-header).</Field>
+  <Field name="reference" type="string" nullable>`ref` from the audit context header.</Field>
+  <Field name="batchId" type="string" nullable>`batch` from the audit context header. Also set when one request makes several entries.</Field>
+  <Field name="source" type="string">`"app"`, `"billing"`, or `"system"`.</Field>
+  <Field name="client" type="string" nullable>What they used: `"web"`, `"desktop"`, `"mobile"`, `"api"`, or `"bot"`.</Field>
+  <Field name="ipAddress" type="string" nullable>Their IP address, if the workspace records it.</Field>
+  <Field name="userAgent" type="string" nullable>Their browser or client, if the workspace records it.</Field>
 </Fields>
 
-<Accordion title="Common server audit actions">
+### Actions
+
+New actions can be added at any time, so handle ones you don't recognize.
 
 | Category | Actions |
 | --- | --- |
 | `server` | `server.update`, `server.delete`, `server.restore` |
-| `channel` | `channel.create`, `channel.update`, `channel.delete`, `channel.restore`, `channel.reorder`, `channel.permission_override.create`, `channel.permission_override.update`, `channel.permission_override.delete`, `channel.share`, `channel.unshare` |
+| `channel` | `channel.create`, `channel.update`, `channel.delete`, `channel.restore`, `channel.reorder`, `channel.share`, `channel.unshare`, `channel.permission_override.create`, `channel.permission_override.update`, `channel.permission_override.delete` |
 | `role` | `role.create`, `role.update`, `role.delete`, `role.reorder` |
 | `member` | `member.role.add`, `member.role.remove`, `member.nickname.update` |
 | `moderation` | `member.kick`, `member.ban`, `member.unban`, `member.timeout`, `member.timeout.remove` |
 | `invite` | `invite.create`, `invite.delete` |
 | `webhook` | `webhook.create`, `webhook.update`, `webhook.delete` |
 | `emoji` | `emoji.create`, `emoji.update`, `emoji.delete` |
-| `message` | `message.delete`, `message.pin`, `message.unpin` (never stores message content) |
+| `message` | `message.delete`, `message.pin`, `message.unpin` |
 | `application` | `application.add`, `application.remove` |
+| `integration` | `github.link`, `github.unlink` |
+| `import` | `slack_import.start`, `slack_import.complete` |
 | `audit_log` | `audit_log.export` |
 
-</Accordion>
+### Target types
+
+These are the ones you'll see most: `server`, `channel`, `role`, `user`, `invite`, `webhook`, `emoji`, `message`, `application`, `github_repository`, `slack_import`, and `export`.
 
 ## List audit log entries
 
 <Endpoint method="GET" path="/servers/:serverId/audit-log" auth="Bot token" permissions={["View Audit Log"]} status={200} />
 
-Returns entries ordered newest first.
-
 | Query | Description |
 | --- | --- |
-| `before?` | Entry ID cursor. |
-| `limit?` | `1`-`100` (default `50`). |
-| `actorId?` | Filter by actor ID. |
-| `action?` | Comma-separated action names (for example `member.ban,member.kick`). |
-| `category?` | Filter by category name (for example `moderation`). |
-| `targetType?` | Filter by target type (`user`, `channel`, `role`, and so on). |
-| `targetId?` | Filter by target resource ID. |
-| `batchId?` | Filter by batch key. |
-| `since?`, `until?` | ISO 8601 time range bounds. |
-| `q?` | Text search (`2`-`100` chars). |
+| `limit` | Entries per page, from 1 to 100. Default 50. |
+| `before` | Return entries older than this entry ID. |
+| `action` | Only these [actions](#actions). Separate several with commas. |
+| `category` | Only this category. |
+| `actorId` | Only actions by this user or bot. |
+| `targetType` | Only this [type of target](#target-types). |
+| `targetId` | Only this target. |
+| `batchId` | Only this batch. |
+| `since` | Only entries after this time. |
+| `until` | Only entries before this time. |
+| `q` | Search text, from 2 to 100 characters. |
+
+Returns an array of [Audit entry objects](#audit-entry-object), newest first.
 
 <CodeGroup>
 
 ```typescript
-interface AuditEntry {
-  id: string;
-  occurredAt: string;
-  action: string;
-  actor: { name: string | null };
-  reason: string | null;
-}
+const entries = await api("GET", `/servers/${serverId}/audit-log?category=moderation&limit=25`);
 
-const entries = await api<AuditEntry[]>(
-  "GET",
-  `/servers/${serverId}/audit-log?category=moderation&limit=25`,
-);
-
-for (const entry of entries) {
-  console.log(entry.occurredAt, entry.action, entry.actor.name, entry.reason);
-}
+entries.forEach((entry: any) => {
+  console.log(entry.occurredAt, entry.actor.name, entry.action, entry.reason);
+});
 ```
 
 ```python
-entries = (
-    await api.get(
-        f"/servers/{server_id}/audit-log",
-        params={"category": "moderation", "limit": 25},
-    )
-).json()
+response = await api.get(
+    f"/servers/{server_id}/audit-log",
+    params={"category": "moderation", "limit": 25},
+)
 
-for entry in entries:
-    print(entry["occurredAt"], entry["action"], entry["actor"]["name"], entry["reason"])
+for entry in response.json():
+    print(entry["occurredAt"], entry["actor"]["name"], entry["action"], entry["reason"])
 ```
 
 </CodeGroup>
 
-## Check retention
+## Get the retention period
 
 <Endpoint method="GET" path="/servers/:serverId/audit-log/retention" auth="Bot token" permissions={["View Audit Log"]} status={200} />
 
-Returns `{ "retentionDays": 365, "graceRetentionDays": null, "graceEndsAt": null }`.
+<Fields title="Response" kind="response">
+  <Field name="retentionDays" type="integer">Days that entries are kept.</Field>
+  <Field name="graceRetentionDays" type="integer" nullable>Longer period that still applies for now, after the workspace changed to a plan with a shorter one.</Field>
+  <Field name="graceEndsAt" type="string" nullable>When the longer period ends.</Field>
+</Fields>
 
-## Export audit logs
+## Export the audit log
 
-Exports write downloadable **NDJSON** (one JSON entry per line) or **CSV** files up to **250,000 rows**. Rate limit: **6 exports per hour** per server. Starting a second export while one is running returns `409` (`10038`).
+An export is a file with up to 250,000 entries. Start one, then check it until it's ready.
 
 ### Start an export
 
 <Endpoint method="POST" path="/servers/:serverId/audit-log/exports" auth="Bot token" permissions={["View Audit Log"]} status={201} />
+
+<Fields title="Request body">
+  <Field name="format" type="string" required>`"ndjson"` for one JSON entry per line, or `"csv"`.</Field>
+  <Field name="filters" type="object" optional>Same filters as [List audit log entries](#list-audit-log-entries), without `limit` and `before`.</Field>
+</Fields>
 
 ```json
 {
@@ -134,25 +155,38 @@ Exports write downloadable **NDJSON** (one JSON entry per line) or **CSV** files
 }
 ```
 
-### Poll export status
+Returns an [export object](#get-an-export). Only one export can run at a time in each server.
+
+### Get an export
 
 <Endpoint method="GET" path="/servers/:serverId/audit-log/exports/:exportId" auth="Bot token" permissions={["View Audit Log"]} status={200} />
 
-<Fields title="AuditExport fields">
-  <Field name="id" type="snowflake" required>Export ID.</Field>
-  <Field name="format" type="string" required>`"ndjson"` or `"csv"`.</Field>
-  <Field name="status" type="string" required>`"pending"`, `"building"`, `"ready"`, `"failed"`, or `"expired"`.</Field>
-  <Field name="rowCount" type="integer" nullable>Row count once `"ready"`.</Field>
-  <Field name="downloadUrl" type="string" nullable>Presigned download URL valid for **15 minutes** (call `GET` again for a fresh link while the file is kept for **7 days**).</Field>
-  <Field name="downloadUrlExpiresAt" type="string" nullable>ISO 8601 expiry of `downloadUrl`.</Field>
-  <Field name="createdAt" type="string" required>Creation timestamp.</Field>
-  <Field name="completedAt" type="string" nullable>Completion timestamp.</Field>
+<Fields title="Export fields" kind="response">
+  <Field name="id" type="snowflake">Export ID.</Field>
+  <Field name="format" type="string">`"ndjson"` or `"csv"`.</Field>
+  <Field name="status" type="string">One of the [export statuses](#export-statuses).</Field>
+  <Field name="rowCount" type="integer" nullable>Number of entries, once it's ready.</Field>
+  <Field name="downloadUrl" type="string" nullable>Download link, once it's ready. It works for 15 minutes. Get the export again for a new one.</Field>
+  <Field name="downloadUrlExpiresAt" type="string" nullable>When the download link stops working.</Field>
+  <Field name="createdAt" type="string">When it was started.</Field>
+  <Field name="completedAt" type="string" nullable>When it finished.</Field>
 </Fields>
+
+#### Export statuses
+
+| Status | Description |
+| --- | --- |
+| `pending` | Waiting to start. |
+| `building` | Being created. |
+| `ready` | Ready to download. |
+| `failed` | Something went wrong. Start a new one. |
+| `expired` | Deleted. Files are kept for 7 days. |
 
 ## Errors
 
-| Code | Status | Cause |
+| Code | Status | What happened |
 | --- | --- | --- |
-| `10035` | 403 | Audit log is not available on this server. |
-| `10037` | 404 | Unknown export ID. |
-| `10038` | 409 | Another export is already running. |
+| `10035` | 403 | The server doesn't have an audit log. |
+| `10036` | 404 | The `before` entry doesn't exist. |
+| `10037` | 404 | The export doesn't exist. |
+| `10038` | 409 | Another export is still running. |

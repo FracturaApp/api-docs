@@ -547,6 +547,8 @@ The hosts, speakers, or raised hands in a stage channel changed.
 
 ## Meetings
 
+For a private meeting, your bot receives these events only if it created the meeting or is invited.
+
 ### MeetingCreate
 
 A meeting was scheduled. The data is a [Meeting object](/docs/meetings#meeting-object).
@@ -556,6 +558,8 @@ A meeting was scheduled. The data is a [Meeting object](/docs/meetings#meeting-o
 A meeting's details, status, or responses changed. The data is the full updated [Meeting object](/docs/meetings#meeting-object).
 
 ### MeetingDelete
+
+A meeting was cancelled, or your bot can no longer see it.
 
 <Fields title="MeetingDelete data" kind="response">
   <Field name="id" type="snowflake">Meeting ID.</Field>

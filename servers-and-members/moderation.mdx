@@ -1,44 +1,48 @@
 ---
 title: Moderation
-description: Time out, kick, and ban members, and attach audit context headers to moderation requests.
+description: Time out, kick, and ban members, and record why.
 keywords: [moderation, timeout, kick, ban, unban, Fractura-Audit-Context, hierarchy]
 order: 55
 ---
 
-All moderation actions check [role hierarchy](/docs/permissions#role-hierarchy-and-grant-rule). The target member's highest role must rank below the bot's highest role, and a bot cannot moderate the server owner or itself. `Administrator` does not bypass hierarchy.
+To moderate a member, your bot needs the right permission and a role that [ranks above theirs](/docs/permissions#role-hierarchy-and-grant-rule). Nobody can moderate the server owner.
 
-<Tip title="Audit reasons">
+<Tip title="Say why">
 
-Include a `Fractura-Audit-Context` header on moderation requests (for example `Fractura-Audit-Context: reason="Spam", ref="CASE-88"`) to fill `reason`, `reference`, and `batchId` in the [Audit log](/docs/audit-log).
+Add a [`Fractura-Audit-Context` header](/docs/http#audit-context-header) to record a reason in the audit log:
+
+```http
+Fractura-Audit-Context: reason="Spam", ref="CASE-88"
+```
 
 </Tip>
 
 ## Timeouts
 
-While timed out, a member keeps only **View Channels** and **Read Message History** (and only if they already held them). The server owner and members with **Administrator** are not affected by timeouts.
-
 <Endpoint method="PATCH" path="/servers/:serverId/members/:userId" auth="Bot token" permissions={["Timeout Members"]} status={200} />
 
-Send an ISO 8601 `timeoutUntil` timestamp to start a timeout, or `null` to end it early:
+A member who is timed out can read channels but can't post, react, or speak. Timeouts don't affect the owner or members with **Administrator**.
+
+Set `timeoutUntil` to when the timeout should end, or to `null` to end it now:
 
 <CodeGroup>
 
 ```typescript
-const tenMinutes = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+const tenMinutes = new Date(Date.now() + 10 * 60 * 1000);
 
 await api("PATCH", `/servers/${serverId}/members/${userId}`, {
-  timeoutUntil: tenMinutes,
+  timeoutUntil: tenMinutes.toISOString(),
 });
 ```
 
 ```python
 from datetime import datetime, timedelta, timezone
 
-ten_minutes = (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat()
+ten_minutes = datetime.now(timezone.utc) + timedelta(minutes=10)
 
 await api.patch(
     f"/servers/{server_id}/members/{user_id}",
-    json={"timeoutUntil": ten_minutes},
+    json={"timeoutUntil": ten_minutes.isoformat()},
 )
 ```
 
@@ -48,63 +52,73 @@ await api.patch(
 
 <Endpoint method="DELETE" path="/servers/:serverId/kick/:userId" auth="Bot token" permissions={["Kick Members"]} status={204} />
 
-Removes the member from the server. They can rejoin with a valid invite.
+Removes the member. They can join again with an invite.
 
-## Bans
+## Ban object
 
-### Ban a user
+<Fields title="Ban fields" kind="response">
+  <Field name="id" type="snowflake">Ban ID.</Field>
+  <Field name="serverId" type="snowflake">Server ID.</Field>
+  <Field name="userId" type="snowflake">Banned user's ID.</Field>
+  <Field name="user" type="User" nullable>Banned user. `null` when you create a ban.</Field>
+  <Field name="moderatorId" type="snowflake" nullable>User ID of who banned them.</Field>
+  <Field name="moderator" type="User" nullable>Who banned them. `null` when you create or remove a ban.</Field>
+  <Field name="reason" type="string" nullable>Reason for the ban.</Field>
+  <Field name="createdAt" type="string">When they were banned.</Field>
+</Fields>
+
+## Ban a user
 
 <Endpoint method="PUT" path="/servers/:serverId/bans/:userId" auth="Bot token" permissions={["Ban Members"]} status={200} />
 
-Removes the user (if currently a member) and blocks them from rejoining. You can ban a user ID that is not currently in the server.
+Removes the user and stops them from joining again. You can ban someone who isn't in the server. Their messages are not deleted.
 
-<Fields title="Ban body">
-  <Field name="reason" type="string" optional constraint="up to 512 chars">
-    Saved on the ban record and in audit `metadata.banReason`, separate from `Fractura-Audit-Context`.
-  </Field>
+<Fields title="Request body">
+  <Field name="reason" type="string" optional constraint="up to 512 characters">Reason saved with the ban.</Field>
 </Fields>
 
-Returns the [Ban object](#ban-object) with `user` and `moderator` set to `null`. There is no `deleteMessageSeconds` parameter on ban and no bulk-delete route.
+<CodeGroup>
 
-### Unban a user
+```typescript
+await api("PUT", `/servers/${serverId}/bans/${userId}`, { reason: "Posted phishing links" });
+```
+
+```python
+await api.put(f"/servers/{server_id}/bans/{user_id}", json={"reason": "Posted phishing links"})
+```
+
+</CodeGroup>
+
+Returns the new [Ban object](#ban-object).
+
+## Unban a user
 
 <Endpoint method="DELETE" path="/servers/:serverId/bans/:userId" auth="Bot token" permissions={["Ban Members"]} status={200} />
 
-Removes the ban and returns the removed Ban object (`moderator` is `null`).
+Returns the removed [Ban object](#ban-object).
 
-### List bans
+## List bans
 
 <Endpoint method="GET" path="/servers/:serverId/bans" auth="Bot token" permissions={["Ban Members"]} status={200} />
 
 | Query | Description |
 | --- | --- |
-| `limit?` | `1`-`1000` (default `100`). |
-| `after?` | Ban ID cursor (returns bans ascending by ban ID). |
-| `before?` | Ban ID cursor (`before` alone returns bans descending by ban ID). |
+| `limit` | Bans per page, from 1 to 1,000. Default 100. |
+| `after` | Return bans after this ban `id`. |
+| `before` | Return bans before this ban `id`. |
 
-### Ban object
-
-<Fields title="Ban fields">
-  <Field name="id" type="snowflake" required>Ban record ID (used for pagination cursors).</Field>
-  <Field name="serverId" type="snowflake" required>Server ID.</Field>
-  <Field name="userId" type="snowflake" required>Banned user ID.</Field>
-  <Field name="moderatorId" type="snowflake" nullable>Moderator user ID.</Field>
-  <Field name="reason" type="string" nullable>Ban reason (up to 512 chars).</Field>
-  <Field name="createdAt" type="string" required>ISO 8601 timestamp.</Field>
-  <Field name="user" type="User" nullable>Banned user (`null` in `PUT /bans/:userId` create response).</Field>
-  <Field name="moderator" type="User" nullable>Moderator user (`null` in create and unban responses).</Field>
-</Fields>
+Returns an array of [Ban objects](#ban-object), sorted by `id`.
 
 ## Errors
 
-| Code | Status | Cause |
+| Code | Status | What happened |
 | --- | --- | --- |
-| `50004` | 403 | Missing permission, or target outranks or matches the bot. |
-| `50007` | 404 | Target user is not a member of the server. |
-| `50009` | 400 | Bot tried to time out itself. |
-| `50013` | 400 | Bot tried to ban itself. |
-| `50014` | 400 | Cannot ban the server owner. |
-| `50015` | 400 | User is already banned. |
-| `50016` | 404 | User is not banned. |
-| `50017` | 400 | Bot tried to kick itself. |
-| `50018` | 400 | Cannot kick the server owner. |
+| `50004` | 403 | Your bot is missing a permission, or the member doesn't rank below it. |
+| `50007` | 404 | The user is not a member of the server. |
+| `50009` | 400 | Your bot tried to time itself out. |
+| `50013` | 400 | Your bot tried to ban itself. |
+| `50014` | 400 | The server owner can't be banned. |
+| `50015` | 400 | The user is already banned. |
+| `50016` | 404 | The user is not banned. |
+| `50017` | 400 | Your bot tried to kick itself. |
+| `50018` | 400 | The server owner can't be kicked. |
