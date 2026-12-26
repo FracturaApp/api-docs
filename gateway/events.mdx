@@ -1,34 +1,71 @@
 ---
 title: Gateway events
 sidebarTitle: Events
-description: The events that a connected bot receives, and the data in each event.
+description: Reference for every gateway event a bot receives, along with scope and permission visibility rules.
+keywords: [events, MessageCreate, InteractionCreate, ServerCreate, ServerMembersSync, ReadySupplemental, PresenceUpdate, VoiceStateUpdate, AuditLogEntryCreate]
 order: 31
 ---
 
-The bot receives events for each server where it is a member. Permissions and capabilities control which events the bot receives.
+Your bot receives real-time events for every server assigned to its shard (plus user-targeted events such as `InteractionCreate` and DMs on **shard `0`**).
 
-- The bot receives an event for a channel only if it has the View Channels permission in that channel.
-- The bot receives message and reaction events in server channels only if the install grants **Read added channels** (`read_messages_in_added_channels`). Without this grant, the bot does not receive events for its own messages either.
-- Events in direct messages do not need a capability.
+## Visibility & scope rules
 
-The bot can ignore each event that it does not use.
+Event delivery and payload fields depend on both **server permissions** and the **install scopes** granted in that server:
 
-## Messages
+| Scope | What it unlocks on the gateway | Without the scope |
+| --- | --- | --- |
+| `commands` | `InteractionCreate` for slash commands (`2`) and autocomplete (`4`). | Component, form, and modal interactions still arrive with any active install. |
+| `messages.read` | Full content on other users' `MessageCreate`, `MessageUpdate`, and `MessagePollUpdate`. | Events still arrive, but `content` is `""`, `poll` is omitted, `attachments`/`components`/`linkPreviews`/`emojis`/`invites` are empty, and `mentions` is trimmed to the bot. **Exceptions:** the bot's own messages, messages mentioning the bot or its managed role, and replies to the bot are never redacted. Poll-result and link-preview-only updates are dropped if unreadable. |
+| `members.read` | Full `ServerMembersSync`, plus `MemberJoin`, `MemberLeave`, `MemberUpdate`, `ThreadMemberAdd`, `ThreadMemberRemove`, and `UserUpdate`. | `ServerMembersSync` contains only the bot; other users' member/user events are suppressed. |
+| `presence.read` | `PresenceUpdate` events, `ServerMembersSync.presences`, and other members' `outOfOffice`. | Only the bot's own presence/out-of-office is included. |
+| `voice.read` | `VoiceStateUpdate`, `StageStateUpdate`, and voice states in `ReadySupplemental` / `ServerCreate`. | Only the bot's own voice state is included. |
 
-| Event | Data |
-| --- | --- |
-| `MessageCreate` | A [message object](/docs/messages#message-object). |
-| `MessageUpdate` | The full message after the edit. |
-| `MessageDelete` | `id`, `channelId`, `serverId`. |
-| `MessageReactionAdd` | `channelId`, `messageId`, `serverId`, `userId`, `emoji`. |
-| `MessageReactionRemove` | Same as `MessageReactionAdd`. |
-| `TypingStart` | `serverId`, `channelId`, `userId`. |
+- **Channel visibility:** message, typing, thread, and voice events require **View Channels** in that channel (and for private threads: thread membership, **Manage Channels**, or **Manage Threads**). Channels the bot cannot view still appear in `ServerCreate.channels` and `ChannelCreate`/`ChannelUpdate` as **hidden stand-ins** (`name: "__HIDDEN__"`, `flags` includes bit `128`).
+- **Direct messages:** other users' DM message content is **always blank**, regardless of server scopes.
+- **Unrecognized events:** ignore any event name your bot does not explicitly handle.
 
-`TypingStart` does not need the read grant.
+## Lifecycle & sync
 
-<Caution>
+| Event | Sequence | Payload |
+| --- | --- | --- |
+| `Ready` | None | `sessionId`, `heartbeatInterval`, `user`, `servers` (`[{ id, unavailable: true }]`), `privateChannels`, `users`. |
+| `ReadySupplemental` | `seq: 1` | `inbox`, `threads`, `presences` (empty for bots), `voiceChannels`, `voiceStates`. |
+| `Resumed` | None | `sessionId` (new — replace stored ID), `heartbeatInterval`. Arrives **after** replayed events. |
+| `HeartbeatAck` | None | `null`. |
+| `Error` | None | `code`, `message`, `errors?`, `retryAfterMs?`. |
 
-The bot receives `MessageCreate` for its own messages. If the bot replies to messages, ignore messages where `author.id` is the bot id. Otherwise the bot can reply to itself in a loop.
+## Servers
+
+| Event | Payload | Notes |
+| --- | --- | --- |
+| `ServerCreate` | `id`, `name`, `iconHash`, `description`, `workspaceId`, `memberChannelId`, `ownerId`, `features`, `uploadLimitBytes`, `channels`, `roles`, `emojis`, `structureVersion`, `membersVersion`, `member` (bot's own), `notifications`, `threads`, `voiceChannels?`, `voiceStates?` | Sent after `Ready`, on new install, or on resync. Does **not** contain the full member list. |
+| `ServerMembersSync` | `serverId`, `membersVersion`, `full`, `members[]`, `removedMemberIds[]`, `users[]`, `presences[]`, `presenceVersion?`, `presenceFull?` | Sent right after `ServerCreate`. `members[]` holds `{ id, userId, nickname, roleIds, flags, joinedAt, timeoutUntil, outOfOffice }`; `users[]` holds `{ id, displayName, avatarHash, flags, privateFlags, version }`. |
+| `ServerUpdate` | `id`, `name`, `description`, `iconHash`, `ownerId`, `workspaceId`, `features`, `memberChannelId`, `uploadLimitBytes`, `structureVersion?` | Updated server metadata. |
+| `ServerDelete` | `id`, `unavailable?` | Sent when the bot leaves, is kicked/banned, or the server is deleted. |
+
+<Note title="Cache version fields">
+
+Many server, channel, role, member, and reaction events include `structureVersion`, `membersVersion`, or `messageVersion` strings. These monotonic versions let stateful bots detect out-of-order updates against their local cache.
+
+</Note>
+
+## Messages & polls
+
+All channel message events require **View Channels**.
+
+| Event | Payload | Extra requirement |
+| --- | --- | --- |
+| `MessageCreate` | Full [Message object](/docs/messages#message-object). | Content requires `messages.read` (unless exempt). |
+| `MessageUpdate` | Full updated Message object (link-preview unfurls include `linkPreviewsOnly: true` in servers). | Content requires `messages.read`. |
+| `MessageDelete` | `id`, `channelId`, `serverId?`, `lastMessage?` | — |
+| `MessageReactionAdd` | `channelId`, `messageId`, `serverId?`, `userId`, `emoji` (`{ id, name, animated? }`), `messageVersion?` | — |
+| `MessageReactionRemove` | Same as `MessageReactionAdd`. | — |
+| `MessagePollUpdate` | `channelId`, `messageId`, `serverId?`, `options` (`[{ id, voteCount }]`), `totalVoters`, `endedAt`, `selectedOptionIds?` | `messages.read`, or the bot's own poll. |
+| `TypingStart` | `serverId` (`""` in DMs), `channelId`, `userId` | Never dispatched for the bot's own typing. |
+
+<Caution title="Avoid self-reply loops">
+
+Your bot receives `MessageCreate` for its own messages. Always skip messages where `data.author.id === botUserId` before replying. Remember also that reading arbitrary commands like `!ping` requires the `messages.read` scope (or mentioning the bot).
 
 </Caution>
 
@@ -43,9 +80,10 @@ function onEvent(event, data) {
   }
 
   if (event === "MessageCreate" && data.author.id !== botUserId) {
+    // Requires messages.read unless the message mentions or replies to the bot.
     if (data.content === "!ping") {
       api("POST", `/channels/${data.channelId}/messages`, {
-        content: "Pong.",
+        content: "Pong!",
         referenceMessageId: data.id,
       }).catch(console.error);
     }
@@ -64,9 +102,10 @@ async def on_event(event, data):
         bot_user_id = data["user"]["id"]
 
     if event == "MessageCreate" and data["author"]["id"] != bot_user_id:
+        # Requires messages.read unless the message mentions or replies to the bot.
         if data["content"] == "!ping":
             await api("POST", f"/channels/{data['channelId']}/messages", {
-                "content": "Pong.",
+                "content": "Pong!",
                 "referenceMessageId": data["id"],
             })
 ```
@@ -75,89 +114,66 @@ async def on_event(event, data):
 
 ## Interactions
 
-| Event | Data |
+| Event | Payload | Notes |
+| --- | --- | --- |
+| `InteractionCreate` | `{ "interaction": Interaction }` | Routed only to **shard `0`**. Read [Receive interactions](/docs/receiving). |
+
+## Channels, invites & threads
+
+| Event | Payload | Visibility |
+| --- | --- | --- |
+| `ChannelCreate` | Full [Channel object](/docs/channels#channel-object) + `structureVersion?` | View Channels, or a hidden stand-in (`name: "__HIDDEN__"`, flag `128`). |
+| `ChannelUpdate` | Full updated Channel object + `structureVersion?` | Gaining access sends full channel; losing access sends a stand-in. |
+| `ChannelDelete` | `id`, `serverId`, `name?`, `type?`, `reason?`, `otherUserId?`, `structureVersion?` | Whole server (`reason` is `"closed"`, `"evicted"`, `"left"`, or `"removed"` for private channels). |
+| `ChannelRestored` | Full Channel object + `structureVersion?` | View Channels. |
+| `ChannelsReorder` | `serverId`, `channels` (`[{ id, position, parentId }]`), `structureVersion?` | Whole server. |
+| `InviteDelete` | `code`, `serverId`, `channelId` | Manage Invites. |
+| `ThreadCreate` | [Thread object](/docs/threads#thread-object) + `parentMessageFlags?` | View access to thread. |
+| `ThreadUpdate` | Full Thread object. | View access to thread. |
+| `ThreadActivity` | Full Thread object (throttled to at most 1/s per thread). | View access to thread. |
+| `ThreadDelete` | `id`, `serverId`, `parentId`, `type` | View access to thread. |
+| `ThreadMemberAdd` | `threadId`, `serverId`, `userId`, `thread` | View access + `members.read`. |
+| `ThreadMemberRemove` | `threadId`, `serverId`, `userId`, `thread` | View access + `members.read`. |
+
+## Members & users
+
+| Event | Payload | Requirement |
+| --- | --- | --- |
+| `MemberJoin` | `serverId`, `userId`, `joinedAt`, `member?`, `presence?`, `membersVersion?` | `members.read` (`presence` also needs `presence.read`). |
+| `MemberLeave` | `serverId`, `userId`, `membersVersion?` | `members.read`. (The bot's own departure sends `ServerDelete`.) |
+| `MemberUpdate` | `serverId`, `userId`, `nickname?`, `roleIds?`, `timeoutUntil?`, `outOfOffice?`, `applicationScopes?`, `structureVersion?`, `membersVersion?` | `members.read`; `timeoutUntil` needs **Timeout Members**; `outOfOffice` needs `presence.read`; `applicationScopes` is sent only to the bot when its install scopes change. |
+| `MemberBan` | Full [Ban object](/docs/moderation#ban-object) + `membersVersion?` | **Ban Members** (without it, the bot receives `MemberLeave` if it has `members.read`). |
+| `MemberUnban` | `serverId`, `userId` | **Ban Members**. |
+| `SharedMembersUpdate` | `serverId`, `channelId` | View Channels. |
+| `UserUpdate` | `id`, `displayName`, `avatarHash`, `flags`, `privateFlags`, `version?` | `members.read`. |
+
+## Roles, emojis & webhooks
+
+Dispatched to the whole server without an extra scope:
+
+| Event | Payload |
 | --- | --- |
-| `InteractionCreate` | `{ "interaction": { ... } }`. Read [Receive interactions](/docs/receiving). |
+| `RoleCreate`, `RoleUpdate` | [Role object](/docs/roles#role-object) + `serverId`, `structureVersion?` |
+| `RoleDelete` | `roleId`, `serverId`, `structureVersion?` |
+| `RolesReorder` | `serverId`, `roles` (`[{ id, position }]`), `structureVersion?` |
+| `EmojiCreate`, `EmojiUpdate` | [Emoji object](/docs/emojis#emoji-object) + `serverId`, `structureVersion?` |
+| `EmojiDelete` | `id`, `serverId`, `structureVersion?` |
+| `WebhookCreate`, `WebhookUpdate` | [Webhook object](/docs/webhooks#webhook-object) (without `token`) |
+| `WebhookDelete` | `id`, `channelId`, `serverId` |
 
-Fractura sends `InteractionCreate` only to the bot of the application.
+## Presence, voice & stage
 
-## Servers
+| Event | Payload | Requirement |
+| --- | --- | --- |
+| `PresenceUpdate` | `user`, `status`, `platform`, `customStatus` (`{ text, emoji, expiresAt } \| null`), `notificationsPaused` (`{ until } \| null`), `busyWith` (`1` presenting, `2` meeting, `3` call, `4` scheduled meeting, or `null`), `activities[]` | `presence.read` |
+| `VoiceStateUpdate` | `userId`, `channelId` (or `null`), `serverId`, `sessionId`, `selfMute`, `selfDeaf`, `serverMute`, `serverDeaf`, `streaming`, `video`, `previousChannelId?` | View Channels + `voice.read` |
+| `StageStateUpdate` | `channelId`, `serverId`, `hosts[]`, `speakers[]`, `requests` (`[{ userId, requestedAt }]`) | View Channels + `voice.read` |
 
-| Event | Data |
-| --- | --- |
-| `ServerCreate` | A full server, the same as an item of `Ready.servers`. |
-| `ServerUpdate` | The server fields, without channels and roles. |
-| `ServerDelete` | `id`, `unavailable`. |
+## Meetings & audit log
 
-`ServerDelete` with `unavailable: true` means that the server is temporarily not available. Fractura sends `ServerCreate` when the server is available again. If a server bans the bot, the bot receives `ServerDelete` with `unavailable: false`.
-
-When the bot leaves a server or a person removes the bot, the bot receives `MemberLeave` with its own user id.
-
-## Channels and threads
-
-| Event | Data |
-| --- | --- |
-| `ChannelCreate` | A [channel object](/docs/channels#channel-object). |
-| `ChannelUpdate` | The full channel after the change. |
-| `ChannelDelete` | `id`, `serverId`, `name`, `type`. |
-| `ChannelsReorder` | `serverId`, `channels`. Each channel has `id`, `position`, and `parentId`. |
-| `ThreadCreate` | `id`, `serverId`, `parentId`, `messageId`, `name`, `type`, `ownerId`, `threadMetadata`. |
-| `ThreadUpdate` | `id`, `serverId`, `parentId`, and the changed fields. |
-| `ThreadDelete` | `id`, `serverId`, `parentId`, `type`. |
-| `ThreadMemberAdd` | `threadId`, `serverId`, `userId`. |
-| `ThreadMemberRemove` | `threadId`, `serverId`, `userId`. |
-
-## Members
-
-| Event | Data |
-| --- | --- |
-| `MemberJoin` | `serverId`, `userId`, `joinedAt`, `member`, `presence`. |
-| `MemberLeave` | `serverId`, `userId`. |
-| `MemberUpdate` | `serverId`, `userId`, and the changed fields: `nickname`, `roleIds`, `timeoutUntil`. |
-| `MemberBan` | `serverId`, `userId`. Only with the Ban Members permission. |
-| `MemberUnban` | `serverId`, `userId`. Only with the Ban Members permission. |
-
-`timeoutUntil` is in `MemberUpdate` only if the bot has the Timeout Members permission.
-
-## Roles
-
-| Event | Data |
-| --- | --- |
-| `RoleCreate` | A [role object](/docs/roles#role-object) and `serverId`. |
-| `RoleUpdate` | The full role after the change. |
-| `RoleDelete` | `roleId`, `serverId`. |
-| `RolesReorder` | `serverId`, `roles`. Each role has `id` and `position`. |
-
-## Emojis
-
-| Event | Data |
-| --- | --- |
-| `EmojiCreate` | An [emoji object](/docs/emojis) and `serverId`. |
-| `EmojiUpdate` | The emoji after the change. |
-| `EmojiDelete` | `id`, `serverId`. |
-
-## Users and presence
-
-| Event | Data |
-| --- | --- |
-| `PresenceUpdate` | `user`, `status`, `platform`, `customStatus`. |
-| `UserUpdate` | A user object after a change. |
-| `UserProfileUpdate` | `id`, `bio`. Only for users from `SubscribeToUser`. |
-
-## Voice
-
-| Event | Data |
-| --- | --- |
-| `VoiceStateUpdate` | `userId`, `channelId`, `serverId`, `selfMute`, `selfDeaf`, `serverMute`, `serverDeaf`, `streaming`, `video`. |
-
-## Webhooks
-
-| Event | Data |
-| --- | --- |
-| `WebhookCreate` | A [webhook object](/docs/webhooks). |
-| `WebhookUpdate` | The webhook after the change. |
-| `WebhookDelete` | `id`, `channelId`, `serverId`. |
-
-## Other events
-
-Fractura also sends events that the Fractura app uses, for example notification and read-state events. Your bot can ignore them.
+| Event | Payload | Requirement |
+| --- | --- | --- |
+| `MeetingCreate`, `MeetingUpdate` | Full [Meeting object](/docs/meetings#meeting-object). | Server member |
+| `MeetingDelete` | `id`, `serverId` | Server member |
+| `MeetingStarting` | `id`, `serverId`, `channelId`, `createdChannelId`, `title`, `type`, `meetingId` | Server member |
+| `AuditLogEntryCreate` | `serverId`, `entry` ([Audit log entry](/docs/audit-log#audit-entry-object)) | **View Audit Log** (workspace servers) |
