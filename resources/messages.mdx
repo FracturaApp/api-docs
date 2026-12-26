@@ -12,7 +12,7 @@ Every message route requires **View Channels** on the channel. For threads, perm
 <Fields title="Message fields">
   <Field name="id" type="snowflake" required>Message ID.</Field>
   <Field name="channelId" type="snowflake" required>Channel or thread ID.</Field>
-  <Field name="serverId" type="snowflake" optional nullable>Server ID. Included on create/edit responses and gateway events; omitted on list, single-message fetch, pins, and DMs.</Field>
+  <Field name="serverId" type="snowflake" optional nullable>Server ID. Included on create/edit responses and message gateway events; omitted on list, single-message fetch, pins, interaction messages, and DMs.</Field>
   <Field name="type" type="integer" required>One of the [message types](#message-types).</Field>
   <Field name="content" type="string" required>Markdown text (up to 4,000 characters). Redacted to `""` on other users' messages without `messages.read` unless exempt.</Field>
   <Field name="flags" type="integer" required>Bitfield of [message flags](#message-flags).</Field>
