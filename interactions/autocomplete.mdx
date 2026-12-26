@@ -5,11 +5,11 @@ keywords: [autocomplete, focused, choices, AutocompleteResult, subcommands]
 order: 33
 ---
 
-Autocomplete returns dynamic option suggestions while a user types a slash command. Use it when choices come from a database, change frequently, or exceed the 25-item cap of static `choices`.
+Autocomplete lets your bot suggest values while a user fills in a slash command. Use it when the choices come from a database, change often, or do not fit in the 25 fixed `choices`.
 
 ## 1. Enable autocomplete
 
-Set `autocomplete: true` on a command option (recommended on [`String`](/docs/slash-commands#option-types), [`Integer`](/docs/slash-commands#option-types), or [`Number`](/docs/slash-commands#option-types) options). `autocomplete` cannot be combined with `choices` or `variadic`.
+Set `autocomplete` to `true` on a command option. You cannot combine it with `choices` or `variadic`.
 
 ```json
 {
@@ -29,24 +29,24 @@ Set `autocomplete: true` on a command option (recommended on [`String`](/docs/sl
 
 ## 2. Find the focused option and respond
 
-After the user pauses typing, Fractura sends an [`Autocomplete`](/docs/receiving#interaction-types) interaction. The option currently being edited has `focused: true`.
+When the user pauses typing, your bot receives an [`Autocomplete` interaction](/docs/receiving#interaction-types). The option they are typing in has `focused` set to `true`.
 
 <Caution title="Subcommands nest options">
 
-When an autocomplete option belongs to a [`Subcommand`](/docs/slash-commands#option-types) or [`SubcommandGroup`](/docs/slash-commands#option-types), it sits inside nested `options` arrays. Walk `commandData.options` recursively instead of checking only the top level.
+If the option belongs to a subcommand, it is inside that subcommand's own `options`. Search each level, not just the top one.
 
 </Caution>
 
-Reply with an [`AutocompleteResult`](/docs/responding#callback-types) callback within **3 seconds**. Missing the 3-second deadline fails silently and shows no suggestions.
+Reply with an `AutocompleteResult` [callback](/docs/responding#callback-types) within **3 seconds**. If you miss the deadline, the user sees no suggestions.
 
 <Fields title="AutocompleteResult data">
   <Field name="choices" type="Choice[]" required constraint="0-25 items">
     Suggestions to display in the dropdown.
     <Fields nested>
-      <Field name="name" type="string" required constraint="1-100 chars">
+      <Field name="name" type="string" required constraint="1-100 characters">
         Label shown in the dropdown.
       </Field>
-      <Field name="value" type="string | number" required constraint="string 0-100 chars">
+      <Field name="value" type="string | number" required constraint="string 0-100 characters">
         Value delivered when the user submits the command.
       </Field>
     </Fields>
@@ -128,6 +128,6 @@ async def handle_autocomplete(interaction: dict):
 
 <Note title="Validate submitted values">
 
-Autocomplete values are not validated, and other required options may be missing while the user is typing. When the user submits the [`ApplicationCommand`](/docs/receiving#interaction-types), they can still pass a value outside your suggestions, so validate it in your command handler.
+Suggestions are only hints. The user can submit any value, so check it in your command handler. While they are still typing, other required options may be missing.
 
 </Note>

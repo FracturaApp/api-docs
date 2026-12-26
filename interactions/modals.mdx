@@ -5,20 +5,20 @@ keywords: [modals, dialog, ModalSubmit, ModalError, ModalComponent, ModalCancel,
 order: 35
 ---
 
-A modal is a dialog visible only to the user who triggered an interaction. Modals support inputs such as [`RadioGroup`](/docs/component-reference#radiogroup-and-checkboxgroup), [`FileUpload`](/docs/component-reference#fileupload), [`DatePicker`](/docs/component-reference#datepicker), [`Slider`](/docs/component-reference#slider), and [`ColorPicker`](/docs/component-reference#colorpicker), along with conditional fields (`visibleWhen`), inline validation errors, and multi-step flows.
+A modal is a dialog that only the user who opened it can see. Use one to ask for text, choices, dates, or files, and to check the answers before accepting them.
 
-Open a modal by answering an [`ApplicationCommand`](/docs/receiving#interaction-types), [`MessageComponent`](/docs/receiving#interaction-types), [`ModalSubmit`](/docs/receiving#interaction-types), [`FormSubmit`](/docs/receiving#interaction-types), or [`ModalComponent`](/docs/receiving#interaction-types) interaction with a [`Modal`](/docs/responding#callback-types) callback.
+To open a modal, reply to an interaction with a `Modal` [callback](/docs/responding#callback-types). You can do this for every interaction type except `Autocomplete` and `ModalCancel`.
 
 ## Modal object
 
 <Fields title="Modal fields">
-  <Field name="customId" type="string" required constraint="1-100 chars">
+  <Field name="customId" type="string" required constraint="1-100 characters">
     Returned in `modalData.customId` on submit or cancel.
   </Field>
-  <Field name="title" type="string" required constraint="1-45 chars">
+  <Field name="title" type="string" required constraint="1-45 characters">
     Dialog header title.
   </Field>
-  <Field name="components" type="Component[]" required constraint="1-10 top-level · <=40 total · <=30,720 bytes">
+  <Field name="components" type="Component[]" required constraint="1-10 top-level · up to 40 total · up to 30,720 bytes">
     Allowed top-level components: [`ActionRow`](/docs/component-reference#actionrow) (buttons only), [`TextDisplay`](/docs/component-reference#textdisplay), [`File`](/docs/component-reference#file), [`Label`](/docs/component-reference#label), [`FieldsGrid`](/docs/component-reference#fieldsgrid), [`Progress`](/docs/component-reference#progress), [`Collapsible`](/docs/component-reference#collapsible), [`FieldGroup`](/docs/component-reference#fieldgroup), and [`FileGallery`](/docs/component-reference#filegallery). Maximum nesting depth is **3**. Text-only modals are valid.
   </Field>
   <Field name="size" type="integer" optional defaultValue="2">
@@ -27,7 +27,7 @@ Open a modal by answering an [`ApplicationCommand`](/docs/receiving#interaction-
   <Field name="steps" type="object" optional>
     Display-only step indicator shown in the modal header.
     <Fields nested>
-      <Field name="labels" type="string[]" required constraint="2-8 items · 1-40 chars each">
+      <Field name="labels" type="string[]" required constraint="2-8 items · 1-40 characters each">
         Step titles shown in order.
       </Field>
       <Field name="current" type="integer" required constraint="1-based">
@@ -48,13 +48,13 @@ Open a modal by answering an [`ApplicationCommand`](/docs/receiving#interaction-
 
 <Note>
 
-Wrap every input in a [`Label`](/docs/component-reference#label), optionally grouped in a [`FieldGroup`](/docs/component-reference#fieldgroup). Inside a modal, [`ActionRow`](/docs/component-reference#actionrow) accepts [`Standard`](/docs/components#button-styles) and [`Link`](/docs/components#button-styles) buttons; buttons with `"submit": true` are rejected because modals provide their own Submit button.
+Wrap every input in a [`Label`](/docs/component-reference#label), optionally grouped in a [`FieldGroup`](/docs/component-reference#fieldgroup). Inside a modal, [`ActionRow`](/docs/component-reference#actionrow) accepts [`Standard`](/docs/components#button-styles) and `Link` buttons; you cannot set `submit` on a button, because every modal already has a Submit button.
 
 </Note>
 
 ## Open a modal
 
-Fill out and submit the preview below to inspect the `InteractionCreate` frame your bot receives:
+Fill in and submit this preview to see what your bot receives.
 
 <ComponentPreview
   caption="Issue report modal"
@@ -199,7 +199,7 @@ await api.post(
 
 ## Handle `ModalSubmit`
 
-Submitting a modal dispatches [`ModalSubmit`](/docs/receiving#interaction-types) with a flat `modalData.fields` array. Inputs hidden by `visibleWhen` are omitted.
+When the user submits the modal, you receive a `ModalSubmit` [interaction](/docs/receiving#interaction-types). The answers are in `modalData.fields`. Inputs hidden by `visibleWhen` are left out.
 
 <CodeGroup>
 
@@ -286,37 +286,37 @@ Each submitted field in `modalData.fields` (and `formData.fields` for inline for
 | [`CheckboxGroup`](/docs/component-reference#radiogroup-and-checkboxgroup) | `values` | `string[]` | Selected option values. |
 | [`UserSelect`](/docs/component-reference#entity-selects) | `values` | `snowflake[]` | User IDs. |
 | [`RoleSelect`](/docs/component-reference#entity-selects) | `values` | `snowflake[]` | Role IDs. |
-| [`MentionableSelect`](/docs/component-reference#entity-selects) | `values` | `snowflake[]` | Mixed user and role IDs (no kind marker). |
+| [`MentionableSelect`](/docs/component-reference#entity-selects) | `values` | `snowflake[]` | User and role IDs, mixed together. |
 | [`ChannelSelect`](/docs/component-reference#entity-selects) | `values` | `snowflake[]` | Channel IDs. |
 | [`StringListInput`](/docs/component-reference#stringlistinput) | `values` | `string[]` | Entered strings. |
 | [`FileUpload`](/docs/component-reference#fileupload) | `values` | `snowflake[]` | Attachment IDs; metadata is in `interaction.attachments`. |
 
 ## Show validation errors
 
-Answer [`ModalSubmit`](/docs/receiving#interaction-types) or [`ModalComponent`](/docs/receiving#interaction-types) with a [`ModalError`](/docs/responding#callback-types) callback to keep the modal open with the user's current input while highlighting errors:
+Reply with `ModalError` to keep the modal open and show what needs fixing. The user keeps everything they typed.
 
 <Fields title="ModalError data">
-  <Field name="message" type="string" optional constraint="1-200 chars">
+  <Field name="message" type="string" optional constraint="1-200 characters">
     Banner error shown at the top of the modal.
   </Field>
-  <Field name="fields" type="FieldError[]" optional constraint=">=1 item">
+  <Field name="fields" type="FieldError[]" optional constraint="at least 1">
     Errors attached to individual inputs.
     <Fields nested>
       <Field name="customId" type="string" required>
         The input's `customId`.
       </Field>
-      <Field name="message" type="string" required constraint="1-200 chars">
+      <Field name="message" type="string" required constraint="1-200 characters">
         Error message displayed under that input.
       </Field>
     </Fields>
   </Field>
 </Fields>
 
-Send `message`, `fields`, or both. When the user submits again, Fractura dispatches a new [`ModalSubmit`](/docs/receiving#interaction-types) with a new interaction ID.
+Send `message`, `fields`, or both. When the user submits again, you receive a new `ModalSubmit` interaction.
 
 ## Multi-step modals
 
-To build a multi-step flow, answer a [`ModalSubmit`](/docs/receiving#interaction-types) or [`ModalComponent`](/docs/receiving#interaction-types) with another [`Modal`](/docs/responding#callback-types) callback to replace the open dialog. Pass `steps` to show progress across steps:
+To ask questions over several steps, reply to `ModalSubmit` with another `Modal`. It replaces the one that is open. Set `steps` to show the user how far along they are.
 
 <ComponentPreview
   caption="Multi-step modal (step 2 of 3)"
@@ -350,14 +350,14 @@ To build a multi-step flow, answer a [`ModalSubmit`](/docs/receiving#interaction
 
 ## Buttons in a modal
 
-Clicking a [`Standard`](/docs/components#button-styles) button inside a modal's [`ActionRow`](/docs/component-reference#actionrow) dispatches [`ModalComponent`](/docs/receiving#interaction-types) containing:
+Clicking a `Standard` button in a modal sends a `ModalComponent` [interaction](/docs/receiving#interaction-types). It includes:
 
-- `componentData`: the clicked button.
-- `modalData`: the user's current draft field values (checked only for shape and the 4,000-character limit; `required` and min/max rules are not enforced).
+- `componentData`: the button that was clicked.
+- `modalData`: what the user has entered so far. It may be incomplete, because `required` and the minimum and maximum rules are not checked yet.
 
-Answer [`ModalComponent`](/docs/receiving#interaction-types) with [`DeferredUpdate`](/docs/responding#callback-types) (returns `{}`), [`Modal`](/docs/responding#callback-types) to swap the dialog, or [`ModalError`](/docs/responding#callback-types).
+Reply with `DeferredUpdate` to do nothing, `Modal` to replace the modal, or `ModalError` to show an error.
 
 ## Cancellation and timeout
 
-- Closing the modal sends [`ModalCancel`](/docs/receiving#interaction-types) with empty `modalData.fields`. Do not send a callback.
-- A modal stays submittable for **15 minutes** after opening. Returning [`ModalError`](/docs/responding#callback-types) does not extend the deadline.
+- If the user closes the modal, you receive `ModalCancel` with no answers. Do not reply to it.
+- The user has **15 minutes** to submit a modal after it opens. Showing an error does not add more time.

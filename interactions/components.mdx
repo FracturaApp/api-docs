@@ -6,15 +6,13 @@ keywords: [components, buttons, select, container, section, fields grid, progres
 order: 34
 ---
 
-Message components add buttons, selects, inline forms, and structured layouts to messages. Pass them in the `components` array of a message, interaction callback, or webhook post.
+Components add buttons, menus, forms, and layouts to a message. Put them in the `components` array when you [send a message](/docs/messages#create-a-message), [reply to an interaction](/docs/responding), or [use a webhook](/docs/webhooks).
 
-- Bots can send any message component, including interactive controls and inline forms.
-- Webhooks created by a bot can send interactive components; webhooks created by a regular user are limited to non-interactive layout components.
-- Receiving component clicks and form submissions requires only an active server install, with no extra scope.
+Clicks and form submissions need no extra scope. Webhooks created by your bot can also send interactive components, while webhooks created by a person can only send layout components.
 
 <Tip>
 
-Interact with the live previews below to inspect the `InteractionCreate` frames your bot receives, or use the [Component builder](/component-builder) ([guide](/docs/component-builder)) to design layouts visually.
+Try the previews on this page to see exactly what your bot receives, or design a message in the [component builder](/component-builder).
 
 </Tip>
 
@@ -29,12 +27,6 @@ Interact with the live previews below to inspect the `InteractionCreate` frames 
 | Controls in one [`ActionRow`](/docs/component-reference#actionrow) | **1-10** |
 | Button, option, or field `label` | **1-80 characters** |
 
-<Note>
-
-Every component accepts an optional unique integer `id` (`>=0`). When omitted, Fractura assigns one automatically. Unknown fields are ignored.
-
-</Note>
-
 ## Buttons
 
 Place [`Button`](/docs/component-reference#button) components inside an [`ActionRow`](/docs/component-reference#actionrow) or as a [`Section`](/docs/component-reference#section) accessory.
@@ -43,7 +35,7 @@ Place [`Button`](/docs/component-reference#button) components inside an [`Action
 
 | Value | Name | Required fields | Behavior |
 | --- | --- | --- | --- |
-| `1` | `Standard` | `label`, `customId` | Sends a [`MessageComponent`](/docs/receiving#interaction-types) interaction. Supports optional RGB `color`. |
+| `1` | `Standard` | `label`, `customId` | Sends a `MessageComponent` interaction. Supports optional RGB `color`. |
 | `2` | `Link` | `label`, `url` | Opens an `http://` or `https://` URL in the client. Sends no interaction. |
 
 Both styles accept optional `emoji`, `disabled`, and `tooltip` (up to 150 characters).
@@ -77,7 +69,7 @@ Place each select menu inside an [`ActionRow`](/docs/component-reference#actionr
 
 <Caution title="minValues and maxValues">
 
-Both `minValues` and `maxValues` default to `1`. Setting `minValues: 2` without setting `maxValues` to at least `2` fails validation because `minValues` must be `<= maxValues`.
+Both default to `1`. If you raise `minValues`, raise `maxValues` to at least the same number.
 
 </Caution>
 
@@ -117,12 +109,14 @@ Both `minValues` and `maxValues` default to `1`. Setting `minValues: 2` without 
 
 ## Handling component interactions
 
-Clicks and selections dispatch [`MessageComponent`](/docs/receiving#interaction-types). Check `interaction.componentData.customId` (and `values` for selects or overflow menus), then answer with a [callback](/docs/responding#callback-types):
+Clicks and menu picks arrive as a `MessageComponent` [interaction](/docs/receiving#interaction-types). Use `customId` to tell which component was used, and `values` to read what was picked. Then reply with one of these [callbacks](/docs/responding#callback-types):
 
-- [`UpdateMessage`](/docs/responding#callback-types) edits the message in place (pass `components: []` to clear components).
-- [`Message`](/docs/responding#callback-types) posts a new reply (add [`Ephemeral`](/docs/messages#message-flags) for a private reply).
-- [`DeferredUpdate`](/docs/responding#callback-types) acknowledges the click without editing yet.
-- [`Modal`](/docs/responding#callback-types) opens a [modal](/docs/modals).
+| Callback | What it does |
+| --- | --- |
+| `UpdateMessage` | Edits the message the component is on. |
+| `Message` | Posts a new reply, which can be [ephemeral](/docs/responding#ephemeral-messages). |
+| `DeferredUpdate` | Acknowledges the click so you can edit the message later. |
+| `Modal` | Opens a [modal](/docs/modals). |
 
 <CodeGroup>
 
@@ -232,7 +226,7 @@ A `Form` must contain:
 
 - At least **2** children ([`Label`](/docs/component-reference#label), [`FieldGroup`](/docs/component-reference#fieldgroup), [`TextDisplay`](/docs/component-reference#textdisplay), [`Separator`](/docs/component-reference#separator), or [`ActionRow`](/docs/component-reference#actionrow) with buttons).
 - At least **1** `Label` or `FieldGroup` holding an input.
-- Exactly **1** [`Standard`](#button-styles) button with `"submit": true` inside an `ActionRow`.
+- Exactly **1** `Standard` button with `submit` set to `true`, inside an `ActionRow`.
 
 <ComponentPreview
   caption="Inline form"
@@ -266,7 +260,7 @@ A `Form` must contain:
 
 <Note>
 
-[`RadioGroup`](/docs/component-reference#radiogroup-and-checkboxgroup) and [`FileUpload`](/docs/component-reference#fileupload) work only inside [modals](/docs/modals). Buttons inside a form without `submit: true` send a normal [`MessageComponent`](/docs/receiving#interaction-types) interaction instead of submitting the form.
+[`RadioGroup`](/docs/component-reference#radiogroup-and-checkboxgroup) and [`FileUpload`](/docs/component-reference#fileupload) work only inside [modals](/docs/modals). Other buttons in a form send a normal `MessageComponent` interaction and do not submit it.
 
 </Note>
 

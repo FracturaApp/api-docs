@@ -5,30 +5,32 @@ keywords: [interactions, InteractionCreate, commandData, componentData, modalDat
 order: 31
 ---
 
-An interaction fires whenever a user runs a slash command, clicks a button, picks from a select, submits an inline form, types in an autocomplete option, or submits or closes a modal.
+Your bot receives an interaction whenever someone uses one of its commands, components, forms, or modals.
 
-Fractura delivers interactions over your WebSocket [gateway](/docs/connecting) connection as `InteractionCreate` events (`data: { interaction }`), so your bot must stay connected to the gateway to receive them.
+Interactions arrive over the [gateway](/docs/connecting) as `InteractionCreate` events, so your bot must be connected to receive them.
 
 <Caution title="Deadlines and sharding">
 
-- Send a callback within **8 seconds** of `createdAt` (otherwise the user sees an error). [`Autocomplete`](/docs/autocomplete) has a **3-second** deadline and fails silently with no suggestions.
-- On sharded bots, **only shard `0`** receives `InteractionCreate` events for all servers. See [Sharding](/docs/connecting#sharding).
+- Reply within **8 seconds**, or the user sees an error. [Autocomplete](/docs/autocomplete) replies have **3 seconds**.
+- If your bot uses sharding, only shard `0` receives interactions, for all servers. See [Sharding](/docs/connecting#sharding).
 
 </Caution>
 
 ## Interaction types
 
-| Value | Name | Trigger | Required scope |
-| --- | --- | --- | --- |
-| `2` | `ApplicationCommand` | User runs a slash command. | `commands` |
-| `3` | `MessageComponent` | User clicks a button, overflow item, or select on a message. | Active install |
-| `4` | `Autocomplete` | User types in an autocomplete command option. | `commands` |
-| `5` | `ModalSubmit` | User submits a modal. | Active install |
-| `6` | `ModalCancel` | User closes a modal. Do not send a callback. | Active install |
-| `7` | `FormSubmit` | User submits an inline [form](/docs/components#forms) in a message. | Active install |
-| `8` | `ModalComponent` | User clicks a button inside an open modal. | Active install |
+| Value | Name | Sent when a user |
+| --- | --- | --- |
+| `2` | `ApplicationCommand` | Runs a slash command. |
+| `3` | `MessageComponent` | Clicks a button or picks from a menu on a message. |
+| `4` | `Autocomplete` | Types in a command option that uses autocomplete. |
+| `5` | `ModalSubmit` | Submits a modal. |
+| `6` | `ModalCancel` | Closes a modal. Do not reply to this one. |
+| `7` | `FormSubmit` | Submits a [form](/docs/components#forms) in a message. |
+| `8` | `ModalComponent` | Clicks a button inside an open modal. |
 
-Interactions fire in server channels where the user has **View Channels** and **Send Messages** (checked on the parent channel for threads). On an [ephemeral message](/docs/responding#ephemeral-messages), only the recipient can interact with components.
+Commands and autocomplete need the `commands` scope. The others only need your application to be installed in the server.
+
+Users can only trigger interactions in channels where they have **View Channels** and **Send Messages**.
 
 ## Interaction object
 
@@ -52,22 +54,22 @@ Interactions fire in server channels where the user has **View Channels** and **
     User who triggered the interaction.
   </Field>
   <Field name="message" type="Message" optional>
-    Present on [`MessageComponent`](#interaction-types) and [`FormSubmit`](#interaction-types). The message containing the component.
+    Present on `MessageComponent` and `FormSubmit`. The message containing the component.
   </Field>
   <Field name="commandData" type="CommandData" optional>
-    Present on [`ApplicationCommand`](#interaction-types) and [`Autocomplete`](#interaction-types).
+    Present on `ApplicationCommand` and `Autocomplete`.
   </Field>
   <Field name="componentData" type="ComponentData" optional>
-    Present on [`MessageComponent`](#interaction-types) and [`ModalComponent`](#interaction-types).
+    Present on `MessageComponent` and `ModalComponent`.
   </Field>
   <Field name="modalData" type="ModalData" optional>
-    Present on [`ModalSubmit`](#interaction-types), [`ModalCancel`](#interaction-types) (empty `fields`), and [`ModalComponent`](#interaction-types) (current draft values).
+    Present on `ModalSubmit`, `ModalCancel` (empty `fields`), and `ModalComponent` (current draft values).
   </Field>
   <Field name="formData" type="FormData" optional>
-    Present on [`FormSubmit`](#interaction-types).
+    Present on `FormSubmit`.
   </Field>
   <Field name="attachments" type="Record<snowflake, Attachment>" optional>
-    Present on [`ApplicationCommand`](#interaction-types) and [`ModalSubmit`](#interaction-types) when files were uploaded through an [`Attachment`](/docs/slash-commands#option-types) option or [`FileUpload`](/docs/component-reference#fileupload) input. Keyed by attachment ID.
+    Present on `ApplicationCommand` and `ModalSubmit` when files were uploaded through an [`Attachment`](/docs/slash-commands#option-types) option or [`FileUpload`](/docs/component-reference#fileupload) input. Keyed by attachment ID.
   </Field>
   <Field name="createdAt" type="string">
     ISO 8601 timestamp when the interaction was created.
@@ -76,7 +78,7 @@ Interactions fire in server channels where the user has **View Channels** and **
 
 <Note>
 
-Interactions carry raw snowflake IDs for selected users, roles, and channels rather than full member or resolved objects. Look up details with [`GET /servers/:serverId/members/:userId`](/docs/members#get-a-member) or from your gateway cache.
+When a user picks a user, role, or channel, you receive only its ID. Look up the rest with the API, for example [Get a member](/docs/members#get-a-member), or from your own cache.
 
 </Note>
 
@@ -139,10 +141,10 @@ Interactions carry raw snowflake IDs for selected users, roles, and channels rat
         Values for `variadic` options.
       </Field>
       <Field name="options" type="CommandOptionValue[]" optional>
-        Nested options for [`Subcommand`](/docs/slash-commands#option-types) or [`SubcommandGroup`](/docs/slash-commands#option-types).
+        Nested options for [`Subcommand`](/docs/slash-commands#option-types) or `SubcommandGroup`.
       </Field>
       <Field name="focused" type="boolean" optional>
-        `true` on the option the user is editing during [`Autocomplete`](#interaction-types).
+        `true` on the option the user is editing during `Autocomplete`.
       </Field>
     </Fields>
   </Field>
@@ -157,7 +159,7 @@ Interactions carry raw snowflake IDs for selected users, roles, and channels rat
   <Field name="customId" type="string">
     The `customId` of the button, select, or overflow menu.
   </Field>
-  <Field name="values" type="string[]" optional constraint="<=25 items">
+  <Field name="values" type="string[]" optional constraint="up to 25 items">
     Selected values for select menus and overflow menus.
   </Field>
 </Fields>
@@ -189,7 +191,7 @@ Interactions carry raw snowflake IDs for selected users, roles, and channels rat
 
 ## Dispatching interactions
 
-Run handlers asynchronously so slow API calls or database work never block gateway heartbeats:
+Pick a handler based on the interaction type. Run it in the background so slow work does not delay your gateway heartbeats.
 
 <CodeGroup>
 
