@@ -195,10 +195,10 @@ Discard your saved `sessionId` and `seq`. If the error has `retryAfterMs`, wait 
 
 | Close code | Error code | What happened |
 | --- | --- | --- |
-| `4002` | — | The session expired or can't be resumed. |
+| `4002` | | The session expired or can't be resumed. |
 | `4002` | `SessionStartLimited` | Your bot started too many sessions. |
 | `4002` | `Busy`, `IdentifyFailed` | Fractura couldn't start the session right now. |
-| `4005` | — | `Identify` didn't arrive in time. |
+| `4005` | | `Identify` didn't arrive in time. |
 
 ### Stop and fix the problem
 
@@ -206,10 +206,10 @@ Reconnecting won't help until you fix the cause.
 
 | Close code | Error code | What to do |
 | --- | --- | --- |
-| — | `InvalidToken` | Check your token, or reset it in the [developer portal](https://frta.dev). |
-| — | `AccountSuspended` | The bot's account is suspended. |
-| — | `AlreadyIdentified` | Send `Identify` only once per connection. |
-| `4001` | — | The token was reset, or the session was resumed on another connection. |
+| | `InvalidToken` | Check your token, or reset it in the [developer portal](https://frta.dev). |
+| | `AccountSuspended` | The bot's account is suspended. |
+| | `AlreadyIdentified` | Send `Identify` only once per connection. |
+| `4001` | | The token was reset, or the session was resumed on another connection. |
 | `4004` | `ConnectionLimit` | Close your bot's duplicate connections. |
 | `4006` | `ShardingRequired` | [Add more shards](#sharding). |
 | `4007` | `InvalidShard` | Fix the `shard` value in `Identify`. |

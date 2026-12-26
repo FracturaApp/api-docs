@@ -122,7 +122,7 @@ A message can have up to 10 files. After you upload a file, Fractura processes i
 | Message file | `File` | `Message` | Channel ID | `attachmentIds` when you [create a message](/docs/messages#create-a-message), or a [`File` component](/docs/component-reference#file) |
 | Server icon | `Icon` | `Server` | Server ID | `iconAttachmentId` when you [update a server](/docs/servers#update-a-server) |
 | Custom emoji | `Emoji` | `Server` | Server ID | `attachmentId` when you [add an emoji](/docs/emojis#add-an-emoji) |
-| Webhook avatar | `Icon` | `User` | — | `avatarAttachmentId` when you [create a webhook](/docs/webhooks#create-a-webhook) |
+| Webhook avatar | `Icon` | `User` | | `avatarAttachmentId` when you [create a webhook](/docs/webhooks#create-a-webhook) |
 
 If you pick the wrong pair, the upload works but using the ID fails.
 
@@ -133,7 +133,7 @@ Each kind has its own limits:
 | Message file | The server's [`uploadLimitBytes`](/docs/servers#server-object) | Any | **View Channels** and **Send Messages** |
 | Server icon | 10 MiB | PNG, JPEG, WebP, GIF | **Manage Server** |
 | Custom emoji | 256 KiB | PNG, WebP, GIF | **Create Emojis** |
-| Webhook avatar | 10 MiB | PNG, JPEG, WebP, GIF | — |
+| Webhook avatar | 10 MiB | PNG, JPEG, WebP, GIF | |
 
 ### Attachment types
 
